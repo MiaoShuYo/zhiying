@@ -1,5 +1,8 @@
 import type { FfmpegOverrideFn } from '@remotion/renderer';
 
+/** Final peak guard for the narration, music and SFX mix. */
+export const FINAL_AUDIO_LIMITER_FILTER = 'alimiter=limit=0.95:attack=5:release=60:level=false:latency=true';
+
 /**
  * Keep software H.264 encoding within a small, predictable memory budget.
  * x264 otherwise derives its thread count from the host CPU count, which can

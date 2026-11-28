@@ -35,7 +35,7 @@ export const SoundEffectsSettingsSchema = z.object({
   enabled: z.boolean().default(false),
   volume: z.number().min(0).max(1).default(0.2),
   voiceDuck: z.number().min(0).max(0.9).default(0.15),
-  bgmDuck: z.number().min(0).max(0.9).default(0.35),
+  bgmDuck: z.number().min(0).max(0.9).default(0.9),
   fadeIn: z.number().min(0).max(2).default(0.03),
   fadeOut: z.number().min(0).max(3).default(0.18),
 });

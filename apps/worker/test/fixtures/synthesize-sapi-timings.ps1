@@ -15,7 +15,9 @@ try {
   $voice = $synth.GetInstalledVoices() | ForEach-Object { $_.VoiceInfo } | Where-Object { $_.Name -eq 'Microsoft Huihui Desktop' } | Select-Object -First 1
   if (-not $voice) { throw 'Microsoft Huihui Desktop is unavailable.' }
   $synth.SelectVoice($voice.Name)
-  $synth.Rate = 0
+  $rate = if ($null -ne $request.rate) { [int]$request.rate } else { 0 }
+  if ($rate -lt -10 -or $rate -gt 10) { throw 'SAPI rate must be between -10 and 10.' }
+  $synth.Rate = $rate
   $progress = [System.Collections.Generic.List[object]]::new()
   $synth.add_SpeakProgress({
     param($sender, $eventArgs)
@@ -34,7 +36,7 @@ try {
   $payload = [pscustomobject]@{
     voice = $voice.Name
     engine = 'Windows System.Speech / SAPI'
-    rate = 0
+    rate = $rate
     timingKind = 'SpeakProgress character spans'
     narration = $narration
     events = $events

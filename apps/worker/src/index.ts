@@ -35,7 +35,7 @@ import dotenv from 'dotenv';
 import { JOB_ID_PATTERN, jobLogFileName, openJobLog } from './job-log';
 import { ensureSegmentDir, pruneSegmentCache, readSegmentIndex, segmentBytes, segmentDir, segmentVideoPath, writeSegmentMeta } from './segment-cache';
 import { captureVisualQaPreflight, finalizeVisualQaAfterRender, visualQaChromiumOptions } from './visual-qa';
-import { boundedRenderFfmpegThreads } from './render-ffmpeg';
+import { boundedRenderFfmpegThreads, FINAL_AUDIO_LIMITER_FILTER } from './render-ffmpeg';
 
 const repo = resolve(process.cwd(), '../..');
 dotenv.config({ path: resolve(repo, 'apps/web/.env') });
@@ -87,9 +87,9 @@ async function encode(raw: string, final: string, signal: AbortSignal, progress:
   const run = (args: string[]) => { const child = execFileAsync('ffmpeg', args, { windowsHide: true, signal, maxBuffer: 8 * 1024 * 1024 }); child.child.stdout?.on('data', (chunk: Buffer) => { for (const match of chunk.toString().matchAll(/out_time_us=(\d+)/g)) progress(Number(match[1]) / 1e6); }); return child; };
   const { stdout } = await run(['-hide_banner', '-encoders']);
   if (/h264_qsv/.test(stdout)) {
-    try { await run(['-progress', 'pipe:1', '-nostats', '-y', '-i', raw, '-c:v', 'h264_qsv', '-global_quality', '23', '-c:a', 'aac', '-movflags', '+faststart', final]); return; } catch (error) { if (signal.aborted) throw error; /* QSV unavailable: software fallback. */ }
+    try { await run(['-progress', 'pipe:1', '-nostats', '-y', '-i', raw, '-c:v', 'h264_qsv', '-global_quality', '23', '-c:a', 'aac', '-af', FINAL_AUDIO_LIMITER_FILTER, '-movflags', '+faststart', final]); return; } catch (error) { if (signal.aborted) throw error; /* QSV unavailable: software fallback. */ }
   }
-  await run(['-progress', 'pipe:1', '-nostats', '-y', '-i', raw, '-c:v', 'libx264', '-preset', 'medium', '-crf', '20', '-c:a', 'aac', '-movflags', '+faststart', final]);
+  await run(['-progress', 'pipe:1', '-nostats', '-y', '-i', raw, '-c:v', 'libx264', '-preset', 'medium', '-crf', '20', '-c:a', 'aac', '-af', FINAL_AUDIO_LIMITER_FILTER, '-movflags', '+faststart', final]);
 }
 
 /** Joins the cached segments; `forSeamlessAacConcatenation` makes a stream copy gapless. */

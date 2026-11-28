@@ -9,7 +9,9 @@ test('the Remotion stitcher caps H.264 threads before its output target', () => 
   ]);
 });
 
-test('the worker does not rewrite Remotion pre-stitcher arguments', () => {
+test('the worker leaves Remotion pre-stitcher arguments unchanged because audio is mixed separately', () => {
   const args = ['-i', 'frames.mp4', '-f', 'image2pipe'];
-  assert.equal(boundedRenderFfmpegThreads({ type: 'pre-stitcher', args }), args);
+  const result = boundedRenderFfmpegThreads({ type: 'pre-stitcher', args });
+  assert.deepEqual(result, args);
+  assert.equal(result, args, 'remotion pre-stitcher does not yet have the mixed audio stream');
 });

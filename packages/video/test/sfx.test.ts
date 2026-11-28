@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { SceneSchema, SoundEffectsSettingsSchema, SfxCueSchema, SfxCueIdSchema, StoryboardSchema, fullRenderPlan, preflight } from '@m2v/schema';
-import { resolveAudioDuckGain, resolveBgmFrameGain, resolveSfxCueInstances, resolveSfxCueStartFrame, sfxCueFadeEnvelope, sfxCueOptions, sfxCueRegistry } from '../src/sfx';
+import { resolveAudioDuckGain, resolveAudioMixHeadroomScale, resolveBgmFrameGain, resolveSfxCueInstances, resolveSfxCueStartFrame, sfxCueFadeEnvelope, sfxCueOptions, sfxCueRegistry } from '../src/sfx';
 
 const ids = ['soft-transition', 'emphasis-tick', 'data-pop', 'flow-pulse', 'success-chime', 'paper-tap'] as const;
 const publicDir = resolve(process.cwd(), 'apps/web/public');
@@ -46,6 +46,13 @@ test('beat references are validated and disabling sound effects is a valid silen
   assert.equal(SceneSchema.safeParse({ ...base, sfxCues: [{ id: 'cue', cueId: 'data-pop', beatRef: 'missing' }] }).success, false);
   assert.equal(SoundEffectsSettingsSchema.safeParse({ enabled: false }).success, true);
   assert.equal(SoundEffectsSettingsSchema.safeParse({ enabled: true, voiceDuck: 0.95 }).success, false);
+});
+
+test('default audio ducking prioritizes narration while preserving the existing SFX duck level', () => {
+  const settings = SoundEffectsSettingsSchema.parse({ enabled: true });
+  assert.equal(settings.bgmDuck, 0.9, 'default BGM ducks by 90% while narration is active');
+  assert.equal(settings.voiceDuck, 0.15, 'default SFX attenuation remains at 15%');
+  assert.equal(SoundEffectsSettingsSchema.safeParse({ enabled: true, bgmDuck: 0.91 }).success, false, 'BGM duck remains capped at the validated maximum');
 });
 
 test('SFX cue frames follow explicit beats, target beats, motion beats, and regenerated TTS timing', () => {
@@ -141,6 +148,18 @@ test('zero-config BGM fades still have silent endpoints and audio duck ramps are
   assert.equal(attack.at(-1), .2, 'duck is at full attenuation when voice begins');
   assert.ok(release.every((value, index) => index === 0 || value >= release[index - 1]!));
   assert.equal(release.at(-1), 1, 'duck returns smoothly to unity after voice ends');
+});
+
+test('shared audio headroom scale preserves quiet mixes and bounds hot or invalid gains', () => {
+  assert.equal(resolveAudioMixHeadroomScale({ voiceGains: [0], bgmGain: 0, sfxGains: [] }), 1, 'silence needs no scaling');
+  assert.equal(resolveAudioMixHeadroomScale({ voiceGains: [.5, .2], bgmGain: .1, sfxGains: [.1] }), 1, 'sum below ceiling keeps authored gains');
+  const hotGains = { voiceGains: [.8], bgmGain: .4, sfxGains: [.6] };
+  const scale = resolveAudioMixHeadroomScale(hotGains);
+  assert.ok(scale > 0 && scale < 1);
+  assert.ok((hotGains.voiceGains[0]! + hotGains.bgmGain + hotGains.sfxGains[0]!) * scale <= .95 + 1e-9, 'scaled peak budget never exceeds the 0.95 ceiling');
+  const invalid = resolveAudioMixHeadroomScale({ voiceGains: [-2, Number.NaN, Number.POSITIVE_INFINITY, 1], bgmGain: -1, sfxGains: [1] });
+  assert.equal(invalid, .475, 'negative/non-finite gains are treated as zero before budgeting');
+  assert.equal(resolveAudioMixHeadroomScale({ voiceGains: [1], bgmGain: 1, sfxGains: [1], peakCeiling: 0 }), 0, 'a zero ceiling mutes the entire shared bus');
 });
 
 test('server-side missing SFX checks warn without blocking export; disabled SFX skips the warning', () => {

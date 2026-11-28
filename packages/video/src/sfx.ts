@@ -17,6 +17,19 @@ export const sfxCueOptions = Object.values(sfxCueRegistry).map(({ cueId, duratio
 export type ResolvedSfxCueInstance = { cue: SfxCue; startFrame: number; durationFrames: number; src: string };
 export type AudioDuckWindow = { startFrame: number; endFrame: number };
 
+/** Conservative pre-mix gain so Remotion's un-normalized PCM track sum stays below the integer PCM ceiling. */
+export function resolveAudioMixHeadroomScale(input: {
+  voiceGains: readonly number[];
+  bgmGain: number;
+  sfxGains: readonly number[];
+  peakCeiling?: number;
+}): number {
+  const ceiling = Math.max(0, Math.min(1, input.peakCeiling ?? 0.95));
+  const total = [...input.voiceGains, input.bgmGain, ...input.sfxGains]
+    .reduce((sum, gain) => sum + Math.max(0, Number.isFinite(gain) ? gain : 0), 0);
+  return total > ceiling && total > 0 ? ceiling / total : 1;
+}
+
 /** Smoothly changes gain around voice/SFX windows to avoid a click at duck boundaries. */
 export function resolveAudioDuckGain(frameInput: number, windows: readonly AudioDuckWindow[], attenuationInput: number, rampFramesInput = 3): number {
   const frame = Math.floor(frameInput);

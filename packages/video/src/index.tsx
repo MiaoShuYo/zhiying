@@ -11,7 +11,7 @@ import { CodeScene } from './code-scene';
 import { CodeHtmlScene } from './code-html-scene';
 import { VisualTemplateContent, visualTemplateRegistry } from './visual-templates';
 import { animatedNumberValue, motionStyleForTarget } from './motion';
-import { resolveAudioDuckGain, resolveBgmFrameGain, resolveSfxCueFadeEnvelope, resolveSfxCueInstances } from './sfx';
+import { resolveAudioDuckGain, resolveAudioMixHeadroomScale, resolveBgmFrameGain, resolveSfxCueFadeEnvelope, resolveSfxCueInstances } from './sfx';
 
 export * from './code-scene';
 export * from './code-html-scene';
@@ -59,9 +59,10 @@ function StylePackBackdrop({ stylePack, colors }: { stylePack?: StylePackId; col
   </div>;
 }
 
-function SfxAudio({ src, durationFrames, gain, settings, scene, cueStartFrame, fps, allCues }: {
+function SfxAudio({ src, durationFrames, gain, settings, scene, cueStartFrame, fps, allCues, globalFrameOffset = 0, mixScaleAtFrame }: {
   src: string; durationFrames: number; gain: number; settings: ReturnType<typeof SoundEffectsSettingsSchema.parse>;
   scene: Scene; cueStartFrame: number; fps: number; allCues: { startFrame: number; durationFrames: number; gain: number }[];
+  globalFrameOffset?: number; mixScaleAtFrame?: (frame: number) => number;
 }) {
   const [available, setAvailable] = useState<boolean | null>(null);
   useEffect(() => {
@@ -83,20 +84,21 @@ function SfxAudio({ src, durationFrames, gain, settings, scene, cueStartFrame, f
       const activeCues = allCues.filter(cue => sceneFrame >= cue.startFrame && sceneFrame < cue.startFrame + cue.durationFrames).length;
       const envelope = resolveSfxCueFadeEnvelope({ frame, durationFrames, fadeInFrames: fadeIn, fadeOutFrames: fadeOut });
       const voiceDuck = scene.audioSrc ? resolveAudioDuckGain(sceneFrame, [{ startFrame: 0, endFrame: voiceFrames }], 1 - settings.voiceDuck) : 1;
-      return Math.max(0, Math.min(.8, settings.volume * gain / Math.max(1, activeCues) * envelope * voiceDuck));
+      const trackGain = Math.max(0, Math.min(.8, settings.volume * gain / Math.max(1, activeCues) * envelope * voiceDuck));
+      return trackGain * (mixScaleAtFrame?.(globalFrameOffset + sceneFrame) ?? 1);
     }} />
   </Sequence>;
 }
 
-function SceneSfxTrack({ scene, soundEffects, fps }: { scene: Scene; soundEffects: Storyboard['soundEffects']; fps: number }) {
+function SceneSfxTrack({ scene, soundEffects, fps, globalFrameOffset = 0, mixScaleAtFrame }: { scene: Scene; soundEffects: Storyboard['soundEffects']; fps: number; globalFrameOffset?: number; mixScaleAtFrame?: (frame: number) => number }) {
   const settings = SoundEffectsSettingsSchema.parse(soundEffects ?? {});
   if (!settings.enabled || scene.visualStaticFallback || !scene.sfxCues?.length) return null;
   const cues = resolveSfxCueInstances(scene, scene.sfxCues, fps);
   const levels = cues.map(({ startFrame, durationFrames, cue }) => ({ startFrame, durationFrames, gain: cue.gain }));
-  return <>{cues.map(({ cue, startFrame, durationFrames, src }) => <SfxAudio key={`${src}-${startFrame}`} src={src} durationFrames={durationFrames} gain={cue.gain} settings={settings} scene={scene} cueStartFrame={startFrame} fps={fps} allCues={levels} />)}</>;
+  return <>{cues.map(({ cue, startFrame, durationFrames, src }) => <SfxAudio key={`${src}-${startFrame}`} src={src} durationFrames={durationFrames} gain={cue.gain} settings={settings} scene={scene} cueStartFrame={startFrame} fps={fps} allCues={levels} globalFrameOffset={globalFrameOffset} mixScaleAtFrame={mixScaleAtFrame} />)}</>;
 }
 
-function SceneViewContent({ scene, styleId, stylePack, brand, subtitles, soundEffects, transition = 'none', durationInFrames, reducedMotion = false, onOverflow, visualFrameOverride, includeAudio = true, includeSubtitles = true }: { scene: Scene; styleId: StyleId; stylePack?: StylePackId; brand: Storyboard['brand']; subtitles: Storyboard["subtitles"]; soundEffects: Storyboard['soundEffects']; transition?: Storyboard["transition"]; durationInFrames?: number; reducedMotion?: boolean; onOverflow?: (sceneId: string, overflowing: boolean) => void; visualFrameOverride?: number; includeAudio?: boolean; includeSubtitles?: boolean }) {
+function SceneViewContent({ scene, styleId, stylePack, brand, subtitles, soundEffects, transition = 'none', durationInFrames, reducedMotion = false, onOverflow, visualFrameOverride, includeAudio = true, includeSubtitles = true, globalFrameOffset = 0, mixScaleAtFrame }: { scene: Scene; styleId: StyleId; stylePack?: StylePackId; brand: Storyboard['brand']; subtitles: Storyboard["subtitles"]; soundEffects: Storyboard['soundEffects']; transition?: Storyboard["transition"]; durationInFrames?: number; reducedMotion?: boolean; onOverflow?: (sceneId: string, overflowing: boolean) => void; visualFrameOverride?: number; includeAudio?: boolean; includeSubtitles?: boolean; globalFrameOffset?: number; mixScaleAtFrame?: (frame: number) => number }) {
   styleId = scene.sceneStyle ?? styleId;
   const reportOverflow = useCallback((overflowing: boolean) => onOverflow?.(scene.id, overflowing), [onOverflow, scene.id]);
   const layoutSignature = useMemo(() => JSON.stringify([scene, styleId, stylePack, brand]), [scene, styleId, stylePack, brand]);
@@ -155,13 +157,16 @@ function SceneViewContent({ scene, styleId, stylePack, brand, subtitles, soundEf
   const isFullBleedSlide = scene.type === 'media' && (scene.visual.fullBleed === true || /(?:^|\/)slide-\d+\.png$/i.test(mediaSrc));
   const captionCues = useMemo(() => resolveCaptionCues(scene, captionDuration(scene), height > width, subtitle.fontSize), [scene, height, width, subtitle.fontSize]);
   const caption = includeSubtitles && subtitle.enabled ? captionAt(captionCues, frame / fps) : "";
-  const sfxTrack = includeAudio ? <SceneSfxTrack scene={scene} soundEffects={soundEffects} fps={fps} /> : null;
+  const sfxTrack = includeAudio ? <SceneSfxTrack scene={scene} soundEffects={soundEffects} fps={fps} globalFrameOffset={globalFrameOffset} mixScaleAtFrame={mixScaleAtFrame} /> : null;
+  const narrationTrack = includeAudio && scene.audioSrc
+    ? <Audio src={staticFile(scene.audioSrc)} volume={frame => mixScaleAtFrame?.(globalFrameOffset + frame) ?? 1} />
+    : null;
   if (isFullBleedSlide) {
     return <AbsoluteFill style={{ backgroundColor: '#000', opacity: fade }}>
       <Img src={staticFile(mediaSrc)} style={imageStyle} />
       {caption && <div data-visual-qa-type="subtitle" data-visual-qa-target-id="subtitle" style={captionStyle}>{caption}</div>}
       {creditText && <small style={{ position: 'absolute', right: 20 * scale, top: 16 * scale, padding: `${5 * scale}px ${8 * scale}px`, background: 'rgba(0,0,0,.6)', color: '#fff', fontSize: 13 * scale }}>{creditText}</small>}
-      {includeAudio && scene.audioSrc && <Audio src={staticFile(scene.audioSrc)} />}
+      {narrationTrack}
       {sfxTrack}
     </AbsoluteFill>;
   }
@@ -175,7 +180,7 @@ function SceneViewContent({ scene, styleId, stylePack, brand, subtitles, soundEf
           <VisualTemplateContent scene={scene} templateId={scene.visualPlan.templateId} theme={theme} portrait={height > width} frame={frame} fps={fps} reducedMotion={sceneReducedMotion} />
         </div>
         {caption && <div data-visual-qa-type="subtitle" data-visual-qa-target-id="subtitle" style={captionStyle}>{caption}</div>}
-        {includeAudio && scene.audioSrc && <Audio src={staticFile(scene.audioSrc)} />}
+        {narrationTrack}
         {sfxTrack}
       </AbsoluteFill>;
     }
@@ -255,7 +260,7 @@ function SceneViewContent({ scene, styleId, stylePack, brand, subtitles, soundEf
             ? <CodeHtmlScene scene={scene} styleId={styleId} brand={brand} captionReservedPx={captionReservedPx} />
             : <CodeScene scene={scene} styleId={styleId} brand={brand} captionReservedPx={captionReservedPx} />}
           {caption && <div data-visual-qa-type="subtitle" data-visual-qa-target-id="subtitle" style={captionStyle}>{caption}</div>}
-          {includeAudio && scene.audioSrc && <Audio src={staticFile(scene.audioSrc)} />}
+          {narrationTrack}
           {sfxTrack}
         </AbsoluteFill>;
       }
@@ -302,7 +307,7 @@ function SceneViewContent({ scene, styleId, stylePack, brand, subtitles, soundEf
     return <AbsoluteFill style={{ ...entering, opacity: Number(entering.opacity) * fade, background: bg, overflow: 'hidden' }}>
       <div style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', display: 'grid', overflow: 'hidden', background: brand ? colors.bg : '#0b1020', ...(brand ? { color: colors.fg, fontFamily: theme.fontFamilies.body } : {}), whiteSpace: 'pre-wrap' }} dangerouslySetInnerHTML={{ __html: htmlVisual }} />
       {caption && <div data-visual-qa-type="subtitle" data-visual-qa-target-id="subtitle" style={captionStyle}>{caption}</div>}
-      {includeAudio && scene.audioSrc && <Audio src={staticFile(scene.audioSrc)} />}
+      {narrationTrack}
       {sfxTrack}
     </AbsoluteFill>;
   }
@@ -316,7 +321,7 @@ function SceneViewContent({ scene, styleId, stylePack, brand, subtitles, soundEf
     {styleId === 'social-short' && <div style={{ position: 'absolute', top: 48, right: 70, color: colors.accent, fontSize: 22, fontWeight: 900, letterSpacing: 2 }}>要点速看 ✦</div>}
     <FitContent signature={layoutSignature} minimumScale={tableMinimumScale} onOverflow={onOverflow ? reportOverflow : undefined}><div style={{ ...box, position: 'relative', zIndex: 1, width: '100%', overflowWrap: 'anywhere', boxSizing: 'border-box', textAlign: centered ? 'center' : 'left' }}>{content}</div></FitContent>
     {caption && <div data-visual-qa-type="subtitle" data-visual-qa-target-id="subtitle" style={captionStyle}>{caption}</div>}
-    {includeAudio && scene.audioSrc && <Audio src={staticFile(scene.audioSrc)} />}
+    {narrationTrack}
     {sfxTrack}
   </AbsoluteFill>;
 }
@@ -563,16 +568,27 @@ export function ExplainerVideo({ storyboard, onOverflow, visualQaCapture = false
   const fadeInFrames = Math.round((storyboard.bgmFadeIn ?? 1) * fps);
   const fadeOutFrames = Math.round((storyboard.bgmFadeOut ?? 1) * fps);
   const baseVolume = storyboard.bgmVolume ?? 0.12;
-  const soundActivityWindows = soundSettings.enabled ? segments.flatMap(segment => {
-    if (segment.kind !== 'scene') return [];
+  const sceneSegments = segments.filter(segment => segment.kind === 'scene');
+  const sceneAudio = sceneSegments.map(segment => {
     const scene = storyboard.scenes[segment.index];
-    if (!scene || scene.visualStaticFallback) return [];
-    const windows: { startFrame: number; endFrame: number }[] = [];
-    if (scene.audioSrc) windows.push({ startFrame: segment.startFrame, endFrame: segment.startFrame + Math.round((scene.audioDuration ?? scene.duration ?? 0) * fps) });
-    if (scene.sfxCues?.length) windows.push(...resolveSfxCueInstances(scene, scene.sfxCues, fps).map(cue => ({ startFrame: segment.startFrame + cue.startFrame, endFrame: segment.startFrame + cue.startFrame + cue.durationFrames })));
-    return windows;
+    return { scene, startFrame: segment.startFrame };
+  }).filter((entry): entry is { scene: Scene; startFrame: number } => Boolean(entry.scene));
+  const voiceWindows = sceneAudio.flatMap(({ scene, startFrame }) => scene.audioSrc
+    ? [{ startFrame, endFrame: startFrame + Math.round((scene.audioDuration ?? scene.duration ?? 0) * fps) }]
+    : []);
+  const sfxScenes = soundSettings.enabled ? sceneAudio.flatMap(({ scene, startFrame }) => {
+    if (scene.visualStaticFallback || !scene.sfxCues?.length) return [];
+    const cues = resolveSfxCueInstances(scene, scene.sfxCues, fps);
+    return cues.length ? [{ scene, startFrame, cues }] : [];
   }) : [];
-  const volume = (frame: number) => resolveBgmFrameGain({
+  const soundActivityWindows = [
+    ...voiceWindows,
+    ...sfxScenes.flatMap(({ startFrame, cues }) => cues.map(cue => ({
+      startFrame: startFrame + cue.startFrame,
+      endFrame: startFrame + cue.startFrame + cue.durationFrames,
+    }))),
+  ];
+  const bgmGainAtFrame = (frame: number) => resolveBgmFrameGain({
     frame,
     totalFrames,
     baseVolume,
@@ -580,17 +596,39 @@ export function ExplainerVideo({ storyboard, onOverflow, visualQaCapture = false
     fadeOutFrames,
     duckGain: resolveAudioDuckGain(frame, soundActivityWindows, 1 - soundSettings.bgmDuck),
   });
+  const sfxGainsAtFrame = (frame: number) => sfxScenes.flatMap(({ scene, startFrame, cues }) => {
+    const sceneFrame = frame - startFrame;
+    const activeCues = cues.filter(cue => sceneFrame >= cue.startFrame && sceneFrame < cue.startFrame + cue.durationFrames);
+    if (!activeCues.length) return [];
+    const voiceFrames = Math.round((scene.audioDuration ?? scene.duration ?? 0) * fps);
+    const voiceDuck = scene.audioSrc ? resolveAudioDuckGain(sceneFrame, [{ startFrame: 0, endFrame: voiceFrames }], 1 - soundSettings.voiceDuck) : 1;
+    return activeCues.map(cue => {
+      const cueFrame = sceneFrame - cue.startFrame;
+      const envelope = resolveSfxCueFadeEnvelope({
+        frame: cueFrame,
+        durationFrames: cue.durationFrames,
+        fadeInFrames: Math.round(soundSettings.fadeIn * fps),
+        fadeOutFrames: Math.round(soundSettings.fadeOut * fps),
+      });
+      return Math.max(0, Math.min(.8, soundSettings.volume * cue.cue.gain / activeCues.length * envelope * voiceDuck));
+    });
+  });
+  const mixScaleAtFrame = (frame: number) => resolveAudioMixHeadroomScale({
+    voiceGains: voiceWindows.filter(window => frame >= window.startFrame && frame < window.endFrame).map(() => 1),
+    bgmGain: music ? bgmGainAtFrame(frame) : 0,
+    sfxGains: sfxGainsAtFrame(frame),
+  });
+  const volume = (frame: number) => bgmGainAtFrame(frame) * mixScaleAtFrame(frame);
   const introSegment = segments.find(segment => segment.kind === 'intro');
   const outroSegment = segments.find(segment => segment.kind === 'outro');
-  const sceneSegments = segments.filter(segment => segment.kind === 'scene');
   const intro = storyboard.intro?.enabled ? storyboard.intro : null;
   const outro = storyboard.outro?.enabled ? storyboard.outro : null;
   return <AbsoluteFill data-visual-qa-frame={globalFrame} style={{ backgroundColor: '#000' }}>
     {music && <Audio src={staticFile(music)} volume={volume} loop loopVolumeCurveBehavior="extend" />}
-    {introSegment && intro && <Sequence from={introSegment.startFrame} durationInFrames={introSegment.frames}><SceneBackdrop scene={frameCardScene(intro, 'intro', storyboard.title)} storyboard={storyboard} /><SceneView scene={frameCardScene(intro, 'intro', storyboard.title)} styleId={storyboard.styleId} stylePack={storyboard.stylePack} brand={storyboard.brand} subtitles={storyboard.subtitles} soundEffects={storyboard.soundEffects} transition={storyboard.transition} durationInFrames={introSegment.frames} reducedMotion={storyboard.reducedMotion} onOverflow={onOverflow} /></Sequence>}
-    {storyboard.scenes.map((scene, index) => { const segment = sceneSegments[index]; return <Sequence key={scene.id} from={segment.startFrame} durationInFrames={segment.frames}><SceneBackdrop scene={scene} storyboard={storyboard} /><SceneView scene={scene} styleId={storyboard.styleId} stylePack={storyboard.stylePack} brand={storyboard.brand} subtitles={storyboard.subtitles} soundEffects={storyboard.soundEffects} transition={storyboard.transition === 'fade' ? 'fade' : 'none'} durationInFrames={segment.frames} reducedMotion={storyboard.reducedMotion} onOverflow={onOverflow} /></Sequence>; })}
+    {introSegment && intro && <Sequence from={introSegment.startFrame} durationInFrames={introSegment.frames}><SceneBackdrop scene={frameCardScene(intro, 'intro', storyboard.title)} storyboard={storyboard} /><SceneView scene={frameCardScene(intro, 'intro', storyboard.title)} styleId={storyboard.styleId} stylePack={storyboard.stylePack} brand={storyboard.brand} subtitles={storyboard.subtitles} soundEffects={storyboard.soundEffects} transition={storyboard.transition} durationInFrames={introSegment.frames} reducedMotion={storyboard.reducedMotion} globalFrameOffset={introSegment.startFrame} mixScaleAtFrame={mixScaleAtFrame} onOverflow={onOverflow} /></Sequence>}
+    {storyboard.scenes.map((scene, index) => { const segment = sceneSegments[index]; return <Sequence key={scene.id} from={segment.startFrame} durationInFrames={segment.frames}><SceneBackdrop scene={scene} storyboard={storyboard} /><SceneView scene={scene} styleId={storyboard.styleId} stylePack={storyboard.stylePack} brand={storyboard.brand} subtitles={storyboard.subtitles} soundEffects={storyboard.soundEffects} transition={storyboard.transition === 'fade' ? 'fade' : 'none'} durationInFrames={segment.frames} reducedMotion={storyboard.reducedMotion} globalFrameOffset={segment.startFrame} mixScaleAtFrame={mixScaleAtFrame} onOverflow={onOverflow} /></Sequence>; })}
     {transitionWindows.map(window => <Sequence key={`transition-${window.fromIndex}-${window.toIndex}`} from={window.startFrame} durationInFrames={window.frames}><SceneTransitionOverlay storyboard={storyboard} fromIndex={window.fromIndex} toIndex={window.toIndex} startFrame={window.startFrame} frames={window.frames} fromStartFrame={window.fromStartFrame} transition={window.transition} onOverflow={onOverflow} /></Sequence>)}
-    {outroSegment && outro && <Sequence from={outroSegment.startFrame} durationInFrames={outroSegment.frames}><SceneBackdrop scene={frameCardScene(outro, 'outro', storyboard.title)} storyboard={storyboard} /><SceneView scene={frameCardScene(outro, 'outro', storyboard.title)} styleId={storyboard.styleId} stylePack={storyboard.stylePack} brand={storyboard.brand} subtitles={storyboard.subtitles} soundEffects={storyboard.soundEffects} transition={storyboard.transition} durationInFrames={outroSegment.frames} reducedMotion={storyboard.reducedMotion} onOverflow={onOverflow} /></Sequence>}
+    {outroSegment && outro && <Sequence from={outroSegment.startFrame} durationInFrames={outroSegment.frames}><SceneBackdrop scene={frameCardScene(outro, 'outro', storyboard.title)} storyboard={storyboard} /><SceneView scene={frameCardScene(outro, 'outro', storyboard.title)} styleId={storyboard.styleId} stylePack={storyboard.stylePack} brand={storyboard.brand} subtitles={storyboard.subtitles} soundEffects={storyboard.soundEffects} transition={storyboard.transition} durationInFrames={outroSegment.frames} reducedMotion={storyboard.reducedMotion} globalFrameOffset={outroSegment.startFrame} mixScaleAtFrame={mixScaleAtFrame} onOverflow={onOverflow} /></Sequence>}
     <BrandLogoOverlay logo={storyboard.brand?.logo} subtitles={storyboard.subtitles} scene={storyboard.scenes[0]} styleId={storyboard.styleId} stylePack={storyboard.stylePack} brand={storyboard.brand} />
     <VisualQaCapture enabled={visualQaCapture} />
   </AbsoluteFill>;

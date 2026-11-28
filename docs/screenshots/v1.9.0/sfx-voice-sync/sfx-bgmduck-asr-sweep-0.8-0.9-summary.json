@@ -1,0 +1,305 @@
+{
+  "expectedText": "第一阶段校验请求并记录追踪编号",
+  "sourceNarration": "第一阶段，校验请求并记录追踪编号。",
+  "segment": {
+    "startSeconds": 0,
+    "durationSeconds": 8.4
+  },
+  "recognizer": "MS-2052-80-DESK",
+  "results": {
+    "defaultMix": {
+      "recognizer": "MS-2052-80-DESK",
+      "culture": "zh-CN",
+      "text": "和案件短孝严起球纪录追踪练好",
+      "confidence": 0.1938,
+      "semantics": [
+        {
+          "text": "和",
+          "confidence": 0.002
+        },
+        {
+          "text": "案件",
+          "confidence": 0.0542
+        },
+        {
+          "text": "短",
+          "confidence": 0.4017
+        },
+        {
+          "text": "孝",
+          "confidence": 0.3
+        },
+        {
+          "text": "严",
+          "confidence": 0.3446
+        },
+        {
+          "text": "起",
+          "confidence": 0.2002
+        },
+        {
+          "text": "球",
+          "confidence": 0.1983
+        },
+        {
+          "text": "纪录",
+          "confidence": 0.0175
+        },
+        {
+          "text": "追踪",
+          "confidence": 0.0022
+        },
+        {
+          "text": "练",
+          "confidence": 0.0327
+        },
+        {
+          "text": "好",
+          "confidence": 0.4726
+        }
+      ],
+      "expectedCharacterCoverage": 0.2
+    },
+    "voiceOnly": {
+      "recognizer": "MS-2052-80-DESK",
+      "culture": "zh-CN",
+      "text": "第一阶段校验请求并记录追踪编号",
+      "confidence": 0.6321,
+      "semantics": [
+        {
+          "text": "第一",
+          "confidence": 0.7517
+        },
+        {
+          "text": "阶段",
+          "confidence": 0.1028
+        },
+        {
+          "text": "校验",
+          "confidence": 0.724
+        },
+        {
+          "text": "请求",
+          "confidence": 0.7934
+        },
+        {
+          "text": "并",
+          "confidence": 0.657
+        },
+        {
+          "text": "记录",
+          "confidence": 0.648
+        },
+        {
+          "text": "追踪",
+          "confidence": 0.6845
+        },
+        {
+          "text": "编号",
+          "confidence": 0.6965
+        }
+      ],
+      "expectedCharacterCoverage": 1
+    },
+    "bgm-0.9-voice-0.1": {
+      "recognizer": "MS-2052-80-DESK",
+      "culture": "zh-CN",
+      "text": "英人阶段笑魇请求并记录追踪练好",
+      "confidence": 0.3445,
+      "semantics": [
+        {
+          "text": "英",
+          "confidence": 0.0153
+        },
+        {
+          "text": "人",
+          "confidence": 0.0049
+        },
+        {
+          "text": "阶段",
+          "confidence": 0.1578
+        },
+        {
+          "text": "笑",
+          "confidence": 0.36
+        },
+        {
+          "text": "魇",
+          "confidence": 0.6735
+        },
+        {
+          "text": "请求",
+          "confidence": 0.5002
+        },
+        {
+          "text": "并",
+          "confidence": 0.4898
+        },
+        {
+          "text": "记录",
+          "confidence": 0.2338
+        },
+        {
+          "text": "追踪",
+          "confidence": 0.2469
+        },
+        {
+          "text": "练",
+          "confidence": 0.0337
+        },
+        {
+          "text": "好",
+          "confidence": 0.7337
+        }
+      ],
+      "expectedCharacterCoverage": 0.6
+    },
+    "bgm-0.9-voice-0.7": {
+      "recognizer": "MS-2052-80-DESK",
+      "culture": "zh-CN",
+      "text": "另一间短孝严请求并记录追踪练好",
+      "confidence": 0.3808,
+      "semantics": [
+        {
+          "text": "另一间",
+          "confidence": 0.05
+        },
+        {
+          "text": "短",
+          "confidence": 0.5494
+        },
+        {
+          "text": "孝",
+          "confidence": 0.3798
+        },
+        {
+          "text": "严",
+          "confidence": 0.7245
+        },
+        {
+          "text": "请求",
+          "confidence": 0.4962
+        },
+        {
+          "text": "并",
+          "confidence": 0.4824
+        },
+        {
+          "text": "记录",
+          "confidence": 0.2338
+        },
+        {
+          "text": "追踪",
+          "confidence": 0.2642
+        },
+        {
+          "text": "练",
+          "confidence": 0.0344
+        },
+        {
+          "text": "好",
+          "confidence": 0.734
+        }
+      ],
+      "expectedCharacterCoverage": 0.5333333333333333
+    },
+    "bgm-0.8-voice-0.7": {
+      "recognizer": "MS-2052-80-DESK",
+      "culture": "zh-CN",
+      "text": "另一间短孝严请求并记录追踪练好",
+      "confidence": 0.2586,
+      "semantics": [
+        {
+          "text": "另一间",
+          "confidence": 0.0359
+        },
+        {
+          "text": "短",
+          "confidence": 0.4914
+        },
+        {
+          "text": "孝",
+          "confidence": 0.2323
+        },
+        {
+          "text": "严",
+          "confidence": 0.6624
+        },
+        {
+          "text": "请求",
+          "confidence": 0.2108
+        },
+        {
+          "text": "并",
+          "confidence": 0.3703
+        },
+        {
+          "text": "记录",
+          "confidence": 0.1109
+        },
+        {
+          "text": "追踪",
+          "confidence": 0.0788
+        },
+        {
+          "text": "练",
+          "confidence": 0.029
+        },
+        {
+          "text": "好",
+          "confidence": 0.6828
+        }
+      ],
+      "expectedCharacterCoverage": 0.5333333333333333
+    }
+  },
+  "sweep": [
+    {
+      "config": {
+        "bgmDuck": 0.9,
+        "voiceDuck": 0.15
+      },
+      "label": "bgm-0.9-voice-0.1",
+      "recognizedText": "英人阶段笑魇请求并记录追踪练好",
+      "confidence": 0.3445,
+      "expectedCharacterCoverage": 0.6,
+      "mixVsBgmMutedControlDeltaRms": 0.0012794132209563403,
+      "exactExpectedPhrase": false,
+      "candidateSha256": "8cf5f2f4917402e7963f94ba3a37e5d9b747d5b2d566cfc2419c27a650a332e4",
+      "confidenceDeltaVsDefaultMix": 0.15069999999999997
+    },
+    {
+      "config": {
+        "bgmDuck": 0.9,
+        "voiceDuck": 0.7
+      },
+      "label": "bgm-0.9-voice-0.7",
+      "recognizedText": "另一间短孝严请求并记录追踪练好",
+      "confidence": 0.3808,
+      "expectedCharacterCoverage": 0.5333333333333333,
+      "mixVsBgmMutedControlDeltaRms": 0.003081287757552969,
+      "exactExpectedPhrase": false,
+      "candidateSha256": "8d129c5aac3010b0de350cc1d7bf627a11a5bb58ca6077303a6711cb7e8e7c7f",
+      "confidenceDeltaVsDefaultMix": 0.18700000000000003
+    },
+    {
+      "config": {
+        "bgmDuck": 0.8,
+        "voiceDuck": 0.7
+      },
+      "label": "bgm-0.8-voice-0.7",
+      "recognizedText": "另一间短孝严请求并记录追踪练好",
+      "confidence": 0.2586,
+      "expectedCharacterCoverage": 0.5333333333333333,
+      "mixVsBgmMutedControlDeltaRms": 0.0036428536432399987,
+      "exactExpectedPhrase": false,
+      "candidateSha256": "54f3bf944fc551f342222ba022bf6c2f92c20a1c8c80c80255fda103735be203",
+      "confidenceDeltaVsDefaultMix": 0.0648
+    }
+  ],
+  "lowestPassingConfig": null,
+  "defaultMixSha256": "cd59290dbfe3ad2b6aed5b64acccf89ede8568cb859c268f59a31f983a142ee0",
+  "voiceOnlySha256": "6bf4aa38bab6964c83a9315a53a51893d39c81d3c136fcfa7ad4869176b8ecb3",
+  "limiter": "alimiter=limit=0.95:attack=5:release=60:level=false:latency=true",
+  "note": "Offline Windows zh-CN SpeechRecognitionEngine comparison is a repeatable clarity proxy, not a human listening test. Exact first-phrase text and >=0.5 confidence with measurable BGM-to-muted-control output delta are required; the bed is a synthetic chord loop."
+}

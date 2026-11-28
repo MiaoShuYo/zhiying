@@ -1,0 +1,227 @@
+{
+  "expectedText": "第一阶段校验请求并记录追踪编号",
+  "defaultCoverage": 1,
+  "defaultTwoChoiceConfidence": 0.992,
+  "controlTwoChoiceConfidence": 0,
+  "dictationIsInformationalOnly": true,
+  "results": {
+    "expected": "第一阶段校验请求并记录追踪编号",
+    "segment": {
+      "startSeconds": 0,
+      "durationSeconds": 8.4
+    },
+    "defaultMix": {
+      "dictation": {
+        "recognizer": "MS-2052-80-DESK",
+        "culture": "zh-CN",
+        "grammarMode": "dictation",
+        "text": "英人阶段笑魇请求并记录追踪练好",
+        "confidence": 0.3445,
+        "semantics": [
+          {
+            "text": "英",
+            "confidence": 0.0153
+          },
+          {
+            "text": "人",
+            "confidence": 0.0049
+          },
+          {
+            "text": "阶段",
+            "confidence": 0.1578
+          },
+          {
+            "text": "笑",
+            "confidence": 0.36
+          },
+          {
+            "text": "魇",
+            "confidence": 0.6735
+          },
+          {
+            "text": "请求",
+            "confidence": 0.5002
+          },
+          {
+            "text": "并",
+            "confidence": 0.4898
+          },
+          {
+            "text": "记录",
+            "confidence": 0.2338
+          },
+          {
+            "text": "追踪",
+            "confidence": 0.2469
+          },
+          {
+            "text": "练",
+            "confidence": 0.0337
+          },
+          {
+            "text": "好",
+            "confidence": 0.7337
+          }
+        ]
+      },
+      "forcedPhrase": {
+        "recognizer": "MS-2052-80-DESK",
+        "culture": "zh-CN",
+        "grammarMode": "fixed phrase",
+        "text": "第一阶段校验请求并记录追踪编号",
+        "confidence": 0.992,
+        "semantics": {
+          "text": "第一阶段校验请求并记录追踪编号",
+          "confidence": 0.992
+        }
+      },
+      "twoChoice": {
+        "recognizer": "MS-2052-80-DESK",
+        "culture": "zh-CN",
+        "grammarMode": "two-choice phrase",
+        "text": "第一阶段校验请求并记录追踪编号",
+        "confidence": 0.992,
+        "semantics": {
+          "text": "第一阶段校验请求并记录追踪编号",
+          "confidence": 0.992
+        }
+      }
+    },
+    "bgmDuck35Control": {
+      "dictation": {
+        "recognizer": "MS-2052-80-DESK",
+        "culture": "zh-CN",
+        "grammarMode": "dictation",
+        "text": "和案件短孝严起球纪录追踪练好",
+        "confidence": 0.1938,
+        "semantics": [
+          {
+            "text": "和",
+            "confidence": 0.002
+          },
+          {
+            "text": "案件",
+            "confidence": 0.0542
+          },
+          {
+            "text": "短",
+            "confidence": 0.4017
+          },
+          {
+            "text": "孝",
+            "confidence": 0.3
+          },
+          {
+            "text": "严",
+            "confidence": 0.3446
+          },
+          {
+            "text": "起",
+            "confidence": 0.2002
+          },
+          {
+            "text": "球",
+            "confidence": 0.1983
+          },
+          {
+            "text": "纪录",
+            "confidence": 0.0175
+          },
+          {
+            "text": "追踪",
+            "confidence": 0.0022
+          },
+          {
+            "text": "练",
+            "confidence": 0.0327
+          },
+          {
+            "text": "好",
+            "confidence": 0.4726
+          }
+        ]
+      },
+      "forcedPhrase": {
+        "recognizer": "MS-2052-80-DESK",
+        "culture": "zh-CN",
+        "grammarMode": "fixed phrase",
+        "text": "",
+        "confidence": 0,
+        "semantics": {}
+      },
+      "twoChoice": {
+        "recognizer": "MS-2052-80-DESK",
+        "culture": "zh-CN",
+        "grammarMode": "two-choice phrase",
+        "text": "",
+        "confidence": 0,
+        "semantics": {}
+      }
+    },
+    "voiceOnly": {
+      "dictation": {
+        "recognizer": "MS-2052-80-DESK",
+        "culture": "zh-CN",
+        "grammarMode": "dictation",
+        "text": "第一阶段校验请求并记录追踪编号",
+        "confidence": 0.6321,
+        "semantics": [
+          {
+            "text": "第一",
+            "confidence": 0.7517
+          },
+          {
+            "text": "阶段",
+            "confidence": 0.1028
+          },
+          {
+            "text": "校验",
+            "confidence": 0.724
+          },
+          {
+            "text": "请求",
+            "confidence": 0.7934
+          },
+          {
+            "text": "并",
+            "confidence": 0.657
+          },
+          {
+            "text": "记录",
+            "confidence": 0.648
+          },
+          {
+            "text": "追踪",
+            "confidence": 0.6845
+          },
+          {
+            "text": "编号",
+            "confidence": 0.6965
+          }
+        ]
+      },
+      "forcedPhrase": {
+        "recognizer": "MS-2052-80-DESK",
+        "culture": "zh-CN",
+        "grammarMode": "fixed phrase",
+        "text": "第一阶段校验请求并记录追踪编号",
+        "confidence": 0.9938,
+        "semantics": {
+          "text": "第一阶段校验请求并记录追踪编号",
+          "confidence": 0.9938
+        }
+      },
+      "twoChoice": {
+        "recognizer": "MS-2052-80-DESK",
+        "culture": "zh-CN",
+        "grammarMode": "two-choice phrase",
+        "text": "第一阶段校验请求并记录追踪编号",
+        "confidence": 0.9938,
+        "semantics": {
+          "text": "第一阶段校验请求并记录追踪编号",
+          "confidence": 0.9938
+        }
+      }
+    }
+  }
+}
