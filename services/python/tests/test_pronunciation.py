@@ -321,5 +321,18 @@ class PronunciationTests(unittest.TestCase):
         self.assertEqual(result, ['A', 'I', ' ', 'de', '。'])
 
 
+class ContextReadingBoundaryTests(unittest.TestCase):
+    # #157: 长提示 -> chang2 must not fire inside 校长提示 / 家长提示.
+    def test_long_prompt_rule_does_not_override_title_words(self):
+        for text in ('校长提示学生注意安全', '家长提示孩子注意安全'):
+            readings, _ = resolve(text, [], 'https://example.com', 'remote')
+            self.assertEqual(readings[1], 'zhang3', text)
+
+    def test_long_prompt_rule_still_applies_to_long_prompts(self):
+        readings, _ = resolve('长提示需要更多上下文', [], 'https://example.com', 'remote')
+        self.assertEqual(readings[0], 'chang2')
+
+
+
 if __name__ == '__main__':
     unittest.main()

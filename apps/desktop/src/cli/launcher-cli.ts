@@ -123,7 +123,7 @@ function printServices(services: Array<{ id: string; pid?: number; alive?: boole
   }
 }
 
-function waitForStopSignal(layout: InstallLayout): Promise<void> {
+export function waitForStopSignal(layout: InstallLayout): Promise<void> {
   return new Promise(resolvePromise => {
     let settled = false;
     let timer: NodeJS.Timeout | undefined;
@@ -142,7 +142,8 @@ function waitForStopSignal(layout: InstallLayout): Promise<void> {
         if (!state) finish();
       });
     }, 1500);
-    timer.unref?.();
+    // #125: keep this timer referenced. The managed services are detached and unreferenced, so the
+    // timer is what keeps the foreground launcher alive until finish() clears it.
   });
 }
 

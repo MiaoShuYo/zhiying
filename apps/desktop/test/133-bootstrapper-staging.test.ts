@@ -157,3 +157,32 @@ test('[#133] 所有候选目录都被拒：退出码 5、列出全部失败、�
   const after = spawnSync('tasklist.exe', ['/FI', 'IMAGENAME eq Zhiying-Setup-Payload.exe', '/NH'], { encoding: 'utf8', windowsHide: true }).stdout;
   assert.equal(/Zhiying-Setup-Payload\.exe/i.test(after), /Zhiying-Setup-Payload\.exe/i.test(before), '探针模式不启动内嵌安装器');
 });
+
+test('[#126] 静默安装时启动壳出错：不弹窗，返回 1，错误写到 stderr 和 /LOG 文件', t => {
+  const ctx = setup(t);
+  if (!ctx) return;
+  // 旧版启动壳出错会弹出模态框，并且忽略 ZHIYING_BOOTSTRAP_STAGING_ROOTS（会解压并运行真实安装器），绝不能运行它。
+  assert.ok(fs.readFileSync(SETUP).includes(Buffer.from('ZHIYING_BOOTSTRAP_ERROR', 'utf16le')),
+    'dist/Zhiying-Setup.exe 是旧版启动壳（不含 #126 静默错误输出），请先运行 pnpm build:installer 重建安装包');
+  const root = path.join(ctx.base, 'denied-root');
+  makePrivate(root);
+  if (!denyWrite(root)) { restore(root); t.skip('本机不允许修改目录 ACL'); return; }
+  const log = path.join(ctx.base, 'setup.log');
+  const env: NodeJS.ProcessEnv = { ...process.env, ZHIYING_BOOTSTRAP_STAGING_ROOTS: root };
+  delete env.ZHIYING_BOOTSTRAP_PROBE;
+  let run: ReturnType<typeof spawnSync>;
+  try {
+    run = spawnSync(ctx.exe, ['/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', `/LOG=${log}`, `/DIR=${path.join(ctx.base, 'never-installed')}`], {
+      env, encoding: 'utf8', windowsHide: true, timeout: 60_000,
+    });
+    assert.deepEqual(runDirs(root), [], '失败后不残留 run-* 目录');
+  } finally {
+    restore(root);
+  }
+  assert.equal(run.error, undefined, `启动壳没有及时退出（可能弹出了对话框）：${run.error?.message ?? ''}`);
+  assert.equal(run.status, 1, String(run.stderr));
+  assert.match(String(run.stderr), /ZHIYING_BOOTSTRAP_ERROR: 无法启动知影安装程序/);
+  assert.ok(fs.existsSync(log), '/LOG 文件应记录启动壳错误');
+  assert.match(fs.readFileSync(log, 'utf8'), /ZHIYING_BOOTSTRAP_ERROR: 无法启动知影安装程序/);
+  assert.equal(fs.existsSync(path.join(ctx.base, 'never-installed')), false, '不能进入真实安装');
+});

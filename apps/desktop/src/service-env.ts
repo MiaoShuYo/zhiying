@@ -99,6 +99,9 @@ export function buildManagedServiceEnv(input: ServiceEnvInput): NodeJS.ProcessEn
   env.F5TTS_VOCODER_DIR = join(modelsRoot, 'f5-tts', 'vocos-mel-24khz');
   env.PYTHON_SERVICE_URL = pythonUrl;
   env.PORT = String(config.ports.web);
+  // #130: Next.js standalone server.js binds to HOSTNAME (default 0.0.0.0). Pin it to loopback so the
+  // managed web app is never exposed on the LAN, whatever the parent environment says.
+  env.HOSTNAME = '127.0.0.1';
   env.NODE_ENV = 'production';
   env.DATABASE_URL = `file:${toPosixPath(join(dataRoot, 'm2v.db'))}`;
   env.TMP = tmpRoot;

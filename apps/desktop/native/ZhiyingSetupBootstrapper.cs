@@ -231,10 +231,21 @@ namespace Zhiying
             return null;
         }
 
+        // ZHIYING_BOOTSTRAP_STAGING_ROOTS (semicolon-separated) replaces the default candidate roots;
+        // tests use it to exercise failure paths. Every root still passes the #124 ownership/ACL checks.
+        private static List<string> StagingRoots()
+        {
+            string rootsSpec = Environment.GetEnvironmentVariable("ZHIYING_BOOTSTRAP_STAGING_ROOTS");
+            if (String.IsNullOrWhiteSpace(rootsSpec)) return DefaultStagingRoots();
+            List<string> roots = new List<string>();
+            foreach (string part in rootsSpec.Split(';')) AddStagingRoot(roots, part.Trim());
+            return roots;
+        }
+
         private static string CreatePrivateStagingDirectory()
         {
             List<string> failures = new List<string>();
-            string stagingDirectory = TryCreatePrivateStagingDirectory(DefaultStagingRoots(), failures);
+            string stagingDirectory = TryCreatePrivateStagingDirectory(StagingRoots(), failures);
             if (stagingDirectory != null) return stagingDirectory;
             throw new UnauthorizedAccessException(
                 "无法创建可写的安装器临时目录。已尝试 LocalAppData、TEMP、TMP 和用户配置目录：" +
@@ -350,6 +361,54 @@ namespace Zhiying
             return selected != null ? 0 : 5;
         }
 
+        private const string UnattendedErrorPrefix = "ZHIYING_BOOTSTRAP_ERROR: ";
+
+        // Inno Setup only suppresses its own message boxes with /SUPPRESSMSGBOXES (or never shows UI with
+        // /VERYSILENT); the bootstrapper honours the same flags for its error path.
+        private static bool IsUnattended(string[] args)
+        {
+            foreach (string arg in args)
+            {
+                if (String.IsNullOrEmpty(arg)) continue;
+                string flag = arg.Trim();
+                if (flag.StartsWith("-")) flag = "/" + flag.Substring(1);
+                if (String.Equals(flag, "/VERYSILENT", StringComparison.OrdinalIgnoreCase) ||
+                    String.Equals(flag, "/SUPPRESSMSGBOXES", StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+            return false;
+        }
+
+        // /LOG=<file> is Inno's own log switch; the bootstrapper appends its failure there too.
+        private static string LogPathArgument(string[] args)
+        {
+            foreach (string arg in args)
+            {
+                if (arg == null) continue;
+                string value = arg.Trim();
+                if (value.StartsWith("-")) value = "/" + value.Substring(1);
+                if (!value.StartsWith("/LOG=", StringComparison.OrdinalIgnoreCase)) continue;
+                value = value.Substring(5).Trim().Trim('"');
+                return value.Length > 0 ? value : null;
+            }
+            return null;
+        }
+
+        private static void ReportUnattendedFailure(string[] args, string message)
+        {
+            string line = UnattendedErrorPrefix + message.Replace(Environment.NewLine, " | ");
+            try
+            {
+                using (StreamWriter error = new StreamWriter(Console.OpenStandardError(), new UTF8Encoding(false)))
+                    error.WriteLine(line);
+            }
+            catch { }
+            string logPath = LogPathArgument(args);
+            if (logPath == null) return;
+            try { File.AppendAllText(logPath, DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff") + "   " + line + Environment.NewLine, new UTF8Encoding(false)); }
+            catch { }
+        }
+
         private static int RunSetup(string[] args)
         {
             string stagingDirectory = null;
@@ -370,12 +429,11 @@ namespace Zhiying
             }
             catch (Exception error)
             {
-                MessageBox.Show(
-                    "无法启动知影安装程序。" + Environment.NewLine + Environment.NewLine + error.Message +
-                    (stagingDirectory == null ? String.Empty : Environment.NewLine + Environment.NewLine + "临时目录：" + stagingDirectory),
-                    "知影 Zhiying 安装程序",
-                    MessageBoxButtons.OK,
-                    MessageBoxIcon.Error);
+                string message = "无法启动知影安装程序。" + Environment.NewLine + Environment.NewLine + error.Message +
+                    (stagingDirectory == null ? String.Empty : Environment.NewLine + Environment.NewLine + "临时目录：" + stagingDirectory);
+                // #126: unattended installs must get exit code 1 instead of a modal dialog that blocks them.
+                if (IsUnattended(args)) ReportUnattendedFailure(args, message);
+                else MessageBox.Show(message, "知影 Zhiying 安装程序", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 return 1;
             }
             finally

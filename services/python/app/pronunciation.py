@@ -307,8 +307,10 @@ def resolve(text: str, scopes: list[list[dict]], base: str | None = None, model:
     # model guessing every heteronym independently (e.g. 银行 / 行走).
     import rjieba
     lexical = set()
+    word_starts = set()
     offset = 0
     for word in rjieba.cut(text):
+        word_starts.add(offset)
         entry = phrases_dict.get(word)
         if len(word) > 1 and entry and len(entry) == len(word) and all(len(sounds) == 1 for sounds in entry):
             for index, sounds in enumerate(entry):
@@ -317,6 +319,10 @@ def resolve(text: str, scopes: list[list[dict]], base: str | None = None, model:
                     lexical.add(offset + index)
         offset += len(word)
     for match in _CONTEXT_PATTERN.finditer(text):
+        # #157: a contextual phrase applies only where it starts a word. In 校长提示 / 家长提示 the 长
+        # closes 校长 / 家长, so the dictionary reading (zhang3) must not be overwritten with chang2.
+        if match.start() not in word_starts:
+            continue
         for index, reading in _CONTEXT_READINGS[match.group()].items():
             position = match.start() + index
             readings[position] = reading

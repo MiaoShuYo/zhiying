@@ -321,11 +321,16 @@ export function resolveSceneSourceContext(input: {
     const extractedPage = pageBody(sourceText, page);
     const pageText = slide?.text ?? (extractedPage.pages.length && !extractedPage.missing ? extractedPage.body : chapters.find(chapter => chapter.page === page)?.text ?? '');
     if (pageText.trim()) {
-      const sourceChapterIndex = chapters.findIndex(chapter => chapter.page === page && (!scene.title || chapter.title === scene.title));
-      const chapterIndex = sourceChapterIndex >= 0 ? sourceChapterIndex : chapters.findIndex(chapter => chapter.page === page);
+      // #207: a page can hold several subsection chapters while the context returned here is the
+      // whole page. Only record a chapter reference when that chapter is the page material itself;
+      // otherwise the next regeneration would resolve the reference to one subsection and silently
+      // drop the rest of the page, so the scene keeps page-based resolution instead.
+      const compact = (value: string) => value.replace(/\s+/g, '');
+      const pageChapterIndexes = chapters.flatMap((chapter, index) => chapter.page === page ? [index] : []);
+      const chapterIndex = pageChapterIndexes.find(index => compact(chapters[index].text) === compact(pageText)) ?? -1;
       const sourceRef = chapterIndex >= 0 ? { chapterIndex, contentHash: createHash('sha256').update(chapters[chapterIndex].text).digest('hex'), page } : undefined;
-      const pageChapter = chapterIndex >= 0 ? chapters[chapterIndex] : undefined;
-      const excerpt = modelChapterExcerpt({ title: scene.title ?? `第 ${page} 页`, text: pageText, page, ...(pageChapter?.codeBlocks?.length ? { codeBlocks: pageChapter.codeBlocks } : {}) }, limit);
+      const pageCodeBlocks = pageChapterIndexes.flatMap(index => chapters[index].codeBlocks ?? []);
+      const excerpt = modelChapterExcerpt({ title: scene.title ?? `第 ${page} 页`, text: pageText, page, ...(pageCodeBlocks.length ? { codeBlocks: pageCodeBlocks } : {}) }, limit);
       return { text: excerpt.text, strategy: 'page', ...(sourceRef ? { sourceRef } : {}), ...(excerpt.codeBlocks?.length ? { codeBlocks: excerpt.codeBlocks } : {}), page };
     }
   }
@@ -1836,6 +1841,8 @@ export async function regenerateScene(projectId: string, sceneId: string) {
   if (!next) throw new Error(`模型连续两次未生成有效分镜：${lastIssue}`);
   if (next.narration !== old.narration) next.duration = Math.max(12, [...next.narration].length / 5);
   if (sourceContext.sourceRef) next.sourceRef = sourceContext.sourceRef;
+  // #207: a page-resolved scene without a matching chapter keeps resolving by page next time.
+  else if (sourceContext.strategy === 'page') delete next.sourceRef;
   if (sourceContext.page) next.sourcePage = sourceContext.page;
   if (htmlMode && next.type !== 'media') next = withSceneHtml(next, chapter);
   const updated = StoryboardSchema.parse({ ...storyboard, scenes: storyboard.scenes.map(scene => scene.id === old.id ? next : scene) });
