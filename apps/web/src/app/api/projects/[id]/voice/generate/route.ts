@@ -7,19 +7,104 @@ import { join, resolve } from 'node:path';
 import { db } from '@/lib/db';
 import { getProjectLock, projectLockedResponse } from '@/lib/project-lock';
 import { StoryboardSchema } from '@m2v/schema';
-import { readPronunciationRules } from '@/lib/pronunciation';
+import {
+  PRONUNCIATION_CACHE_VERSION,
+  buildPronunciationAudioKey,
+  buildPronunciationCacheInput,
+  isPronunciationCacheHit,
+  mapWordTimingsToOriginal,
+  mergePronunciationWarnings,
+  normalizeSynthesisArtifacts,
+  normalizeToneChecks,
+  readPronunciationRules,
+  shouldRetryWithFallback,
+  toneReadingsFor,
+  toneWarningMessages,
+  type PronunciationReplacement,
+  type PronunciationToneCheck,
+  type WordTiming,
+} from '@/lib/pronunciation';
 import { readLocalLlmConfig } from '@/lib/local-llm-config';
 import { voiceDirectoryName } from '@/lib/voice-id';
 export const runtime = 'nodejs';
 
-type SynthesisResult = { ok: boolean; audioPath?: string; duration?: number; error?: string; detail?: string; warnings?: string[] };
-type PendingAlignment = { sceneId: string; narration: string; audioPath: string; audioSrc: string; title: string };
+type SynthesisResult = {
+  ok: boolean;
+  audioPath?: string;
+  duration?: number;
+  error?: string;
+  detail?: string;
+  warnings?: string[];
+  synthesisText?: string;
+  replacements?: PronunciationReplacement[];
+  readings?: string[];
+  strategyVersion?: number;
+  toneChecks?: PronunciationToneCheck[];
+  toneWarnings?: string[];
+};
+type PendingAlignment = {
+  sceneId: string;
+  narration: string;
+  audioPath: string;
+  audioSrc: string;
+  title: string;
+  voiceId: string;
+  speed: number;
+  scopes: unknown[];
+  pause: number;
+  cacheInput: ReturnType<typeof buildPronunciationCacheInput>;
+  synthesisText?: string;
+  replacements: PronunciationReplacement[];
+  readings?: string[];
+  warnings?: string[];
+  fallbackAttempted: boolean;
+};
+/** 与音频同目录的 sidecar：缓存命中时仍要知道当时实际的合成文本/替换表，才能正确对齐并映射回原字。 */
+type PronunciationCacheFile = {
+  version: number;
+  inputHash: string;
+  synthesisText?: string;
+  replacements: PronunciationReplacement[];
+  readings?: string[];
+  strategyVersion?: number;
+  fallback?: boolean;
+};
 const PYTHON_SYNTHESIS_IDLE_TIMEOUT_MS = 2 * 60 * 60 * 1000;
 
-function requestSynthesis(service: string, text: string, voiceId: string, speed: number, scopes: unknown[], pause: number): Promise<SynthesisResult> {
+function stringList(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string' && Boolean(item.trim())) : [];
+}
+
+async function readCachedPronunciation(cacheDir: string, sceneId: string): Promise<PronunciationCacheFile | null> {
+  try {
+    const raw = JSON.parse(await readFile(join(cacheDir, `${sceneId}.json`), 'utf8')) as Partial<PronunciationCacheFile>;
+    if (raw.version !== PRONUNCIATION_CACHE_VERSION || typeof raw.inputHash !== 'string' || !Array.isArray(raw.replacements)) return null;
+    return {
+      version: raw.version,
+      inputHash: raw.inputHash,
+      ...(typeof raw.synthesisText === 'string' ? { synthesisText: raw.synthesisText } : {}),
+      replacements: raw.replacements,
+      ...(Array.isArray(raw.readings) ? { readings: raw.readings.filter((item): item is string => typeof item === 'string') } : {}),
+      ...(Number.isInteger(raw.strategyVersion) ? { strategyVersion: raw.strategyVersion } : {}),
+      ...(typeof raw.fallback === 'boolean' ? { fallback: raw.fallback } : {}),
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function writeCachedPronunciation(cacheDir: string, sceneId: string, value: PronunciationCacheFile) {
+  await mkdir(cacheDir, { recursive: true });
+  await writeFile(join(cacheDir, `${sceneId}.json`), JSON.stringify(value), 'utf8');
+}
+
+function requestSynthesis(service: string, text: string, voiceId: string, speed: number, scopes: unknown[], pause: number, options: { fallback?: boolean } = {}): Promise<SynthesisResult> {
   const endpoint = new URL(`${service.replace(/\/$/, '')}/synthesize`);
   const llm = readLocalLlmConfig();
-  const payload = new URLSearchParams({ text, voice_id: voiceId, speed: String(speed), sentence_pause: String(pause), pronunciation_scopes: JSON.stringify(scopes), pronunciation_base: llm.baseUrl, pronunciation_model: llm.model, pronunciation_keep_alive: llm.keepAlive, pronunciation_num_ctx: String(llm.numCtx), pronunciation_stream: String(llm.stream), pronunciation_concurrency: String(llm.maxConcurrency), pronunciation_lock_dir: llm.lockDir }).toString();
+  const fields: Record<string, string> = { text, voice_id: voiceId, speed: String(speed), sentence_pause: String(pause), pronunciation_scopes: JSON.stringify(scopes), pronunciation_base: llm.baseUrl, pronunciation_model: llm.model, pronunciation_keep_alive: llm.keepAlive, pronunciation_num_ctx: String(llm.numCtx), pronunciation_stream: String(llm.stream), pronunciation_concurrency: String(llm.maxConcurrency), pronunciation_lock_dir: llm.lockDir };
+  // #336: 只有高风险声调 mismatch 的第二次合成才要求 Python 走同音替字兜底；旧服务会忽略该字段。
+  if (options.fallback) fields.fallback = '1';
+  const payload = new URLSearchParams(fields).toString();
   const transport = endpoint.protocol === 'https:' ? httpsRequest : httpRequest;
   return new Promise((resolveRequest, rejectRequest) => {
     const request = transport(endpoint, {
@@ -121,31 +206,123 @@ async function mergeSceneAudio(projectId: string, patches: Map<string, AudioPatc
   throw new Error('分镜在语音生成期间被其他窗口修改，请重试');
 }
 
-async function alignNarration(service: string, audioPath: string, text: string): Promise<{ text: string; start: number; end: number }[]> {
+type AlignmentResult = { words: WordTiming[]; toneChecks: PronunciationToneCheck[]; toneWarnings: string[] };
+
+async function alignNarration(
+  service: string,
+  audioPath: string,
+  narration: string,
+  artifacts: { synthesisText?: string; toneReadings?: string[] } = {},
+): Promise<AlignmentResult> {
   const bytes = await readFile(audioPath);
   const form = new FormData();
   form.set('file', new Blob([bytes], { type: 'audio/wav' }), 'narration.wav');
+  // 音频里念的是合成文本（可能含同音替字），对齐必须用同一段文本；字幕随后再映射回原文。
+  const text = artifacts.synthesisText ?? narration;
   form.set('text', text);
   form.set('language', /[\u3400-\u9fff]/.test(text) ? 'zh' : 'en');
+  if (artifacts.synthesisText) form.set('synthesis_text', artifacts.synthesisText);
+  if (artifacts.toneReadings?.length) form.set('tone_readings', JSON.stringify(artifacts.toneReadings));
   const response = await fetch(`${service.replace(/\/$/, '')}/align`, { method: 'POST', body: form, signal: AbortSignal.timeout(20 * 60 * 1000) });
-  const result = await response.json() as { words?: { text: string; start: number; end: number }[]; detail?: string; error?: string };
+  const result = await response.json() as { words?: WordTiming[]; toneChecks?: unknown; toneWarnings?: unknown; detail?: string; error?: string };
   if (!response.ok || !result.words?.length) throw new Error(result.detail ?? result.error ?? '旁白时间对齐失败');
   if (result.words.some(word => /<\s*unk\s*>/i.test(word.text) || !Number.isFinite(word.start) || !Number.isFinite(word.end) || word.start < 0 || word.end <= word.start)) {
     throw new Error('对齐模型返回了无效词语时间，已改用逐句字幕');
   }
-  return result.words;
+  return { words: result.words, toneChecks: normalizeToneChecks(result.toneChecks), toneWarnings: stringList(result.toneWarnings) };
 }
 
 /** Aligns scenes that were synthesized before a run failed; never touches the job or project status. */
 async function alignAfterFailure(projectId: string, service: string, pending: PendingAlignment[]) {
   for (const item of pending) {
     try {
-      const wordTimings = await alignNarration(service, item.audioPath, item.narration);
-      await mergeSceneAudio(projectId, new Map([[item.sceneId, { narration: item.narration, audioSrc: item.audioSrc, audio: { wordTimings } }]]));
+      const aligned = await alignNarration(service, item.audioPath, item.narration, {
+        synthesisText: item.synthesisText,
+        toneReadings: toneReadingsFor(item.synthesisText, item.replacements, item.readings),
+      });
+      const wordTimings = item.synthesisText
+        ? mapWordTimingsToOriginal(aligned.words, item.synthesisText, item.replacements, item.narration)
+        : aligned.words;
+      const warnings = mergePronunciationWarnings(item.warnings, aligned.toneWarnings);
+      await mergeSceneAudio(projectId, new Map([[item.sceneId, {
+        narration: item.narration,
+        audioSrc: item.audioSrc,
+        audio: { wordTimings, ...(warnings.length ? { pronunciationWarnings: warnings } : {}) },
+      }]]));
     } catch (error) {
       console.warn(`[caption-align] after failure ${item.sceneId}: ${error instanceof Error ? error.message : String(error)}`);
     }
   }
+}
+
+/**
+ * #336: 高风险声调 mismatch 时用 fallback=1 再合成一次（每个场景每次生成最多一次）。
+ * 新音频立即写回场景（wordTimings 先清空），随后由调用方重新对齐并写回逐词时间。
+ */
+async function synthesizeFallback(input: {
+  projectId: string;
+  jobId: string;
+  service: string;
+  publicAudio: string;
+  cacheDir: string;
+  pending: PendingAlignment;
+}): Promise<{ synthesisText?: string; replacements: PronunciationReplacement[]; readings?: string[]; warnings: string[] }> {
+  const { pending } = input;
+  const result = await requestSynthesis(input.service, pending.narration, pending.voiceId, pending.speed, pending.scopes, pending.pause, { fallback: true });
+  if (!result.ok || !result.audioPath) throw new Error(result.detail ?? result.error ?? '读音兜底重合成失败');
+  const meta = normalizeSynthesisArtifacts({
+    narration: pending.narration,
+    synthesisText: result.synthesisText,
+    replacements: result.replacements,
+    readings: result.readings,
+    strategyVersion: result.strategyVersion,
+  });
+  const warnings = mergePronunciationWarnings(result.warnings, stringList(result.toneWarnings), toneWarningMessages(normalizeToneChecks(result.toneChecks)), meta.warnings);
+  const nextWarnings = mergePronunciationWarnings(pending.warnings, warnings);
+  const filename = `${input.projectId}-${pending.sceneId}-fallback-${Date.now()}.wav`;
+  const publicPath = join(input.publicAudio, filename);
+  await copyFile(result.audioPath, publicPath);
+  const duration = result.duration && result.duration > 0 ? result.duration : undefined;
+  const sceneDuration = duration ? Math.max(3, duration + 0.5) : undefined;
+  if (duration) await db.scene.update({ where: { id: pending.sceneId }, data: { audioPath: `audio/${filename}`, duration: sceneDuration } });
+  const audioKey = buildPronunciationAudioKey(pending.cacheInput, {
+    synthesisText: meta.synthesisText,
+    replacements: meta.replacements,
+    readings: meta.readings,
+    strategyVersion: meta.strategyVersion,
+    fallback: true,
+  });
+  const merged = await mergeSceneAudio(input.projectId, new Map([[pending.sceneId, {
+    narration: pending.narration,
+    audioSrc: pending.audioSrc,
+    resetCaptions: true,
+    audio: {
+      audioSrc: `audio/${filename}`,
+      audioKey,
+      ...(duration ? { audioDuration: duration } : {}),
+      ...(sceneDuration ? { duration: sceneDuration } : {}),
+      wordTimings: undefined,
+      pronunciationWarnings: nextWarnings,
+    },
+  }]]), { jobId: input.jobId });
+  if (!merged) throw new Error('场景内容已变化，已舍弃兜底重合成结果');
+  pending.audioPath = publicPath;
+  pending.audioSrc = `audio/${filename}`;
+  pending.synthesisText = meta.synthesisText;
+  pending.replacements = meta.replacements;
+  pending.readings = meta.readings;
+  pending.warnings = nextWarnings;
+  // sidecar 只是对齐元数据缓存，写失败不影响本次音频结果。
+  await writeCachedPronunciation(input.cacheDir, pending.sceneId, {
+    version: PRONUNCIATION_CACHE_VERSION,
+    inputHash: pending.cacheInput.inputHash,
+    synthesisText: meta.synthesisText,
+    replacements: meta.replacements,
+    readings: meta.readings,
+    strategyVersion: meta.strategyVersion,
+    fallback: true,
+  }).catch(error => console.warn(`[pronunciation] write cache ${pending.sceneId}: ${error instanceof Error ? error.message : String(error)}`));
+  return { synthesisText: meta.synthesisText, replacements: meta.replacements, readings: meta.readings, warnings: nextWarnings };
 }
 
 async function finishCaptionAlignment(input: {
@@ -155,10 +332,14 @@ async function finishCaptionAlignment(input: {
   pending: PendingAlignment[];
   sceneCount: number;
   batchCount: number;
+  publicAudio: string;
+  cacheDir: string;
 }) {
   let alignedScenes = 0;
   let failedScenes = 0;
   let skippedScenes = 0;
+  /** 有 mismatch/unknown 声调结论的场景数，用于项目级汇总（不虚报纠音成功）。 */
+  const toneUnconfirmed = new Set<string>();
   let current: PendingAlignment | undefined;
   const updateProgress = async () => {
     const done = alignedScenes + failedScenes + skippedScenes;
@@ -179,6 +360,7 @@ async function finishCaptionAlignment(input: {
           alignedScenes,
           alignmentFailures: failedScenes,
           alignmentSkipped: skippedScenes,
+          pronunciationUnconfirmed: toneUnconfirmed.size,
           totalAlignments: input.pending.length,
           percent,
         }),
@@ -202,13 +384,72 @@ async function finishCaptionAlignment(input: {
       current = pending;
       await updateProgress();
       try {
-        const wordTimings = await alignNarration(input.service, pending.audioPath, pending.narration);
+        const aligned = await alignNarration(input.service, pending.audioPath, pending.narration, {
+          synthesisText: pending.synthesisText,
+          toneReadings: toneReadingsFor(pending.synthesisText, pending.replacements, pending.readings),
+        });
+        let alignedWords: WordTiming[] | undefined = aligned.words;
+        let toneChecks = aligned.toneChecks;
+        let toneWarnings = [...aligned.toneWarnings];
+
+        if (shouldRetryWithFallback(toneChecks, pending.fallbackAttempted)) {
+          pending.fallbackAttempted = true;
+          let fallbackAudioApplied = false;
+          try {
+            const fallback = await synthesizeFallback({
+              projectId: input.projectId,
+              jobId: input.jobId,
+              service: input.service,
+              publicAudio: input.publicAudio,
+              cacheDir: input.cacheDir,
+              pending,
+            });
+            fallbackAudioApplied = true;
+            // 新音频必须重新对齐；重新对齐失败时保留估算字幕，不沿用旧音频的时间。
+            alignedWords = undefined;
+            const reAligned = await alignNarration(input.service, pending.audioPath, pending.narration, {
+              synthesisText: fallback.synthesisText,
+              toneReadings: toneReadingsFor(fallback.synthesisText, fallback.replacements, fallback.readings),
+            });
+            alignedWords = reAligned.words;
+            toneChecks = reAligned.toneChecks;
+            toneWarnings = mergePronunciationWarnings(toneWarnings, reAligned.toneWarnings);
+            pending.warnings = fallback.warnings;
+          } catch (fallbackError) {
+            if (fallbackError instanceof RunEndedError) throw fallbackError;
+            const detail = fallbackError instanceof Error ? fallbackError.message : String(fallbackError);
+            toneWarnings = mergePronunciationWarnings(toneWarnings, [`读音兜底重合成未成功，已保留可用音频（${detail}）`]);
+            if (fallbackAudioApplied) alignedWords = undefined;
+            console.warn(`[pronunciation] fallback ${pending.sceneId}: ${detail}`);
+          }
+        }
+
+        let wordTimings: WordTiming[] | undefined;
+        let mappingFailed = false;
+        if (alignedWords?.length) {
+          try {
+            wordTimings = pending.synthesisText
+              ? mapWordTimingsToOriginal(alignedWords, pending.synthesisText, pending.replacements, pending.narration)
+              : alignedWords;
+          } catch (mappingError) {
+            mappingFailed = true;
+            const detail = mappingError instanceof Error ? mappingError.message : String(mappingError);
+            pending.warnings = mergePronunciationWarnings(pending.warnings, [`逐词字幕映射失败，已保留估算字幕（${detail}）`]);
+          }
+        }
+        const warnings = mergePronunciationWarnings(pending.warnings, toneWarnings, toneWarningMessages(toneChecks));
         const merged = await mergeSceneAudio(input.projectId, new Map([[
           pending.sceneId,
-          { narration: pending.narration, audioSrc: pending.audioSrc, audio: { wordTimings } },
+          {
+            narration: pending.narration,
+            audioSrc: pending.audioSrc,
+            audio: { wordTimings, ...(warnings.length ? { pronunciationWarnings: warnings } : {}) },
+          },
         ]]), { jobId: input.jobId });
-        if (merged) alignedScenes += 1;
-        else skippedScenes += 1;
+        if (!merged) skippedScenes += 1;
+        else if (mappingFailed) failedScenes += 1;
+        else alignedScenes += 1;
+        if (toneChecks.some(check => check.verdict !== 'ok')) toneUnconfirmed.add(pending.sceneId);
       } catch (error) {
         if (error instanceof RunEndedError) throw error;
         failedScenes += 1;
@@ -225,6 +466,7 @@ async function finishCaptionAlignment(input: {
       `语音已生成；${alignedScenes} 个场景完成逐词对齐`,
       failedScenes ? `${failedScenes} 个场景对齐失败并保留估算字幕时间` : '',
       skippedScenes ? `${skippedScenes} 个场景内容已变化，舍弃过期对齐结果` : '',
+      toneUnconfirmed.size ? `${toneUnconfirmed.size} 个场景读音检测未确认（已保留可用音频）` : '',
     ].filter(Boolean).join('；');
     await db.job.updateMany({
       where: { id: input.jobId, status: 'running' },
@@ -241,6 +483,7 @@ async function finishCaptionAlignment(input: {
           alignedScenes,
           alignmentFailures: failedScenes,
           alignmentSkipped: skippedScenes,
+          pronunciationUnconfirmed: toneUnconfirmed.size,
           totalAlignments: input.pending.length,
           percent: 100,
         }),
@@ -311,6 +554,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   // Windows Node may resolve localhost to ::1 while FastAPI listens on IPv4.
   const service = process.env.PYTHON_SERVICE_URL ?? 'http://127.0.0.1:8000';
   const pendingAlignments: PendingAlignment[] = [];
+  const pronunciationCacheDir = resolve(process.cwd(), '../../data/projects', id, 'pronunciation-cache');
   const stopHeartbeat = startJobHeartbeat(job.id);
   try {
     const globalRules = await readPronunciationRules();
@@ -331,15 +575,26 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         }
         const effectiveSpeed = scene.speechSpeed ?? speed;
         const scopes = [globalRules.filter(rule => scene.narration.includes(rule.text)), (storyboard.pronunciationRules ?? []).filter(rule => scene.narration.includes(rule.text)), scene.pronunciationOverrides ?? []];
-        const key = createHash('sha256').update(JSON.stringify({ pronunciationVersion: 2, text: scene.narration, voiceId, referenceKey, speed: effectiveSpeed, pause: scene.sentencePause ?? .12, scopes })).digest('hex');
+        // #336: v3 缓存键——输入侧（策略版本/旁白/音色/语速/停顿/纠音作用域与读音）决定能否复用，
+        // 实际 synthesisText/replacements 记录进 audioKey 的 artifact 段并由 sidecar 供再次对齐使用。
+        const cacheInput = buildPronunciationCacheInput({ text: scene.narration, voiceId, referenceKey, speed: effectiveSpeed, pause: scene.sentencePause ?? .12, scopes });
+        const cachedPronunciation = await readCachedPronunciation(pronunciationCacheDir, scene.id);
         const existing = scene.audioSrc ? resolve(process.cwd(), 'public', scene.audioSrc) : '';
-        if (existing && !forceRegenerate && scene.audioKey === key) {
+        const cacheHit = Boolean(cachedPronunciation)
+          && cachedPronunciation!.inputHash === cacheInput.inputHash
+          && isPronunciationCacheHit(scene.audioKey, cacheInput.inputHash);
+        if (existing && !forceRegenerate && cacheHit) {
           try {
             await access(existing);
             if (!scene.wordTimings?.length || scene.wordTimings.some(word => /<\s*unk\s*>/i.test(word.text))) {
               scene.wordTimings = undefined;
               await mergeSceneAudio(id, new Map([[scene.id, { narration: scene.narration, audioSrc: scene.audioSrc!, audio: { wordTimings: undefined } }]]), { jobId: job.id });
-              pendingAlignments.push({ sceneId: scene.id, narration: scene.narration, audioPath: existing, audioSrc: scene.audioSrc!, title: scene.title ?? '未命名场景' });
+              pendingAlignments.push({
+                sceneId: scene.id, narration: scene.narration, audioPath: existing, audioSrc: scene.audioSrc!, title: scene.title ?? '未命名场景',
+                voiceId, speed: effectiveSpeed, scopes, pause: scene.sentencePause ?? .12, cacheInput,
+                synthesisText: cachedPronunciation!.synthesisText, replacements: cachedPronunciation!.replacements, readings: cachedPronunciation!.readings,
+                warnings: scene.pronunciationWarnings, fallbackAttempted: cachedPronunciation!.fallback === true,
+              });
             }
             completedScenes += 1;
             await reportProgress(batchIndex);
@@ -350,13 +605,41 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         const result = await requestSynthesis(service, scene.narration, voiceId, effectiveSpeed, scopes, scene.sentencePause ?? .12);
         await assertRunActive(job.id);
         if (!result.ok || !result.audioPath) throw new Error(result.detail ?? result.error ?? `场景 ${scene.id} 语音生成失败`);
-        scene.pronunciationWarnings = result.warnings ?? [];
+        const artifacts = normalizeSynthesisArtifacts({
+          narration: scene.narration,
+          synthesisText: result.synthesisText,
+          replacements: result.replacements,
+          readings: result.readings,
+          strategyVersion: result.strategyVersion,
+        });
+        const synthesisWarnings = mergePronunciationWarnings(result.warnings, stringList(result.toneWarnings), toneWarningMessages(normalizeToneChecks(result.toneChecks)), artifacts.warnings);
+        scene.pronunciationWarnings = mergePronunciationWarnings(synthesisWarnings);
+        scene.audioKey = buildPronunciationAudioKey(cacheInput, {
+          synthesisText: artifacts.synthesisText,
+          replacements: artifacts.replacements,
+          readings: artifacts.readings,
+          strategyVersion: artifacts.strategyVersion,
+        });
         const filename = `${id}-${scene.id}-${Date.now()}.wav`; const publicPath = join(publicAudio, filename); await copyFile(result.audioPath, publicPath);
-        scene.audioSrc = `audio/${filename}`; scene.audioKey = key; if (result.duration && result.duration > 0) { scene.audioDuration = result.duration; scene.duration = Math.max(3, result.duration + 0.5); }
+        scene.audioSrc = `audio/${filename}`; if (result.duration && result.duration > 0) { scene.audioDuration = result.duration; scene.duration = Math.max(3, result.duration + 0.5); }
         scene.wordTimings = undefined;
         await db.scene.update({ where: { id: scene.id }, data: { audioPath: `audio/${filename}`, duration: scene.duration } });
         await mergeSceneAudio(id, new Map([[scene.id, { narration: scene.narration, resetCaptions: true, audio: { audioSrc: scene.audioSrc, audioKey: scene.audioKey, audioDuration: scene.audioDuration, duration: scene.duration, wordTimings: scene.wordTimings, pronunciationWarnings: scene.pronunciationWarnings } }]]), { jobId: job.id });
-        pendingAlignments.push({ sceneId: scene.id, narration: scene.narration, audioPath: publicPath, audioSrc: scene.audioSrc!, title: scene.title ?? '未命名场景' });
+        await writeCachedPronunciation(pronunciationCacheDir, scene.id, {
+          version: PRONUNCIATION_CACHE_VERSION,
+          inputHash: cacheInput.inputHash,
+          synthesisText: artifacts.synthesisText,
+          replacements: artifacts.replacements,
+          readings: artifacts.readings,
+          strategyVersion: artifacts.strategyVersion,
+          fallback: false,
+        }).catch(error => console.warn(`[pronunciation] write cache ${scene.id}: ${error instanceof Error ? error.message : String(error)}`));
+        pendingAlignments.push({
+          sceneId: scene.id, narration: scene.narration, audioPath: publicPath, audioSrc: scene.audioSrc!, title: scene.title ?? '未命名场景',
+          voiceId, speed: effectiveSpeed, scopes, pause: scene.sentencePause ?? .12, cacheInput,
+          synthesisText: artifacts.synthesisText, replacements: artifacts.replacements, readings: artifacts.readings,
+          warnings: scene.pronunciationWarnings, fallbackAttempted: false,
+        });
         completedScenes += 1;
         await reportProgress(batchIndex);
       }
@@ -384,13 +667,14 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
           totalScenes: targetScenes.length,
           alignedScenes: 0,
           alignmentFailures: 0,
+          pronunciationUnconfirmed: 0,
           totalAlignments: pendingAlignments.length,
           percent: 90,
         }),
       },
     });
     const persisted = await mergeSceneAudio(id, new Map(), { status: 'generating_audio', jobId: job.id });
-    after(() => finishCaptionAlignment({ projectId: id, jobId: job.id, service, pending: pendingAlignments, sceneCount: targetScenes.length, batchCount }));
+    after(() => finishCaptionAlignment({ projectId: id, jobId: job.id, service, pending: pendingAlignments, sceneCount: targetScenes.length, batchCount, publicAudio, cacheDir: pronunciationCacheDir }));
     return NextResponse.json({ storyboard: persisted ?? storyboard, message: `${generatedMessage}；逐词字幕正在后台补齐${pronunciationNote ? `；${pronunciationNote}` : ''}` });
   } catch (error) {
     if (error instanceof RunEndedError) return NextResponse.json({ error: error.message }, { status: 409 });

@@ -20,6 +20,15 @@ import {
 } from '@/lib/task-actions';
 import { formatBytes } from '@m2v/schema';
 import type { EstimateFinding, PreflightIssue } from '@m2v/schema';
+import {
+  browserStorage,
+  markAsked,
+  notificationGuidance,
+  permissionState,
+  readAsked,
+  requestNotificationPermission,
+  type PermissionState,
+} from '@/lib/stage-notifications';
 
 export type TaskRenderPlan = { preset: 'draft' | 'full'; segments: number; reused: number; rendered: number; renderedSeconds: number; totalSeconds: number };
 
@@ -319,6 +328,40 @@ export function TaskCenter() {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [recovering, setRecovering] = useState(false);
+  // #335: desktop-notification opt-in. Permission is only ever requested from the
+  // explicit button click; this state just drives the guidance text.
+  const [notificationPermission, setNotificationPermission] = useState<PermissionState | null>(null);
+  const [notificationAsked, setNotificationAsked] = useState(false);
+
+  useEffect(() => {
+    const sync = () => {
+      setNotificationPermission(permissionState(typeof window === 'undefined' ? null : window.Notification));
+      setNotificationAsked(readAsked(browserStorage()));
+    };
+    sync();
+    // Permission may change in the site settings while the page stays open.
+    const onVisibility = () => { if (document.visibilityState === 'visible') sync(); };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => document.removeEventListener('visibilitychange', onVisibility);
+  }, []);
+
+  const enableNotifications = async () => {
+    try {
+      const storage = browserStorage();
+      const result = await requestNotificationPermission(
+        typeof window === 'undefined' ? null : window.Notification,
+        { get: () => readAsked(storage), set: () => markAsked(storage) },
+        { force: true },
+      );
+      setNotificationPermission(result.permission);
+      setNotificationAsked(true);
+      if (result.permission === 'granted') setNotice('桌面通知已开启：故事板、场景语音和视频渲染完成时会弹出系统通知');
+      else if (result.permission === 'denied') setNotice('浏览器已拒绝桌面通知，可在站点设置中允许后刷新页面；任务与进度不受影响');
+      else if (result.permission === 'unsupported') setNotice('当前浏览器不支持桌面通知，任务完成后仍可在任务中心查看');
+    } catch {
+      /* Permission failures never affect task actions. */
+    }
+  };
 
   const load = useCallback(async () => {
     const query = new URLSearchParams({ limit: '60' });
@@ -360,6 +403,7 @@ export function TaskCenter() {
   };
 
   const projects = [...new Map(payload.tasks.map(task => [task.projectId, task.projectName])).entries()];
+  const notificationHint = notificationPermission ? notificationGuidance(notificationPermission, notificationAsked) : null;
   return (
     <div className="task-center">
       <div className="task-filters">
@@ -379,7 +423,13 @@ export function TaskCenter() {
         </select>
         <button className="button subtle" disabled={recovering} onClick={recover}>{recovering ? '检查中…' : '检查中断任务'}</button>
         <button className="text-button" onClick={() => void load()}>刷新</button>
+        {notificationPermission === 'granted'
+          ? <span className="muted">桌面通知已开启</span>
+          : notificationPermission === 'default'
+            ? <button className="button subtle" onClick={() => void enableNotifications()}>开启桌面通知</button>
+            : null}
       </div>
+      {notificationHint && <p className="muted" role="status">{notificationHint}</p>}
       {notice && <p className="notice-box">{notice}</p>}
       {error && <p className="error-box">{error}</p>}
       {loading ? <p className="muted">正在读取任务…</p> : payload.tasks.length ? (
