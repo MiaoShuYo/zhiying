@@ -20,7 +20,7 @@ export const visualTemplateRegistry: Record<VisualTemplateId, VisualTemplateDefi
   hero: { id: 'hero', sceneTypes: ['title', 'text'], supportedAspectRatios: ['16:9', '9:16'], minElements: 1, maxElements: 5, editableParameters: ['keyFocus', 'accent'], safeArea: { top: 8, right: 7, bottom: 19, left: 7 }, fallback: 'structured' },
   comparison: { id: 'comparison', sceneTypes: ['comparison'], supportedAspectRatios: ['16:9', '9:16'], minElements: 2, maxElements: 2, editableParameters: ['keyFocus', 'emphasis'], safeArea: { top: 8, right: 7, bottom: 19, left: 7 }, fallback: 'structured' },
   diagram: { id: 'diagram', sceneTypes: ['diagram'], supportedAspectRatios: ['16:9', '9:16'], minElements: 2, maxElements: 12, editableParameters: ['keyFocus', 'flowDirection'], safeArea: { top: 8, right: 7, bottom: 19, left: 7 }, fallback: 'structured' },
-  timeline: { id: 'timeline', sceneTypes: ['timeline'], supportedAspectRatios: ['16:9', '9:16'], minElements: 2, maxElements: 10, editableParameters: ['keyFocus', 'density'], safeArea: { top: 8, right: 7, bottom: 19, left: 7 }, fallback: 'structured' },
+  timeline: { id: 'timeline', sceneTypes: ['timeline'], supportedAspectRatios: ['16:9', '9:16'], minElements: 2, maxElements: 12, editableParameters: ['keyFocus', 'density'], safeArea: { top: 8, right: 7, bottom: 19, left: 7 }, fallback: 'structured' },
   chart: { id: 'chart', sceneTypes: ['chart'], supportedAspectRatios: ['16:9', '9:16'], minElements: 1, maxElements: 12, editableParameters: ['keyFocus', 'chartKind'], safeArea: { top: 8, right: 7, bottom: 19, left: 7 }, fallback: 'structured' },
 };
 
@@ -128,7 +128,7 @@ export function VisualTemplateContent({ scene, templateId, theme, portrait, fram
   }
 
   if (templateId === 'timeline') {
-    const items = list(scene.visual.items).slice(0, 10) as { date?: string; label?: string }[];
+    const items = list(scene.visual.items).slice(0, 12) as { date?: string; label?: string }[];
     return <div style={{ ...common, display: 'grid', gap: 24 }} data-template-id="timeline">{heading}<div style={{ display: 'grid', gridTemplateColumns: portrait ? '1fr' : `repeat(${Math.min(items.length, 4)}, minmax(0, 1fr))`, gap: 16 }}>
       {items.map((item, index) => <article key={index} style={{ ...cardStyle(theme, portrait), position: 'relative', display: 'grid', gap: 12, alignContent: 'start', borderTop: `5px solid ${index % 2 ? theme.colors.secondary : theme.colors.accent}`, ...motion(`timeline-${index + 1}`) }} data-target-id={`timeline-${index + 1}`}><span style={{ color: theme.colors.accent, fontSize: bodyFontSize(portrait ? 20 : 22), fontWeight: 800 }}>{text(item?.date)}</span><p style={{ margin: 0, fontSize: bodyFontSize(portrait ? 22 : 25), lineHeight: 1.45, overflowWrap: 'anywhere' }}>{text(item?.label)}</p></article>)}
     </div></div>;

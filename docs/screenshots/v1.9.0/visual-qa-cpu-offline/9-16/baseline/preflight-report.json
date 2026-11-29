@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "phase": "preflight",
+  "checkedScenes": 2,
+  "evidenceFrames": 0,
+  "findings": [],
+  "autoFixRounds": 0,
+  "staticFallbacks": [],
+  "audioWarnings": [],
+  "captureWarnings": [],
+  "sampleFrames": [
+    0,
+    1,
+    44,
+    80,
+    81,
+    84,
+    85,
+    88,
+    89,
+    90,
+    91,
+    134,
+    178,
+    179
+  ]
+}

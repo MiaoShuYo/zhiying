@@ -60,6 +60,21 @@ test('five standard templates render source facts as editable HTML in landscape 
   }
 });
 
+test('timeline template renders all twelve staged nodes without silent truncation', () => {
+  const scene = SceneSchema.parse({
+    id: 'v190-timeline-twelve', type: 'timeline', title: '十二步流程', narration: '按序处理。',
+    visual: { items: Array.from({ length: 12 }, (_, index) => ({ date: `阶段 ${index + 1}`, label: `流程事实 ${index + 1}` })) },
+  });
+  assert.equal(visualTemplateRegistry.timeline.maxElements, 12);
+  for (const portrait of [false, true]) {
+    const markup = render(scene, 'timeline', portrait);
+    for (let index = 1; index <= 12; index += 1) {
+      assert.ok(markup.includes(`data-target-id="timeline-${index}"`), `timeline-${index} is emitted`);
+      assert.ok(markup.includes(`流程事实 ${index}`), `timeline item ${index} source text is emitted`);
+    }
+  }
+});
+
 test('portrait comparisons stack while landscape comparisons use independent columns', () => {
   const scene = visualQualityStoryboard.scenes.find(item => item.id === templateSceneIds.comparison)!;
   const landscape = render(scene, 'comparison', false);

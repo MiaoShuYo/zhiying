@@ -1,0 +1,1783 @@
+{
+  "version": 1,
+  "phase": "preflight",
+  "checkedScenes": 2,
+  "evidenceFrames": 0,
+  "findings": [
+    {
+      "sceneId": "qa-dense-flow",
+      "code": "density-over-budget",
+      "severity": "warning",
+      "message": "场景超出可读性预算，建议按知识点分步显示或拆镜。",
+      "location": {
+        "sceneId": "qa-dense-flow",
+        "frame": 0,
+        "screenshotPath": "C:/Users/Administrator/.codex/worktrees/3ae9/M2V/docs/screenshots/v1.9.0/visual-qa-cpu-offline/16-9/before/preflight/frame-000000.png"
+      },
+      "targetIds": [
+        "scene-title",
+        "timeline-1",
+        "timeline-2",
+        "timeline-3",
+        "timeline-4",
+        "timeline-5",
+        "timeline-6",
+        "timeline-7",
+        "timeline-8",
+        "timeline-9",
+        "timeline-10",
+        "timeline-11",
+        "timeline-12"
+      ],
+      "fixable": true
+    },
+    {
+      "sceneId": "qa-dense-flow",
+      "code": "font-too-small",
+      "severity": "warning",
+      "message": "字号 16px 低于 18px 可读阈值。",
+      "location": {
+        "sceneId": "qa-dense-flow",
+        "targetId": "timeline-1",
+        "frame": 0,
+        "screenshotPath": "C:/Users/Administrator/.codex/worktrees/3ae9/M2V/docs/screenshots/v1.9.0/visual-qa-cpu-offline/16-9/before/preflight/frame-000000.png"
+      },
+      "targetIds": [
+        "timeline-1"
+      ],
+      "fixable": false
+    },
+    {
+      "sceneId": "qa-dense-flow",
+      "code": "font-too-small",
+      "severity": "warning",
+      "message": "字号 16px 低于 18px 可读阈值。",
+      "location": {
+        "sceneId": "qa-dense-flow",
+        "targetId": "timeline-2",
+        "frame": 0,
+        "screenshotPath": "C:/Users/Administrator/.codex/worktrees/3ae9/M2V/docs/screenshots/v1.9.0/visual-qa-cpu-offline/16-9/before/preflight/frame-000000.png"
+      },
+      "targetIds": [
+        "timeline-2"
+      ],
+      "fixable": false
+    },
+    {
+      "sceneId": "qa-dense-flow",
+      "code": "font-too-small",
+      "severity": "warning",
+      "message": "字号 16px 低于 18px 可读阈值。",
+      "location": {
+        "sceneId": "qa-dense-flow",
+        "targetId": "timeline-3",
+        "frame": 0,
+        "screenshotPath": "C:/Users/Administrator/.codex/worktrees/3ae9/M2V/docs/screenshots/v1.9.0/visual-qa-cpu-offline/16-9/before/preflight/frame-000000.png"
+      },
+      "targetIds": [
+        "timeline-3"
+      ],
+      "fixable": false
+    },
+    {
+      "sceneId": "qa-dense-flow",
+      "code": "font-too-small",
+      "severity": "warning",
+      "message": "字号 16px 低于 18px 可读阈值。",
+      "location": {
+        "sceneId": "qa-dense-flow",
+        "targetId": "timeline-4",
+        "frame": 0,
+        "screenshotPath": "C:/Users/Administrator/.codex/worktrees/3ae9/M2V/docs/screenshots/v1.9.0/visual-qa-cpu-offline/16-9/before/preflight/frame-000000.png"
+      },
+      "targetIds": [
+        "timeline-4"
+      ],
+      "fixable": false
+    },
+    {
+      "sceneId": "qa-dense-flow",
+      "code": "font-too-small",
+      "severity": "warning",
+      "message": "字号 16px 低于 18px 可读阈值。",
+      "location": {
+        "sceneId": "qa-dense-flow",
+        "targetId": "timeline-5",
+        "frame": 0,
+        "screenshotPath": "C:/Users/Administrator/.codex/worktrees/3ae9/M2V/docs/screenshots/v1.9.0/visual-qa-cpu-offline/16-9/before/preflight/frame-000000.png"
+      },
+      "targetIds": [
+        "timeline-5"
+      ],
+      "fixable": false
+    },
+    {
+      "sceneId": "qa-dense-flow",
+      "code": "font-too-small",
+      "severity": "warning",
+      "message": "字号 16px 低于 18px 可读阈值。",
+      "location": {
+        "sceneId": "qa-dense-flow",
+        "targetId": "timeline-6",
+        "frame": 0,
+        "screenshotPath": "C:/Users/Administrator/.codex/worktrees/3ae9/M2V/docs/screenshots/v1.9.0/visual-qa-cpu-offline/16-9/before/preflight/frame-000000.png"
+      },
+      "targetIds": [
+        "timeline-6"
+      ],
+      "fixable": false
+    },
+    {
+      "sceneId": "qa-dense-flow",
+      "code": "font-too-small",
+      "severity": "warning",
+      "message": "字号 16px 低于 18px 可读阈值。",
+      "location": {
+        "sceneId": "qa-dense-flow",
+        "targetId": "timeline-7",
+        "frame": 0,
+        "screenshotPath": "C:/Users/Administrator/.codex/worktrees/3ae9/M2V/docs/screenshots/v1.9.0/visual-qa-cpu-offline/16-9/before/preflight/frame-000000.png"
+      },
+      "targetIds": [
+        "timeline-7"
+      ],
+      "fixable": false
+    },
+    {
+      "sceneId": "qa-dense-flow",
+      "code": "font-too-small",
+      "severity": "warning",
+      "message": "字号 16px 低于 18px 可读阈值。",
+      "location": {
+        "sceneId": "qa-dense-flow",
+        "targetId": "timeline-8",
+        "frame": 0,
+        "screenshotPath": "C:/Users/Administrator/.codex/worktrees/3ae9/M2V/docs/screenshots/v1.9.0/visual-qa-cpu-offline/16-9/before/preflight/frame-000000.png"
+      },
+      "targetIds": [
+        "timeline-8"
+      ],
+      "fixable": false
+    },
+    {
+      "sceneId": "qa-dense-flow",
+      "code": "font-too-small",
+      "severity": "warning",
+      "message": "字号 16px 低于 18px 可读阈值。",
+      "location": {
+        "sceneId": "qa-dense-flow",
+        "targetId": "timeline-9",
+        "frame": 0,
+        "screenshotPath": "C:/Users/Administrator/.codex/worktrees/3ae9/M2V/docs/screenshots/v1.9.0/visual-qa-cpu-offline/16-9/before/preflight/frame-000000.png"
+      },
+      "targetIds": [
+        "timeline-9"
+      ],
+      "fixable": false
+    },
+    {
+      "sceneId": "qa-dense-flow",
+      "code": "font-too-small",
+      "severity": "warning",
+      "message": "字号 16px 低于 18px 可读阈值。",
+      "location": {
+        "sceneId": "qa-dense-flow",
+        "targetId": "timeline-10",
+        "frame": 0,
+        "screenshotPath": "C:/Users/Administrator/.codex/worktrees/3ae9/M2V/docs/screenshots/v1.9.0/visual-qa-cpu-offline/16-9/before/preflight/frame-000000.png"
+      },
+      "targetIds": [
+        "timeline-10"
+      ],
+      "fixable": false
+    },
+    {
+      "sceneId": "qa-dense-flow",
+      "code": "font-too-small",
+      "severity": "warning",
+      "message": "字号 16px 低于 18px 可读阈值。",
+      "location": {
+        "sceneId": "qa-dense-flow",
+        "targetId": "timeline-11",
+        "frame": 0,
+        "screenshotPath": "C:/Users/Administrator/.codex/worktrees/3ae9/M2V/docs/screenshots/v1.9.0/visual-qa-cpu-offline/16-9/before/preflight/frame-000000.png"
+      },
+      "targetIds": [
+        "timeline-11"
+      ],
+      "fixable": false
+    },
+    {
+      "sceneId": "qa-dense-flow",
+      "code": "font-too-small",
+      "severity": "warning",
+      "message": "字号 16px 低于 18px 可读阈值。",
+      "location": {
+        "sceneId": "qa-dense-flow",
+        "targetId": "timeline-12",
+        "frame": 0,
+        "screenshotPath": "C:/Users/Administrator/.codex/worktrees/3ae9/M2V/docs/screenshots/v1.9.0/visual-qa-cpu-offline/16-9/before/preflight/frame-000000.png"
+      },
+      "targetIds": [
+        "timeline-12"
+      ],
+      "fixable": false
+    },
+    {
+      "sceneId": "qa-dense-flow",
+      "code": "font-too-small",
+      "severity": "warning",
+      "message": "字号 16px 低于 18px 可读阈值。",
+      "location": {
+        "sceneId": "qa-dense-flow",
+        "targetId": "timeline-1",
+        "frame": 1,
+        "screenshotPath": "C:/Users/Administrator/.codex/worktrees/3ae9/M2V/docs/screenshots/v1.9.0/visual-qa-cpu-offline/16-9/before/preflight/frame-000001.png"
+      },
+      "targetIds": [
+        "timeline-1"
+      ],
+      "fixable": false
+    },
+    {
+      "sceneId": "qa-dense-flow",
+      "code": "font-too-small",
+      "severity": "warning",
+      "message": "字号 16px 低于 18px 可读阈值。",
+      "location": {
+        "sceneId": "qa-dense-flow",
+        "targetId": "timeline-2",
+        "frame": 1,
+        "screenshotPath": "C:/Users/Administrator/.codex/worktrees/3ae9/M2V/docs/screenshots/v1.9.0/visual-qa-cpu-offline/16-9/before/preflight/frame-000001.png"
+      },
+      "targetIds": [
+        "timeline-2"
+      ],
+      "fixable": false
+    },
+    {
+      "sceneId": "qa-dense-flow",
+      "code": "font-too-small",
+      "severity": "warning",
+      "message": "字号 16px 低于 18px 可读阈值。",
+      "location": {
+        "sceneId": "qa-dense-flow",
+        "targetId": "timeline-3",
+        "frame": 1,
+        "screenshotPath": "C:/Users/Administrator/.codex/worktrees/3ae9/M2V/docs/screenshots/v1.9.0/visual-qa-cpu-offline/16-9/before/preflight/frame-000001.png"
+      },
+      "targetIds": [
+        "timeline-3"
+      ],
+      "fixable": false
+    },
+    {
+      "sceneId": "qa-dense-flow",
+      "code": "font-too-small",
+      "severity": "warning",
+      "message": "字号 16px 低于 18px 可读阈值。",
+      "location": {
+        "sceneId": "qa-dense-flow",
+        "targetId": "timeline-4",
+        "frame": 1,
+        "screenshotPath": "C:/Users/Administrator/.codex/worktrees/3ae9/M2V/docs/screenshots/v1.9.0/visual-qa-cpu-offline/16-9/before/preflight/frame-000001.png"
+      },
+      "targetIds": [
+        "timeline-4"
+      ],
+      "fixable": false
+    },
+    {
+      "sceneId": "qa-dense-flow",
+      "code": "font-too-small",
+      "severity": "warning",
+      "message": "字号 16px 低于 18px 可读阈值。",
+      "location": {
+        "sceneId": "qa-dense-flow",
+        "targetId": "timeline-5",
+        "frame": 1,
+        "screenshotPath": "C:/Users/Administrator/.codex/worktrees/3ae9/M2V/docs/screenshots/v1.9.0/visual-qa-cpu-offline/16-9/before/preflight/frame-000001.png"
+      },
+      "targetIds": [
+        "timeline-5"
+      ],
+      "fixable": false
+    },
+    {
+      "sceneId": "qa-dense-flow",
+      "code": "font-too-small",
+      "severity": "warning",
+      "message": "字号 16px 低于 18px 可读阈值。",
+      "location": {
+        "sceneId": "qa-dense-flow",
+        "targetId": "timeline-6",
+        "frame": 1,
+        "screenshotPath": "C:/Users/Administrator/.codex/worktrees/3ae9/M2V/docs/screenshots/v1.9.0/visual-qa-cpu-offline/16-9/before/preflight/frame-000001.png"
+      },
+      "targetIds": [
+        "timeline-6"
+      ],
+      "fixable": false
+    },
+    {
+      "sceneId": "qa-dense-flow",
+      "code": "font-too-small",
+      "severity": "warning",
+      "message": "字号 16px 低于 18px 可读阈值。",
+      "location": {
+        "sceneId": "qa-dense-flow",
+        "targetId": "timeline-7",
+        "frame": 1,
+        "screenshotPath": "C:/Users/Administrator/.codex/worktrees/3ae9/M2V/docs/screenshots/v1.9.0/visual-qa-cpu-offline/16-9/before/preflight/frame-000001.png"
+      },
+      "targetIds": [
+        "timeline-7"
+      ],
+      "fixable": false
+    },
+    {
+      "sceneId": "qa-dense-flow",
+      "code": "font-too-small",
+      "severity": "warning",
+      "message": "字号 16px 低于 18px 可读阈值。",
+      "location": {
+        "sceneId": "qa-dense-flow",
+        "targetId": "timeline-8",
+        "frame": 1,
+        "screenshotPath": "C:/Users/Administrator/.codex/worktrees/3ae9/M2V/docs/screenshots/v1.9.0/visual-qa-cpu-offline/16-9/before/preflight/frame-000001.png"
+      },
+      "targetIds": [
+        "timeline-8"
+      ],
+      "fixable": false
+    },
+    {
+      "sceneId": "qa-dense-flow",
+      "code": "font-too-small",
+      "severity": "warning",
+      "message": "字号 16px 低于 18px 可读阈值。",
+      "location": {
+        "sceneId": "qa-dense-flow",
+        "targetId": "timeline-9",
+        "frame": 1,
+        "screenshotPath": "C:/Users/Administrator/.codex/worktrees/3ae9/M2V/docs/screenshots/v1.9.0/visual-qa-cpu-offline/16-9/before/preflight/frame-000001.png"
+      },
+      "targetIds": [
+        "timeline-9"
+      ],
+      "fixable": false
+    },
+    {
+      "sceneId": "qa-dense-flow",
+      "code": "font-too-small",
+      "severity": "warning",
+      "message": "字号 16px 低于 18px 可读阈值。",
+      "location": {
+        "sceneId": "qa-dense-flow",
+        "targetId": "timeline-10",
+        "frame": 1,
+        "screenshotPath": "C:/Users/Administrator/.codex/worktrees/3ae9/M2V/docs/screenshots/v1.9.0/visual-qa-cpu-offline/16-9/before/preflight/frame-000001.png"
+      },
+      "targetIds": [
+        "timeline-10"
+      ],
+      "fixable": false
+    },
+    {
+      "sceneId": "qa-dense-flow",
+      "code": "font-too-small",
+      "severity": "warning",
+      "message": "字号 16px 低于 18px 可读阈值。",
+      "location": {
+        "sceneId": "qa-dense-flow",
+        "targetId": "timeline-11",
+        "frame": 1,
+        "screenshotPath": "C:/Users/Administrator/.codex/worktrees/3ae9/M2V/docs/screenshots/v1.9.0/visual-qa-cpu-offline/16-9/before/preflight/frame-000001.png"
+      },
+      "targetIds": [
+        "timeline-11"
+      ],
+      "fixable": false
+    },
+    {
+      "sceneId": "qa-dense-flow",
+      "code": "font-too-small",
+      "severity": "warning",
+      "message": "字号 16px 低于 18px 可读阈值。",
+      "location": {
+        "sceneId": "qa-dense-flow",
+        "targetId": "timeline-12",
+        "frame": 1,
+        "screenshotPath": "C:/Users/Administrator/.codex/worktrees/3ae9/M2V/docs/screenshots/v1.9.0/visual-qa-cpu-offline/16-9/before/preflight/frame-000001.png"
+      },
+      "targetIds": [
+        "timeline-12"
+      ],
+      "fixable": false
+    },
+    {
+      "sceneId": "qa-dense-flow",
+      "code": "font-too-small",
+      "severity": "warning",
+      "message": "字号 16px 低于 18px 可读阈值。",
+      "location": {
+        "sceneId": "qa-dense-flow",
+        "targetId": "timeline-1",
+        "frame": 179,
+        "screenshotPath": "C:/Users/Administrator/.codex/worktrees/3ae9/M2V/docs/screenshots/v1.9.0/visual-qa-cpu-offline/16-9/before/preflight/frame-000179.png"
+      },
+      "targetIds": [
+        "timeline-1"
+      ],
+      "fixable": false
+    },
+    {
+      "sceneId": "qa-dense-flow",
+      "code": "font-too-small",
+      "severity": "warning",
+      "message": "字号 16px 低于 18px 可读阈值。",
+      "location": {
+        "sceneId": "qa-dense-flow",
+        "targetId": "timeline-2",
+        "frame": 179,
+        "screenshotPath": "C:/Users/Administrator/.codex/worktrees/3ae9/M2V/docs/screenshots/v1.9.0/visual-qa-cpu-offline/16-9/before/preflight/frame-000179.png"
+      },
+      "targetIds": [
+        "timeline-2"
+      ],
+      "fixable": false
+    },
+    {
+      "sceneId": "qa-dense-flow",
+      "code": "font-too-small",
+      "severity": "warning",
+      "message": "字号 16px 低于 18px 可读阈值。",
+      "location": {
+        "sceneId": "qa-dense-flow",
+        "targetId": "timeline-3",
+        "frame": 179,
+        "screenshotPath": "C:/Users/Administrator/.codex/worktrees/3ae9/M2V/docs/screenshots/v1.9.0/visual-qa-cpu-offline/16-9/before/preflight/frame-000179.png"
+      },
+      "targetIds": [
+        "timeline-3"
+      ],
+      "fixable": false
+    },
+    {
+      "sceneId": "qa-dense-flow",
+      "code": "font-too-small",
+      "severity": "warning",
+      "message": "字号 16px 低于 18px 可读阈值。",
+      "location": {
+        "sceneId": "qa-dense-flow",
+        "targetId": "timeline-4",
+        "frame": 179,
+        "screenshotPath": "C:/Users/Administrator/.codex/worktrees/3ae9/M2V/docs/screenshots/v1.9.0/visual-qa-cpu-offline/16-9/before/preflight/frame-000179.png"
+      },
+      "targetIds": [
+        "timeline-4"
+      ],
+      "fixable": false
+    },
+    {
+      "sceneId": "qa-dense-flow",
+      "code": "font-too-small",
+      "severity": "warning",
+      "message": "字号 16px 低于 18px 可读阈值。",
+      "location": {
+        "sceneId": "qa-dense-flow",
+        "targetId": "timeline-5",
+        "frame": 179,
+        "screenshotPath": "C:/Users/Administrator/.codex/worktrees/3ae9/M2V/docs/screenshots/v1.9.0/visual-qa-cpu-offline/16-9/before/preflight/frame-000179.png"
+      },
+      "targetIds": [
+        "timeline-5"
+      ],
+      "fixable": false
+    },
+    {
+      "sceneId": "qa-dense-flow",
+      "code": "font-too-small",
+      "severity": "warning",
+      "message": "字号 16px 低于 18px 可读阈值。",
+      "location": {
+        "sceneId": "qa-dense-flow",
+        "targetId": "timeline-6",
+        "frame": 179,
+        "screenshotPath": "C:/Users/Administrator/.codex/worktrees/3ae9/M2V/docs/screenshots/v1.9.0/visual-qa-cpu-offline/16-9/before/preflight/frame-000179.png"
+      },
+      "targetIds": [
+        "timeline-6"
+      ],
+      "fixable": false
+    },
+    {
+      "sceneId": "qa-dense-flow",
+      "code": "font-too-small",
+      "severity": "warning",
+      "message": "字号 16px 低于 18px 可读阈值。",
+      "location": {
+        "sceneId": "qa-dense-flow",
+        "targetId": "timeline-7",
+        "frame": 179,
+        "screenshotPath": "C:/Users/Administrator/.codex/worktrees/3ae9/M2V/docs/screenshots/v1.9.0/visual-qa-cpu-offline/16-9/before/preflight/frame-000179.png"
+      },
+      "targetIds": [
+        "timeline-7"
+      ],
+      "fixable": false
+    },
+    {
+      "sceneId": "qa-dense-flow",
+      "code": "font-too-small",
+      "severity": "warning",
+      "message": "字号 16px 低于 18px 可读阈值。",
+      "location": {
+        "sceneId": "qa-dense-flow",
+        "targetId": "timeline-8",
+        "frame": 179,
+        "screenshotPath": "C:/Users/Administrator/.codex/worktrees/3ae9/M2V/docs/screenshots/v1.9.0/visual-qa-cpu-offline/16-9/before/preflight/frame-000179.png"
+      },
+      "targetIds": [
+        "timeline-8"
+      ],
+      "fixable": false
+    },
+    {
+      "sceneId": "qa-dense-flow",
+      "code": "font-too-small",
+      "severity": "warning",
+      "message": "字号 16px 低于 18px 可读阈值。",
+      "location": {
+        "sceneId": "qa-dense-flow",
+        "targetId": "timeline-9",
+        "frame": 179,
+        "screenshotPath": "C:/Users/Administrator/.codex/worktrees/3ae9/M2V/docs/screenshots/v1.9.0/visual-qa-cpu-offline/16-9/before/preflight/frame-000179.png"
+      },
+      "targetIds": [
+        "timeline-9"
+      ],
+      "fixable": false
+    },
+    {
+      "sceneId": "qa-dense-flow",
+      "code": "font-too-small",
+      "severity": "warning",
+      "message": "字号 16px 低于 18px 可读阈值。",
+      "location": {
+        "sceneId": "qa-dense-flow",
+        "targetId": "timeline-10",
+        "frame": 179,
+        "screenshotPath": "C:/Users/Administrator/.codex/worktrees/3ae9/M2V/docs/screenshots/v1.9.0/visual-qa-cpu-offline/16-9/before/preflight/frame-000179.png"
+      },
+      "targetIds": [
+        "timeline-10"
+      ],
+      "fixable": false
+    },
+    {
+      "sceneId": "qa-dense-flow",
+      "code": "font-too-small",
+      "severity": "warning",
+      "message": "字号 16px 低于 18px 可读阈值。",
+      "location": {
+        "sceneId": "qa-dense-flow",
+        "targetId": "timeline-11",
+        "frame": 179,
+        "screenshotPath": "C:/Users/Administrator/.codex/worktrees/3ae9/M2V/docs/screenshots/v1.9.0/visual-qa-cpu-offline/16-9/before/preflight/frame-000179.png"
+      },
+      "targetIds": [
+        "timeline-11"
+      ],
+      "fixable": false
+    },
+    {
+      "sceneId": "qa-dense-flow",
+      "code": "font-too-small",
+      "severity": "warning",
+      "message": "字号 16px 低于 18px 可读阈值。",
+      "location": {
+        "sceneId": "qa-dense-flow",
+        "targetId": "timeline-12",
+        "frame": 179,
+        "screenshotPath": "C:/Users/Administrator/.codex/worktrees/3ae9/M2V/docs/screenshots/v1.9.0/visual-qa-cpu-offline/16-9/before/preflight/frame-000179.png"
+      },
+      "targetIds": [
+        "timeline-12"
+      ],
+      "fixable": false
+    },
+    {
+      "sceneId": "qa-dense-flow",
+      "code": "font-too-small",
+      "severity": "warning",
+      "message": "字号 16px 低于 18px 可读阈值。",
+      "location": {
+        "sceneId": "qa-dense-flow",
+        "targetId": "timeline-1",
+        "frame": 344,
+        "screenshotPath": "C:/Users/Administrator/.codex/worktrees/3ae9/M2V/docs/screenshots/v1.9.0/visual-qa-cpu-offline/16-9/before/preflight/frame-000344.png"
+      },
+      "targetIds": [
+        "timeline-1"
+      ],
+      "fixable": false
+    },
+    {
+      "sceneId": "qa-dense-flow",
+      "code": "font-too-small",
+      "severity": "warning",
+      "message": "字号 16px 低于 18px 可读阈值。",
+      "location": {
+        "sceneId": "qa-dense-flow",
+        "targetId": "timeline-2",
+        "frame": 344,
+        "screenshotPath": "C:/Users/Administrator/.codex/worktrees/3ae9/M2V/docs/screenshots/v1.9.0/visual-qa-cpu-offline/16-9/before/preflight/frame-000344.png"
+      },
+      "targetIds": [
+        "timeline-2"
+      ],
+      "fixable": false
+    },
+    {
+      "sceneId": "qa-dense-flow",
+      "code": "font-too-small",
+      "severity": "warning",
+      "message": "字号 16px 低于 18px 可读阈值。",
+      "location": {
+        "sceneId": "qa-dense-flow",
+        "targetId": "timeline-3",
+        "frame": 344,
+        "screenshotPath": "C:/Users/Administrator/.codex/worktrees/3ae9/M2V/docs/screenshots/v1.9.0/visual-qa-cpu-offline/16-9/before/preflight/frame-000344.png"
+      },
+      "targetIds": [
+        "timeline-3"
+      ],
+      "fixable": false
+    },
+    {
+      "sceneId": "qa-dense-flow",
+      "code": "font-too-small",
+      "severity": "warning",
+      "message": "字号 16px 低于 18px 可读阈值。",
+      "location": {
+        "sceneId": "qa-dense-flow",
+        "targetId": "timeline-4",
+        "frame": 344,
+        "screenshotPath": "C:/Users/Administrator/.codex/worktrees/3ae9/M2V/docs/screenshots/v1.9.0/visual-qa-cpu-offline/16-9/before/preflight/frame-000344.png"
+      },
+      "targetIds": [
+        "timeline-4"
+      ],
+      "fixable": false
+    },
+    {
+      "sceneId": "qa-dense-flow",
+      "code": "font-too-small",
+      "severity": "warning",
+      "message": "字号 16px 低于 18px 可读阈值。",
+      "location": {
+        "sceneId": "qa-dense-flow",
+        "targetId": "timeline-5",
+        "frame": 344,
+        "screenshotPath": "C:/Users/Administrator/.codex/worktrees/3ae9/M2V/docs/screenshots/v1.9.0/visual-qa-cpu-offline/16-9/before/preflight/frame-000344.png"
+      },
+      "targetIds": [
+        "timeline-5"
+      ],
+      "fixable": false
+    },
+    {
+      "sceneId": "qa-dense-flow",
+      "code": "font-too-small",
+      "severity": "warning",
+      "message": "字号 16px 低于 18px 可读阈值。",
+      "location": {
+        "sceneId": "qa-dense-flow",
+        "targetId": "timeline-6",
+        "frame": 344,
+        "screenshotPath": "C:/Users/Administrator/.codex/worktrees/3ae9/M2V/docs/screenshots/v1.9.0/visual-qa-cpu-offline/16-9/before/preflight/frame-000344.png"
+      },
+      "targetIds": [
+        "timeline-6"
+      ],
+      "fixable": false
+    },
+    {
+      "sceneId": "qa-dense-flow",
+      "code": "font-too-small",
+      "severity": "warning",
+      "message": "字号 16px 低于 18px 可读阈值。",
+      "location": {
+        "sceneId": "qa-dense-flow",
+        "targetId": "timeline-7",
+        "frame": 344,
+        "screenshotPath": "C:/Users/Administrator/.codex/worktrees/3ae9/M2V/docs/screenshots/v1.9.0/visual-qa-cpu-offline/16-9/before/preflight/frame-000344.png"
+      },
+      "targetIds": [
+        "timeline-7"
+      ],
+      "fixable": false
+    },
+    {
+      "sceneId": "qa-dense-flow",
+      "code": "font-too-small",
+      "severity": "warning",
+      "message": "字号 16px 低于 18px 可读阈值。",
+      "location": {
+        "sceneId": "qa-dense-flow",
+        "targetId": "timeline-8",
+        "frame": 344,
+        "screenshotPath": "C:/Users/Administrator/.codex/worktrees/3ae9/M2V/docs/screenshots/v1.9.0/visual-qa-cpu-offline/16-9/before/preflight/frame-000344.png"
+      },
+      "targetIds": [
+        "timeline-8"
+      ],
+      "fixable": false
+    },
+    {
+      "sceneId": "qa-dense-flow",
+      "code": "font-too-small",
+      "severity": "warning",
+      "message": "字号 16px 低于 18px 可读阈值。",
+      "location": {
+        "sceneId": "qa-dense-flow",
+        "targetId": "timeline-9",
+        "frame": 344,
+        "screenshotPath": "C:/Users/Administrator/.codex/worktrees/3ae9/M2V/docs/screenshots/v1.9.0/visual-qa-cpu-offline/16-9/before/preflight/frame-000344.png"
+      },
+      "targetIds": [
+        "timeline-9"
+      ],
+      "fixable": false
+    },
+    {
+      "sceneId": "qa-dense-flow",
+      "code": "font-too-small",
+      "severity": "warning",
+      "message": "字号 16px 低于 18px 可读阈值。",
+      "location": {
+        "sceneId": "qa-dense-flow",
+        "targetId": "timeline-10",
+        "frame": 344,
+        "screenshotPath": "C:/Users/Administrator/.codex/worktrees/3ae9/M2V/docs/screenshots/v1.9.0/visual-qa-cpu-offline/16-9/before/preflight/frame-000344.png"
+      },
+      "targetIds": [
+        "timeline-10"
+      ],
+      "fixable": false
+    },
+    {
+      "sceneId": "qa-dense-flow",
+      "code": "font-too-small",
+      "severity": "warning",
+      "message": "字号 16px 低于 18px 可读阈值。",
+      "location": {
+        "sceneId": "qa-dense-flow",
+        "targetId": "timeline-11",
+        "frame": 344,
+        "screenshotPath": "C:/Users/Administrator/.codex/worktrees/3ae9/M2V/docs/screenshots/v1.9.0/visual-qa-cpu-offline/16-9/before/preflight/frame-000344.png"
+      },
+      "targetIds": [
+        "timeline-11"
+      ],
+      "fixable": false
+    },
+    {
+      "sceneId": "qa-dense-flow",
+      "code": "font-too-small",
+      "severity": "warning",
+      "message": "字号 16px 低于 18px 可读阈值。",
+      "location": {
+        "sceneId": "qa-dense-flow",
+        "targetId": "timeline-12",
+        "frame": 344,
+        "screenshotPath": "C:/Users/Administrator/.codex/worktrees/3ae9/M2V/docs/screenshots/v1.9.0/visual-qa-cpu-offline/16-9/before/preflight/frame-000344.png"
+      },
+      "targetIds": [
+        "timeline-12"
+      ],
+      "fixable": false
+    },
+    {
+      "sceneId": "qa-dense-flow",
+      "code": "font-too-small",
+      "severity": "warning",
+      "message": "字号 16px 低于 18px 可读阈值。",
+      "location": {
+        "sceneId": "qa-dense-flow",
+        "targetId": "timeline-1",
+        "frame": 345,
+        "screenshotPath": "C:/Users/Administrator/.codex/worktrees/3ae9/M2V/docs/screenshots/v1.9.0/visual-qa-cpu-offline/16-9/before/preflight/frame-000345.png"
+      },
+      "targetIds": [
+        "timeline-1"
+      ],
+      "fixable": false
+    },
+    {
+      "sceneId": "qa-dense-flow",
+      "code": "font-too-small",
+      "severity": "warning",
+      "message": "字号 16px 低于 18px 可读阈值。",
+      "location": {
+        "sceneId": "qa-dense-flow",
+        "targetId": "timeline-2",
+        "frame": 345,
+        "screenshotPath": "C:/Users/Administrator/.codex/worktrees/3ae9/M2V/docs/screenshots/v1.9.0/visual-qa-cpu-offline/16-9/before/preflight/frame-000345.png"
+      },
+      "targetIds": [
+        "timeline-2"
+      ],
+      "fixable": false
+    },
+    {
+      "sceneId": "qa-dense-flow",
+      "code": "font-too-small",
+      "severity": "warning",
+      "message": "字号 16px 低于 18px 可读阈值。",
+      "location": {
+        "sceneId": "qa-dense-flow",
+        "targetId": "timeline-3",
+        "frame": 345,
+        "screenshotPath": "C:/Users/Administrator/.codex/worktrees/3ae9/M2V/docs/screenshots/v1.9.0/visual-qa-cpu-offline/16-9/before/preflight/frame-000345.png"
+      },
+      "targetIds": [
+        "timeline-3"
+      ],
+      "fixable": false
+    },
+    {
+      "sceneId": "qa-dense-flow",
+      "code": "font-too-small",
+      "severity": "warning",
+      "message": "字号 16px 低于 18px 可读阈值。",
+      "location": {
+        "sceneId": "qa-dense-flow",
+        "targetId": "timeline-4",
+        "frame": 345,
+        "screenshotPath": "C:/Users/Administrator/.codex/worktrees/3ae9/M2V/docs/screenshots/v1.9.0/visual-qa-cpu-offline/16-9/before/preflight/frame-000345.png"
+      },
+      "targetIds": [
+        "timeline-4"
+      ],
+      "fixable": false
+    },
+    {
+      "sceneId": "qa-dense-flow",
+      "code": "font-too-small",
+      "severity": "warning",
+      "message": "字号 16px 低于 18px 可读阈值。",
+      "location": {
+        "sceneId": "qa-dense-flow",
+        "targetId": "timeline-5",
+        "frame": 345,
+        "screenshotPath": "C:/Users/Administrator/.codex/worktrees/3ae9/M2V/docs/screenshots/v1.9.0/visual-qa-cpu-offline/16-9/before/preflight/frame-000345.png"
+      },
+      "targetIds": [
+        "timeline-5"
+      ],
+      "fixable": false
+    },
+    {
+      "sceneId": "qa-dense-flow",
+      "code": "font-too-small",
+      "severity": "warning",
+      "message": "字号 16px 低于 18px 可读阈值。",
+      "location": {
+        "sceneId": "qa-dense-flow",
+        "targetId": "timeline-6",
+        "frame": 345,
+        "screenshotPath": "C:/Users/Administrator/.codex/worktrees/3ae9/M2V/docs/screenshots/v1.9.0/visual-qa-cpu-offline/16-9/before/preflight/frame-000345.png"
+      },
+      "targetIds": [
+        "timeline-6"
+      ],
+      "fixable": false
+    },
+    {
+      "sceneId": "qa-dense-flow",
+      "code": "font-too-small",
+      "severity": "warning",
+      "message": "字号 16px 低于 18px 可读阈值。",
+      "location": {
+        "sceneId": "qa-dense-flow",
+        "targetId": "timeline-7",
+        "frame": 345,
+        "screenshotPath": "C:/Users/Administrator/.codex/worktrees/3ae9/M2V/docs/screenshots/v1.9.0/visual-qa-cpu-offline/16-9/before/preflight/frame-000345.png"
+      },
+      "targetIds": [
+        "timeline-7"
+      ],
+      "fixable": false
+    },
+    {
+      "sceneId": "qa-dense-flow",
+      "code": "font-too-small",
+      "severity": "warning",
+      "message": "字号 16px 低于 18px 可读阈值。",
+      "location": {
+        "sceneId": "qa-dense-flow",
+        "targetId": "timeline-8",
+        "frame": 345,
+        "screenshotPath": "C:/Users/Administrator/.codex/worktrees/3ae9/M2V/docs/screenshots/v1.9.0/visual-qa-cpu-offline/16-9/before/preflight/frame-000345.png"
+      },
+      "targetIds": [
+        "timeline-8"
+      ],
+      "fixable": false
+    },
+    {
+      "sceneId": "qa-dense-flow",
+      "code": "font-too-small",
+      "severity": "warning",
+      "message": "字号 16px 低于 18px 可读阈值。",
+      "location": {
+        "sceneId": "qa-dense-flow",
+        "targetId": "timeline-9",
+        "frame": 345,
+        "screenshotPath": "C:/Users/Administrator/.codex/worktrees/3ae9/M2V/docs/screenshots/v1.9.0/visual-qa-cpu-offline/16-9/before/preflight/frame-000345.png"
+      },
+      "targetIds": [
+        "timeline-9"
+      ],
+      "fixable": false
+    },
+    {
+      "sceneId": "qa-dense-flow",
+      "code": "font-too-small",
+      "severity": "warning",
+      "message": "字号 16px 低于 18px 可读阈值。",
+      "location": {
+        "sceneId": "qa-dense-flow",
+        "targetId": "timeline-10",
+        "frame": 345,
+        "screenshotPath": "C:/Users/Administrator/.codex/worktrees/3ae9/M2V/docs/screenshots/v1.9.0/visual-qa-cpu-offline/16-9/before/preflight/frame-000345.png"
+      },
+      "targetIds": [
+        "timeline-10"
+      ],
+      "fixable": false
+    },
+    {
+      "sceneId": "qa-dense-flow",
+      "code": "font-too-small",
+      "severity": "warning",
+      "message": "字号 16px 低于 18px 可读阈值。",
+      "location": {
+        "sceneId": "qa-dense-flow",
+        "targetId": "timeline-11",
+        "frame": 345,
+        "screenshotPath": "C:/Users/Administrator/.codex/worktrees/3ae9/M2V/docs/screenshots/v1.9.0/visual-qa-cpu-offline/16-9/before/preflight/frame-000345.png"
+      },
+      "targetIds": [
+        "timeline-11"
+      ],
+      "fixable": false
+    },
+    {
+      "sceneId": "qa-dense-flow",
+      "code": "font-too-small",
+      "severity": "warning",
+      "message": "字号 16px 低于 18px 可读阈值。",
+      "location": {
+        "sceneId": "qa-dense-flow",
+        "targetId": "timeline-12",
+        "frame": 345,
+        "screenshotPath": "C:/Users/Administrator/.codex/worktrees/3ae9/M2V/docs/screenshots/v1.9.0/visual-qa-cpu-offline/16-9/before/preflight/frame-000345.png"
+      },
+      "targetIds": [
+        "timeline-12"
+      ],
+      "fixable": false
+    },
+    {
+      "sceneId": "qa-dense-flow",
+      "code": "font-too-small",
+      "severity": "warning",
+      "message": "字号 16px 低于 18px 可读阈值。",
+      "location": {
+        "sceneId": "qa-dense-flow",
+        "targetId": "timeline-1",
+        "frame": 351,
+        "screenshotPath": "C:/Users/Administrator/.codex/worktrees/3ae9/M2V/docs/screenshots/v1.9.0/visual-qa-cpu-offline/16-9/before/preflight/frame-000351.png"
+      },
+      "targetIds": [
+        "timeline-1"
+      ],
+      "fixable": false
+    },
+    {
+      "sceneId": "qa-dense-flow",
+      "code": "font-too-small",
+      "severity": "warning",
+      "message": "字号 16px 低于 18px 可读阈值。",
+      "location": {
+        "sceneId": "qa-dense-flow",
+        "targetId": "timeline-2",
+        "frame": 351,
+        "screenshotPath": "C:/Users/Administrator/.codex/worktrees/3ae9/M2V/docs/screenshots/v1.9.0/visual-qa-cpu-offline/16-9/before/preflight/frame-000351.png"
+      },
+      "targetIds": [
+        "timeline-2"
+      ],
+      "fixable": false
+    },
+    {
+      "sceneId": "qa-dense-flow",
+      "code": "font-too-small",
+      "severity": "warning",
+      "message": "字号 16px 低于 18px 可读阈值。",
+      "location": {
+        "sceneId": "qa-dense-flow",
+        "targetId": "timeline-3",
+        "frame": 351,
+        "screenshotPath": "C:/Users/Administrator/.codex/worktrees/3ae9/M2V/docs/screenshots/v1.9.0/visual-qa-cpu-offline/16-9/before/preflight/frame-000351.png"
+      },
+      "targetIds": [
+        "timeline-3"
+      ],
+      "fixable": false
+    },
+    {
+      "sceneId": "qa-dense-flow",
+      "code": "font-too-small",
+      "severity": "warning",
+      "message": "字号 16px 低于 18px 可读阈值。",
+      "location": {
+        "sceneId": "qa-dense-flow",
+        "targetId": "timeline-4",
+        "frame": 351,
+        "screenshotPath": "C:/Users/Administrator/.codex/worktrees/3ae9/M2V/docs/screenshots/v1.9.0/visual-qa-cpu-offline/16-9/before/preflight/frame-000351.png"
+      },
+      "targetIds": [
+        "timeline-4"
+      ],
+      "fixable": false
+    },
+    {
+      "sceneId": "qa-dense-flow",
+      "code": "font-too-small",
+      "severity": "warning",
+      "message": "字号 16px 低于 18px 可读阈值。",
+      "location": {
+        "sceneId": "qa-dense-flow",
+        "targetId": "timeline-5",
+        "frame": 351,
+        "screenshotPath": "C:/Users/Administrator/.codex/worktrees/3ae9/M2V/docs/screenshots/v1.9.0/visual-qa-cpu-offline/16-9/before/preflight/frame-000351.png"
+      },
+      "targetIds": [
+        "timeline-5"
+      ],
+      "fixable": false
+    },
+    {
+      "sceneId": "qa-dense-flow",
+      "code": "font-too-small",
+      "severity": "warning",
+      "message": "字号 16px 低于 18px 可读阈值。",
+      "location": {
+        "sceneId": "qa-dense-flow",
+        "targetId": "timeline-6",
+        "frame": 351,
+        "screenshotPath": "C:/Users/Administrator/.codex/worktrees/3ae9/M2V/docs/screenshots/v1.9.0/visual-qa-cpu-offline/16-9/before/preflight/frame-000351.png"
+      },
+      "targetIds": [
+        "timeline-6"
+      ],
+      "fixable": false
+    },
+    {
+      "sceneId": "qa-dense-flow",
+      "code": "font-too-small",
+      "severity": "warning",
+      "message": "字号 16px 低于 18px 可读阈值。",
+      "location": {
+        "sceneId": "qa-dense-flow",
+        "targetId": "timeline-7",
+        "frame": 351,
+        "screenshotPath": "C:/Users/Administrator/.codex/worktrees/3ae9/M2V/docs/screenshots/v1.9.0/visual-qa-cpu-offline/16-9/before/preflight/frame-000351.png"
+      },
+      "targetIds": [
+        "timeline-7"
+      ],
+      "fixable": false
+    },
+    {
+      "sceneId": "qa-dense-flow",
+      "code": "font-too-small",
+      "severity": "warning",
+      "message": "字号 16px 低于 18px 可读阈值。",
+      "location": {
+        "sceneId": "qa-dense-flow",
+        "targetId": "timeline-8",
+        "frame": 351,
+        "screenshotPath": "C:/Users/Administrator/.codex/worktrees/3ae9/M2V/docs/screenshots/v1.9.0/visual-qa-cpu-offline/16-9/before/preflight/frame-000351.png"
+      },
+      "targetIds": [
+        "timeline-8"
+      ],
+      "fixable": false
+    },
+    {
+      "sceneId": "qa-dense-flow",
+      "code": "font-too-small",
+      "severity": "warning",
+      "message": "字号 16px 低于 18px 可读阈值。",
+      "location": {
+        "sceneId": "qa-dense-flow",
+        "targetId": "timeline-9",
+        "frame": 351,
+        "screenshotPath": "C:/Users/Administrator/.codex/worktrees/3ae9/M2V/docs/screenshots/v1.9.0/visual-qa-cpu-offline/16-9/before/preflight/frame-000351.png"
+      },
+      "targetIds": [
+        "timeline-9"
+      ],
+      "fixable": false
+    },
+    {
+      "sceneId": "qa-dense-flow",
+      "code": "font-too-small",
+      "severity": "warning",
+      "message": "字号 16px 低于 18px 可读阈值。",
+      "location": {
+        "sceneId": "qa-dense-flow",
+        "targetId": "timeline-10",
+        "frame": 351,
+        "screenshotPath": "C:/Users/Administrator/.codex/worktrees/3ae9/M2V/docs/screenshots/v1.9.0/visual-qa-cpu-offline/16-9/before/preflight/frame-000351.png"
+      },
+      "targetIds": [
+        "timeline-10"
+      ],
+      "fixable": false
+    },
+    {
+      "sceneId": "qa-dense-flow",
+      "code": "font-too-small",
+      "severity": "warning",
+      "message": "字号 16px 低于 18px 可读阈值。",
+      "location": {
+        "sceneId": "qa-dense-flow",
+        "targetId": "timeline-11",
+        "frame": 351,
+        "screenshotPath": "C:/Users/Administrator/.codex/worktrees/3ae9/M2V/docs/screenshots/v1.9.0/visual-qa-cpu-offline/16-9/before/preflight/frame-000351.png"
+      },
+      "targetIds": [
+        "timeline-11"
+      ],
+      "fixable": false
+    },
+    {
+      "sceneId": "qa-dense-flow",
+      "code": "font-too-small",
+      "severity": "warning",
+      "message": "字号 16px 低于 18px 可读阈值。",
+      "location": {
+        "sceneId": "qa-dense-flow",
+        "targetId": "timeline-12",
+        "frame": 351,
+        "screenshotPath": "C:/Users/Administrator/.codex/worktrees/3ae9/M2V/docs/screenshots/v1.9.0/visual-qa-cpu-offline/16-9/before/preflight/frame-000351.png"
+      },
+      "targetIds": [
+        "timeline-12"
+      ],
+      "fixable": false
+    },
+    {
+      "sceneId": "qa-dense-flow",
+      "code": "font-too-small",
+      "severity": "warning",
+      "message": "字号 16px 低于 18px 可读阈值。",
+      "location": {
+        "sceneId": "qa-dense-flow",
+        "targetId": "timeline-1",
+        "frame": 352,
+        "screenshotPath": "C:/Users/Administrator/.codex/worktrees/3ae9/M2V/docs/screenshots/v1.9.0/visual-qa-cpu-offline/16-9/before/preflight/frame-000352.png"
+      },
+      "targetIds": [
+        "timeline-1"
+      ],
+      "fixable": false
+    },
+    {
+      "sceneId": "qa-dense-flow",
+      "code": "font-too-small",
+      "severity": "warning",
+      "message": "字号 16px 低于 18px 可读阈值。",
+      "location": {
+        "sceneId": "qa-dense-flow",
+        "targetId": "timeline-2",
+        "frame": 352,
+        "screenshotPath": "C:/Users/Administrator/.codex/worktrees/3ae9/M2V/docs/screenshots/v1.9.0/visual-qa-cpu-offline/16-9/before/preflight/frame-000352.png"
+      },
+      "targetIds": [
+        "timeline-2"
+      ],
+      "fixable": false
+    },
+    {
+      "sceneId": "qa-dense-flow",
+      "code": "font-too-small",
+      "severity": "warning",
+      "message": "字号 16px 低于 18px 可读阈值。",
+      "location": {
+        "sceneId": "qa-dense-flow",
+        "targetId": "timeline-3",
+        "frame": 352,
+        "screenshotPath": "C:/Users/Administrator/.codex/worktrees/3ae9/M2V/docs/screenshots/v1.9.0/visual-qa-cpu-offline/16-9/before/preflight/frame-000352.png"
+      },
+      "targetIds": [
+        "timeline-3"
+      ],
+      "fixable": false
+    },
+    {
+      "sceneId": "qa-dense-flow",
+      "code": "font-too-small",
+      "severity": "warning",
+      "message": "字号 16px 低于 18px 可读阈值。",
+      "location": {
+        "sceneId": "qa-dense-flow",
+        "targetId": "timeline-4",
+        "frame": 352,
+        "screenshotPath": "C:/Users/Administrator/.codex/worktrees/3ae9/M2V/docs/screenshots/v1.9.0/visual-qa-cpu-offline/16-9/before/preflight/frame-000352.png"
+      },
+      "targetIds": [
+        "timeline-4"
+      ],
+      "fixable": false
+    },
+    {
+      "sceneId": "qa-dense-flow",
+      "code": "font-too-small",
+      "severity": "warning",
+      "message": "字号 16px 低于 18px 可读阈值。",
+      "location": {
+        "sceneId": "qa-dense-flow",
+        "targetId": "timeline-5",
+        "frame": 352,
+        "screenshotPath": "C:/Users/Administrator/.codex/worktrees/3ae9/M2V/docs/screenshots/v1.9.0/visual-qa-cpu-offline/16-9/before/preflight/frame-000352.png"
+      },
+      "targetIds": [
+        "timeline-5"
+      ],
+      "fixable": false
+    },
+    {
+      "sceneId": "qa-dense-flow",
+      "code": "font-too-small",
+      "severity": "warning",
+      "message": "字号 16px 低于 18px 可读阈值。",
+      "location": {
+        "sceneId": "qa-dense-flow",
+        "targetId": "timeline-6",
+        "frame": 352,
+        "screenshotPath": "C:/Users/Administrator/.codex/worktrees/3ae9/M2V/docs/screenshots/v1.9.0/visual-qa-cpu-offline/16-9/before/preflight/frame-000352.png"
+      },
+      "targetIds": [
+        "timeline-6"
+      ],
+      "fixable": false
+    },
+    {
+      "sceneId": "qa-dense-flow",
+      "code": "font-too-small",
+      "severity": "warning",
+      "message": "字号 16px 低于 18px 可读阈值。",
+      "location": {
+        "sceneId": "qa-dense-flow",
+        "targetId": "timeline-7",
+        "frame": 352,
+        "screenshotPath": "C:/Users/Administrator/.codex/worktrees/3ae9/M2V/docs/screenshots/v1.9.0/visual-qa-cpu-offline/16-9/before/preflight/frame-000352.png"
+      },
+      "targetIds": [
+        "timeline-7"
+      ],
+      "fixable": false
+    },
+    {
+      "sceneId": "qa-dense-flow",
+      "code": "font-too-small",
+      "severity": "warning",
+      "message": "字号 16px 低于 18px 可读阈值。",
+      "location": {
+        "sceneId": "qa-dense-flow",
+        "targetId": "timeline-8",
+        "frame": 352,
+        "screenshotPath": "C:/Users/Administrator/.codex/worktrees/3ae9/M2V/docs/screenshots/v1.9.0/visual-qa-cpu-offline/16-9/before/preflight/frame-000352.png"
+      },
+      "targetIds": [
+        "timeline-8"
+      ],
+      "fixable": false
+    },
+    {
+      "sceneId": "qa-dense-flow",
+      "code": "font-too-small",
+      "severity": "warning",
+      "message": "字号 16px 低于 18px 可读阈值。",
+      "location": {
+        "sceneId": "qa-dense-flow",
+        "targetId": "timeline-9",
+        "frame": 352,
+        "screenshotPath": "C:/Users/Administrator/.codex/worktrees/3ae9/M2V/docs/screenshots/v1.9.0/visual-qa-cpu-offline/16-9/before/preflight/frame-000352.png"
+      },
+      "targetIds": [
+        "timeline-9"
+      ],
+      "fixable": false
+    },
+    {
+      "sceneId": "qa-dense-flow",
+      "code": "font-too-small",
+      "severity": "warning",
+      "message": "字号 16px 低于 18px 可读阈值。",
+      "location": {
+        "sceneId": "qa-dense-flow",
+        "targetId": "timeline-10",
+        "frame": 352,
+        "screenshotPath": "C:/Users/Administrator/.codex/worktrees/3ae9/M2V/docs/screenshots/v1.9.0/visual-qa-cpu-offline/16-9/before/preflight/frame-000352.png"
+      },
+      "targetIds": [
+        "timeline-10"
+      ],
+      "fixable": false
+    },
+    {
+      "sceneId": "qa-dense-flow",
+      "code": "font-too-small",
+      "severity": "warning",
+      "message": "字号 16px 低于 18px 可读阈值。",
+      "location": {
+        "sceneId": "qa-dense-flow",
+        "targetId": "timeline-11",
+        "frame": 352,
+        "screenshotPath": "C:/Users/Administrator/.codex/worktrees/3ae9/M2V/docs/screenshots/v1.9.0/visual-qa-cpu-offline/16-9/before/preflight/frame-000352.png"
+      },
+      "targetIds": [
+        "timeline-11"
+      ],
+      "fixable": false
+    },
+    {
+      "sceneId": "qa-dense-flow",
+      "code": "font-too-small",
+      "severity": "warning",
+      "message": "字号 16px 低于 18px 可读阈值。",
+      "location": {
+        "sceneId": "qa-dense-flow",
+        "targetId": "timeline-12",
+        "frame": 352,
+        "screenshotPath": "C:/Users/Administrator/.codex/worktrees/3ae9/M2V/docs/screenshots/v1.9.0/visual-qa-cpu-offline/16-9/before/preflight/frame-000352.png"
+      },
+      "targetIds": [
+        "timeline-12"
+      ],
+      "fixable": false
+    },
+    {
+      "sceneId": "qa-dense-flow",
+      "code": "font-too-small",
+      "severity": "warning",
+      "message": "字号 16px 低于 18px 可读阈值。",
+      "location": {
+        "sceneId": "qa-dense-flow",
+        "targetId": "timeline-1",
+        "frame": 358,
+        "screenshotPath": "C:/Users/Administrator/.codex/worktrees/3ae9/M2V/docs/screenshots/v1.9.0/visual-qa-cpu-offline/16-9/before/preflight/frame-000358.png"
+      },
+      "targetIds": [
+        "timeline-1"
+      ],
+      "fixable": false
+    },
+    {
+      "sceneId": "qa-dense-flow",
+      "code": "font-too-small",
+      "severity": "warning",
+      "message": "字号 16px 低于 18px 可读阈值。",
+      "location": {
+        "sceneId": "qa-dense-flow",
+        "targetId": "timeline-2",
+        "frame": 358,
+        "screenshotPath": "C:/Users/Administrator/.codex/worktrees/3ae9/M2V/docs/screenshots/v1.9.0/visual-qa-cpu-offline/16-9/before/preflight/frame-000358.png"
+      },
+      "targetIds": [
+        "timeline-2"
+      ],
+      "fixable": false
+    },
+    {
+      "sceneId": "qa-dense-flow",
+      "code": "font-too-small",
+      "severity": "warning",
+      "message": "字号 16px 低于 18px 可读阈值。",
+      "location": {
+        "sceneId": "qa-dense-flow",
+        "targetId": "timeline-3",
+        "frame": 358,
+        "screenshotPath": "C:/Users/Administrator/.codex/worktrees/3ae9/M2V/docs/screenshots/v1.9.0/visual-qa-cpu-offline/16-9/before/preflight/frame-000358.png"
+      },
+      "targetIds": [
+        "timeline-3"
+      ],
+      "fixable": false
+    },
+    {
+      "sceneId": "qa-dense-flow",
+      "code": "font-too-small",
+      "severity": "warning",
+      "message": "字号 16px 低于 18px 可读阈值。",
+      "location": {
+        "sceneId": "qa-dense-flow",
+        "targetId": "timeline-4",
+        "frame": 358,
+        "screenshotPath": "C:/Users/Administrator/.codex/worktrees/3ae9/M2V/docs/screenshots/v1.9.0/visual-qa-cpu-offline/16-9/before/preflight/frame-000358.png"
+      },
+      "targetIds": [
+        "timeline-4"
+      ],
+      "fixable": false
+    },
+    {
+      "sceneId": "qa-dense-flow",
+      "code": "font-too-small",
+      "severity": "warning",
+      "message": "字号 16px 低于 18px 可读阈值。",
+      "location": {
+        "sceneId": "qa-dense-flow",
+        "targetId": "timeline-5",
+        "frame": 358,
+        "screenshotPath": "C:/Users/Administrator/.codex/worktrees/3ae9/M2V/docs/screenshots/v1.9.0/visual-qa-cpu-offline/16-9/before/preflight/frame-000358.png"
+      },
+      "targetIds": [
+        "timeline-5"
+      ],
+      "fixable": false
+    },
+    {
+      "sceneId": "qa-dense-flow",
+      "code": "font-too-small",
+      "severity": "warning",
+      "message": "字号 16px 低于 18px 可读阈值。",
+      "location": {
+        "sceneId": "qa-dense-flow",
+        "targetId": "timeline-6",
+        "frame": 358,
+        "screenshotPath": "C:/Users/Administrator/.codex/worktrees/3ae9/M2V/docs/screenshots/v1.9.0/visual-qa-cpu-offline/16-9/before/preflight/frame-000358.png"
+      },
+      "targetIds": [
+        "timeline-6"
+      ],
+      "fixable": false
+    },
+    {
+      "sceneId": "qa-dense-flow",
+      "code": "font-too-small",
+      "severity": "warning",
+      "message": "字号 16px 低于 18px 可读阈值。",
+      "location": {
+        "sceneId": "qa-dense-flow",
+        "targetId": "timeline-7",
+        "frame": 358,
+        "screenshotPath": "C:/Users/Administrator/.codex/worktrees/3ae9/M2V/docs/screenshots/v1.9.0/visual-qa-cpu-offline/16-9/before/preflight/frame-000358.png"
+      },
+      "targetIds": [
+        "timeline-7"
+      ],
+      "fixable": false
+    },
+    {
+      "sceneId": "qa-dense-flow",
+      "code": "font-too-small",
+      "severity": "warning",
+      "message": "字号 16px 低于 18px 可读阈值。",
+      "location": {
+        "sceneId": "qa-dense-flow",
+        "targetId": "timeline-8",
+        "frame": 358,
+        "screenshotPath": "C:/Users/Administrator/.codex/worktrees/3ae9/M2V/docs/screenshots/v1.9.0/visual-qa-cpu-offline/16-9/before/preflight/frame-000358.png"
+      },
+      "targetIds": [
+        "timeline-8"
+      ],
+      "fixable": false
+    },
+    {
+      "sceneId": "qa-dense-flow",
+      "code": "font-too-small",
+      "severity": "warning",
+      "message": "字号 16px 低于 18px 可读阈值。",
+      "location": {
+        "sceneId": "qa-dense-flow",
+        "targetId": "timeline-9",
+        "frame": 358,
+        "screenshotPath": "C:/Users/Administrator/.codex/worktrees/3ae9/M2V/docs/screenshots/v1.9.0/visual-qa-cpu-offline/16-9/before/preflight/frame-000358.png"
+      },
+      "targetIds": [
+        "timeline-9"
+      ],
+      "fixable": false
+    },
+    {
+      "sceneId": "qa-dense-flow",
+      "code": "font-too-small",
+      "severity": "warning",
+      "message": "字号 16px 低于 18px 可读阈值。",
+      "location": {
+        "sceneId": "qa-dense-flow",
+        "targetId": "timeline-10",
+        "frame": 358,
+        "screenshotPath": "C:/Users/Administrator/.codex/worktrees/3ae9/M2V/docs/screenshots/v1.9.0/visual-qa-cpu-offline/16-9/before/preflight/frame-000358.png"
+      },
+      "targetIds": [
+        "timeline-10"
+      ],
+      "fixable": false
+    },
+    {
+      "sceneId": "qa-dense-flow",
+      "code": "font-too-small",
+      "severity": "warning",
+      "message": "字号 16px 低于 18px 可读阈值。",
+      "location": {
+        "sceneId": "qa-dense-flow",
+        "targetId": "timeline-11",
+        "frame": 358,
+        "screenshotPath": "C:/Users/Administrator/.codex/worktrees/3ae9/M2V/docs/screenshots/v1.9.0/visual-qa-cpu-offline/16-9/before/preflight/frame-000358.png"
+      },
+      "targetIds": [
+        "timeline-11"
+      ],
+      "fixable": false
+    },
+    {
+      "sceneId": "qa-dense-flow",
+      "code": "font-too-small",
+      "severity": "warning",
+      "message": "字号 16px 低于 18px 可读阈值。",
+      "location": {
+        "sceneId": "qa-dense-flow",
+        "targetId": "timeline-12",
+        "frame": 358,
+        "screenshotPath": "C:/Users/Administrator/.codex/worktrees/3ae9/M2V/docs/screenshots/v1.9.0/visual-qa-cpu-offline/16-9/before/preflight/frame-000358.png"
+      },
+      "targetIds": [
+        "timeline-12"
+      ],
+      "fixable": false
+    },
+    {
+      "sceneId": "qa-dense-flow",
+      "code": "font-too-small",
+      "severity": "warning",
+      "message": "字号 16px 低于 18px 可读阈值。",
+      "location": {
+        "sceneId": "qa-dense-flow",
+        "targetId": "timeline-1",
+        "frame": 359,
+        "screenshotPath": "C:/Users/Administrator/.codex/worktrees/3ae9/M2V/docs/screenshots/v1.9.0/visual-qa-cpu-offline/16-9/before/preflight/frame-000359.png"
+      },
+      "targetIds": [
+        "timeline-1"
+      ],
+      "fixable": false
+    },
+    {
+      "sceneId": "qa-dense-flow",
+      "code": "font-too-small",
+      "severity": "warning",
+      "message": "字号 16px 低于 18px 可读阈值。",
+      "location": {
+        "sceneId": "qa-dense-flow",
+        "targetId": "timeline-2",
+        "frame": 359,
+        "screenshotPath": "C:/Users/Administrator/.codex/worktrees/3ae9/M2V/docs/screenshots/v1.9.0/visual-qa-cpu-offline/16-9/before/preflight/frame-000359.png"
+      },
+      "targetIds": [
+        "timeline-2"
+      ],
+      "fixable": false
+    },
+    {
+      "sceneId": "qa-dense-flow",
+      "code": "font-too-small",
+      "severity": "warning",
+      "message": "字号 16px 低于 18px 可读阈值。",
+      "location": {
+        "sceneId": "qa-dense-flow",
+        "targetId": "timeline-3",
+        "frame": 359,
+        "screenshotPath": "C:/Users/Administrator/.codex/worktrees/3ae9/M2V/docs/screenshots/v1.9.0/visual-qa-cpu-offline/16-9/before/preflight/frame-000359.png"
+      },
+      "targetIds": [
+        "timeline-3"
+      ],
+      "fixable": false
+    },
+    {
+      "sceneId": "qa-dense-flow",
+      "code": "font-too-small",
+      "severity": "warning",
+      "message": "字号 16px 低于 18px 可读阈值。",
+      "location": {
+        "sceneId": "qa-dense-flow",
+        "targetId": "timeline-4",
+        "frame": 359,
+        "screenshotPath": "C:/Users/Administrator/.codex/worktrees/3ae9/M2V/docs/screenshots/v1.9.0/visual-qa-cpu-offline/16-9/before/preflight/frame-000359.png"
+      },
+      "targetIds": [
+        "timeline-4"
+      ],
+      "fixable": false
+    },
+    {
+      "sceneId": "qa-dense-flow",
+      "code": "font-too-small",
+      "severity": "warning",
+      "message": "字号 16px 低于 18px 可读阈值。",
+      "location": {
+        "sceneId": "qa-dense-flow",
+        "targetId": "timeline-5",
+        "frame": 359,
+        "screenshotPath": "C:/Users/Administrator/.codex/worktrees/3ae9/M2V/docs/screenshots/v1.9.0/visual-qa-cpu-offline/16-9/before/preflight/frame-000359.png"
+      },
+      "targetIds": [
+        "timeline-5"
+      ],
+      "fixable": false
+    },
+    {
+      "sceneId": "qa-dense-flow",
+      "code": "font-too-small",
+      "severity": "warning",
+      "message": "字号 16px 低于 18px 可读阈值。",
+      "location": {
+        "sceneId": "qa-dense-flow",
+        "targetId": "timeline-6",
+        "frame": 359,
+        "screenshotPath": "C:/Users/Administrator/.codex/worktrees/3ae9/M2V/docs/screenshots/v1.9.0/visual-qa-cpu-offline/16-9/before/preflight/frame-000359.png"
+      },
+      "targetIds": [
+        "timeline-6"
+      ],
+      "fixable": false
+    },
+    {
+      "sceneId": "qa-dense-flow",
+      "code": "font-too-small",
+      "severity": "warning",
+      "message": "字号 16px 低于 18px 可读阈值。",
+      "location": {
+        "sceneId": "qa-dense-flow",
+        "targetId": "timeline-7",
+        "frame": 359,
+        "screenshotPath": "C:/Users/Administrator/.codex/worktrees/3ae9/M2V/docs/screenshots/v1.9.0/visual-qa-cpu-offline/16-9/before/preflight/frame-000359.png"
+      },
+      "targetIds": [
+        "timeline-7"
+      ],
+      "fixable": false
+    },
+    {
+      "sceneId": "qa-dense-flow",
+      "code": "font-too-small",
+      "severity": "warning",
+      "message": "字号 16px 低于 18px 可读阈值。",
+      "location": {
+        "sceneId": "qa-dense-flow",
+        "targetId": "timeline-8",
+        "frame": 359,
+        "screenshotPath": "C:/Users/Administrator/.codex/worktrees/3ae9/M2V/docs/screenshots/v1.9.0/visual-qa-cpu-offline/16-9/before/preflight/frame-000359.png"
+      },
+      "targetIds": [
+        "timeline-8"
+      ],
+      "fixable": false
+    },
+    {
+      "sceneId": "qa-dense-flow",
+      "code": "font-too-small",
+      "severity": "warning",
+      "message": "字号 16px 低于 18px 可读阈值。",
+      "location": {
+        "sceneId": "qa-dense-flow",
+        "targetId": "timeline-9",
+        "frame": 359,
+        "screenshotPath": "C:/Users/Administrator/.codex/worktrees/3ae9/M2V/docs/screenshots/v1.9.0/visual-qa-cpu-offline/16-9/before/preflight/frame-000359.png"
+      },
+      "targetIds": [
+        "timeline-9"
+      ],
+      "fixable": false
+    },
+    {
+      "sceneId": "qa-dense-flow",
+      "code": "font-too-small",
+      "severity": "warning",
+      "message": "字号 16px 低于 18px 可读阈值。",
+      "location": {
+        "sceneId": "qa-dense-flow",
+        "targetId": "timeline-10",
+        "frame": 359,
+        "screenshotPath": "C:/Users/Administrator/.codex/worktrees/3ae9/M2V/docs/screenshots/v1.9.0/visual-qa-cpu-offline/16-9/before/preflight/frame-000359.png"
+      },
+      "targetIds": [
+        "timeline-10"
+      ],
+      "fixable": false
+    },
+    {
+      "sceneId": "qa-dense-flow",
+      "code": "font-too-small",
+      "severity": "warning",
+      "message": "字号 16px 低于 18px 可读阈值。",
+      "location": {
+        "sceneId": "qa-dense-flow",
+        "targetId": "timeline-11",
+        "frame": 359,
+        "screenshotPath": "C:/Users/Administrator/.codex/worktrees/3ae9/M2V/docs/screenshots/v1.9.0/visual-qa-cpu-offline/16-9/before/preflight/frame-000359.png"
+      },
+      "targetIds": [
+        "timeline-11"
+      ],
+      "fixable": false
+    },
+    {
+      "sceneId": "qa-dense-flow",
+      "code": "font-too-small",
+      "severity": "warning",
+      "message": "字号 16px 低于 18px 可读阈值。",
+      "location": {
+        "sceneId": "qa-dense-flow",
+        "targetId": "timeline-12",
+        "frame": 359,
+        "screenshotPath": "C:/Users/Administrator/.codex/worktrees/3ae9/M2V/docs/screenshots/v1.9.0/visual-qa-cpu-offline/16-9/before/preflight/frame-000359.png"
+      },
+      "targetIds": [
+        "timeline-12"
+      ],
+      "fixable": false
+    }
+  ],
+  "autoFixRounds": 0,
+  "staticFallbacks": [],
+  "audioWarnings": [],
+  "captureWarnings": [],
+  "sampleFrames": [
+    0,
+    1,
+    179,
+    344,
+    345,
+    351,
+    352,
+    358,
+    359,
+    360,
+    361,
+    419,
+    478,
+    479
+  ]
+}

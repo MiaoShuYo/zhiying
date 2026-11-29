@@ -66,7 +66,7 @@ export const VisualQaFindingSchema = z.object({
   code: z.enum([
     'density-over-budget', 'render-overflow', 'font-too-small', 'caption-safe-area', 'logo-safe-area',
     'logo-collision', 'text-collision', 'low-contrast', 'empty-frame', 'black-frame', 'sudden-change',
-    'subtitle-beat-timeout', 'unmapped-motion-target', 'table-staging-incomplete',
+    'subtitle-beat-timeout', 'unmapped-motion-target', 'table-staging-incomplete', 'missing-beat-content',
   ]),
   severity: z.enum(['warning', 'error']),
   message: z.string(),
@@ -160,6 +160,23 @@ export function visualQualityAudit(board: Storyboard, input: QaInput = {}): Visu
       location: { sceneId: scene.id, beatId: unknownTargets[0]!.beatRef, targetId: unknownTargets[0]!.targetId, frame: resolveVisualBeatTimeline(scene, fps).find(item => item.id === unknownTargets[0]!.beatRef)?.startFrame ?? 0 },
       fixable: false,
     });
+    // A beat may be correctly mapped in the serialized plan while its renderer
+    // silently omits the target (for example, a template element cap). If we
+    // captured this beat from a rendered frame, require each planned target to
+    // exist in that frame before the visual QA report can pass.
+    for (const visualBeat of resolveVisualBeatTimeline(scene, fps)) {
+      if (!visualBeat.targetIds.length) continue;
+      const beatSamples = evidence.layout.filter(sample => sample.sceneId === scene.id && sample.beatId === visualBeat.id && sample.frame === visualBeat.startFrame);
+      if (!beatSamples.length) continue;
+      const presentTargets = new Set(beatSamples.flatMap(sample => sample.targetId ? [sample.targetId] : []));
+      const missingTargets = visualBeat.targetIds.filter(targetId => !presentTargets.has(targetId));
+      if (missingTargets.length) add({
+        sceneId: scene.id, code: 'missing-beat-content', severity: 'error',
+        message: '当前节拍的计划内容没有出现在实际渲染帧中。', targetIds: missingTargets,
+        location: { sceneId: scene.id, beatId: visualBeat.id, targetId: missingTargets[0], frame: visualBeat.startFrame, screenshotPath: screenshotFor(evidence, scene.id, visualBeat.id, visualBeat.startFrame) },
+        fixable: false,
+      });
+    }
   }
 
   for (const sample of evidence.layout) {

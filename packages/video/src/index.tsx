@@ -468,6 +468,11 @@ function VisualQaCapture({ enabled }: { enabled: boolean }) {
       for (const root of Array.from(document.querySelectorAll<HTMLElement>('[data-visual-qa-scene]'))) {
         const sceneId = root.dataset.visualQaScene ?? '';
         const intentionalTransition = root.closest('[data-visual-qa-transition]') !== null;
+        // Transition overlays render a second copy of both scenes above their
+        // regular timeline instances. Their duplicate DOM bounds are not
+        // independent layout defects; transition frames are audited from the
+        // encoded pixels below instead.
+        if (intentionalTransition) continue;
         const localFrame = Number(root.dataset.visualQaLocalFrame ?? 0);
         let beats: { id: string; startFrame: number; endFrame: number }[] = [];
         try { beats = JSON.parse(root.dataset.visualQaBeats ?? '[]') as typeof beats; } catch { beats = []; }
@@ -495,7 +500,10 @@ function VisualQaCapture({ enabled }: { enabled: boolean }) {
             : element.hasAttribute('data-visual-qa-overflow') || !element.textContent?.trim() ? 'visual' : 'text';
           const foreground = style.color;
           const background = root.dataset.visualQaBg ?? '';
-          const targetId = element.dataset.visualQaTargetId ?? element.dataset.targetId ?? undefined;
+          // Template cards put their semantic target ID on the card container.
+          // The container is intentionally skipped above when it wraps text,
+          // so inherit that ID onto its visible text descendants for beat QA.
+          const targetId = element.dataset.visualQaTargetId ?? element.dataset.targetId ?? element.closest<HTMLElement>('[data-target-id]')?.dataset.targetId ?? undefined;
           const x = rect.left / width;
           const y = rect.top / height;
           const w = rect.width / width;

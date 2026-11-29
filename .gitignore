@@ -8,6 +8,7 @@ coverage/
 data/
 **/data/
 outputs/
+docs/screenshots/v1.9.0/visual-qa-cpu-offline/**/preflight/frame-*.png
 logs/
 examples/
 apps/web/public/audio/

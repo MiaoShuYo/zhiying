@@ -1,0 +1,811 @@
+{
+  "version": 1,
+  "phase": "post-render",
+  "checkedScenes": 2,
+  "evidenceFrames": 19,
+  "findings": [],
+  "autoFixRounds": 0,
+  "staticFallbacks": [],
+  "audioWarnings": [],
+  "completed": true,
+  "qualityPassed": true,
+  "captureWarnings": [],
+  "preflight": {
+    "version": 1,
+    "phase": "preflight",
+    "checkedScenes": 2,
+    "evidenceFrames": 0,
+    "findings": [],
+    "autoFixRounds": 0,
+    "staticFallbacks": []
+  },
+  "evidence": {
+    "layout": [
+      {
+        "sceneId": "qa-baseline-a",
+        "frame": 0,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\baseline\\after\\frame-000000.png",
+        "elementType": "visual",
+        "bounds": {
+          "x": 0.05,
+          "y": 0.15,
+          "width": 0.9,
+          "height": 0.65
+        },
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-baseline-a",
+        "frame": 0,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\baseline\\after\\frame-000000.png",
+        "elementType": "text",
+        "bounds": {
+          "x": 0.08055555555555556,
+          "y": 0.42605794270833336,
+          "width": 0.8388888888888889,
+          "height": 0.03402506510416667
+        },
+        "fontSizePx": 60.5,
+        "contrastRatio": 18.08,
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-baseline-a",
+        "frame": 0,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\baseline\\after\\frame-000000.png",
+        "elementType": "text",
+        "bounds": {
+          "x": 0.08055555555555556,
+          "y": 0.479248046875,
+          "width": 0.8388888888888889,
+          "height": 0.025520833333333333
+        },
+        "fontSizePx": 36.8,
+        "contrastRatio": 8.23,
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-baseline-a",
+        "frame": 1,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\baseline\\after\\frame-000001.png",
+        "elementType": "visual",
+        "bounds": {
+          "x": 0.05,
+          "y": 0.15,
+          "width": 0.9,
+          "height": 0.65
+        },
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-baseline-a",
+        "frame": 1,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\baseline\\after\\frame-000001.png",
+        "elementType": "text",
+        "bounds": {
+          "x": 0.08055555555555556,
+          "y": 0.42605794270833336,
+          "width": 0.8388888888888889,
+          "height": 0.03402506510416667
+        },
+        "fontSizePx": 60.5,
+        "contrastRatio": 18.08,
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-baseline-a",
+        "frame": 1,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\baseline\\after\\frame-000001.png",
+        "elementType": "text",
+        "bounds": {
+          "x": 0.08055555555555556,
+          "y": 0.479248046875,
+          "width": 0.8388888888888889,
+          "height": 0.025520833333333333
+        },
+        "fontSizePx": 36.8,
+        "contrastRatio": 8.23,
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-baseline-a",
+        "frame": 44,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\baseline\\after\\frame-000044.png",
+        "elementType": "visual",
+        "bounds": {
+          "x": 0.05,
+          "y": 0.15,
+          "width": 0.9,
+          "height": 0.65
+        },
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-baseline-a",
+        "frame": 44,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\baseline\\after\\frame-000044.png",
+        "elementType": "text",
+        "bounds": {
+          "x": 0.08055555555555556,
+          "y": 0.42605794270833336,
+          "width": 0.8388888888888889,
+          "height": 0.03402506510416667
+        },
+        "fontSizePx": 60.5,
+        "contrastRatio": 18.08,
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-baseline-a",
+        "frame": 44,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\baseline\\after\\frame-000044.png",
+        "elementType": "text",
+        "bounds": {
+          "x": 0.08055555555555556,
+          "y": 0.479248046875,
+          "width": 0.8388888888888889,
+          "height": 0.025520833333333333
+        },
+        "fontSizePx": 36.8,
+        "contrastRatio": 8.23,
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-baseline-a",
+        "frame": 80,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\baseline\\after\\frame-000080.png",
+        "elementType": "visual",
+        "bounds": {
+          "x": 0.05,
+          "y": 0.15,
+          "width": 0.9,
+          "height": 0.65
+        },
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-baseline-a",
+        "frame": 80,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\baseline\\after\\frame-000080.png",
+        "elementType": "text",
+        "bounds": {
+          "x": 0.08055555555555556,
+          "y": 0.42605794270833336,
+          "width": 0.8388888888888889,
+          "height": 0.03402506510416667
+        },
+        "fontSizePx": 60.5,
+        "contrastRatio": 18.08,
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-baseline-a",
+        "frame": 80,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\baseline\\after\\frame-000080.png",
+        "elementType": "text",
+        "bounds": {
+          "x": 0.08055555555555556,
+          "y": 0.479248046875,
+          "width": 0.8388888888888889,
+          "height": 0.025520833333333333
+        },
+        "fontSizePx": 36.8,
+        "contrastRatio": 8.23,
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-baseline-a",
+        "frame": 81,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\baseline\\after\\frame-000081.png",
+        "elementType": "visual",
+        "bounds": {
+          "x": 0.05,
+          "y": 0.15,
+          "width": 0.9,
+          "height": 0.65
+        },
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-baseline-a",
+        "frame": 81,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\baseline\\after\\frame-000081.png",
+        "elementType": "text",
+        "bounds": {
+          "x": 0.08055555555555556,
+          "y": 0.42605794270833336,
+          "width": 0.8388888888888889,
+          "height": 0.03402506510416667
+        },
+        "fontSizePx": 60.5,
+        "contrastRatio": 18.08,
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-baseline-a",
+        "frame": 81,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\baseline\\after\\frame-000081.png",
+        "elementType": "text",
+        "bounds": {
+          "x": 0.08055555555555556,
+          "y": 0.479248046875,
+          "width": 0.8388888888888889,
+          "height": 0.025520833333333333
+        },
+        "fontSizePx": 36.8,
+        "contrastRatio": 8.23,
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-baseline-a",
+        "frame": 84,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\baseline\\after\\frame-000084.png",
+        "elementType": "visual",
+        "bounds": {
+          "x": 0.05,
+          "y": 0.15,
+          "width": 0.9,
+          "height": 0.65
+        },
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-baseline-a",
+        "frame": 84,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\baseline\\after\\frame-000084.png",
+        "elementType": "text",
+        "bounds": {
+          "x": 0.08055555555555556,
+          "y": 0.42605794270833336,
+          "width": 0.8388888888888889,
+          "height": 0.03402506510416667
+        },
+        "fontSizePx": 60.5,
+        "contrastRatio": 18.08,
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-baseline-a",
+        "frame": 84,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\baseline\\after\\frame-000084.png",
+        "elementType": "text",
+        "bounds": {
+          "x": 0.08055555555555556,
+          "y": 0.479248046875,
+          "width": 0.8388888888888889,
+          "height": 0.025520833333333333
+        },
+        "fontSizePx": 36.8,
+        "contrastRatio": 8.23,
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-baseline-a",
+        "frame": 85,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\baseline\\after\\frame-000085.png",
+        "elementType": "visual",
+        "bounds": {
+          "x": 0.05,
+          "y": 0.15,
+          "width": 0.9,
+          "height": 0.65
+        },
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-baseline-a",
+        "frame": 85,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\baseline\\after\\frame-000085.png",
+        "elementType": "text",
+        "bounds": {
+          "x": 0.08055555555555556,
+          "y": 0.42605794270833336,
+          "width": 0.8388888888888889,
+          "height": 0.03402506510416667
+        },
+        "fontSizePx": 60.5,
+        "contrastRatio": 18.08,
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-baseline-a",
+        "frame": 85,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\baseline\\after\\frame-000085.png",
+        "elementType": "text",
+        "bounds": {
+          "x": 0.08055555555555556,
+          "y": 0.479248046875,
+          "width": 0.8388888888888889,
+          "height": 0.025520833333333333
+        },
+        "fontSizePx": 36.8,
+        "contrastRatio": 8.23,
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-baseline-a",
+        "frame": 88,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\baseline\\after\\frame-000088.png",
+        "elementType": "visual",
+        "bounds": {
+          "x": 0.05,
+          "y": 0.15,
+          "width": 0.9,
+          "height": 0.65
+        },
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-baseline-a",
+        "frame": 88,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\baseline\\after\\frame-000088.png",
+        "elementType": "text",
+        "bounds": {
+          "x": 0.08055555555555556,
+          "y": 0.42605794270833336,
+          "width": 0.8388888888888889,
+          "height": 0.03402506510416667
+        },
+        "fontSizePx": 60.5,
+        "contrastRatio": 18.08,
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-baseline-a",
+        "frame": 88,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\baseline\\after\\frame-000088.png",
+        "elementType": "text",
+        "bounds": {
+          "x": 0.08055555555555556,
+          "y": 0.479248046875,
+          "width": 0.8388888888888889,
+          "height": 0.025520833333333333
+        },
+        "fontSizePx": 36.8,
+        "contrastRatio": 8.23,
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-baseline-a",
+        "frame": 89,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\baseline\\after\\frame-000089.png",
+        "elementType": "visual",
+        "bounds": {
+          "x": 0.05,
+          "y": 0.15,
+          "width": 0.9,
+          "height": 0.65
+        },
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-baseline-a",
+        "frame": 89,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\baseline\\after\\frame-000089.png",
+        "elementType": "text",
+        "bounds": {
+          "x": 0.08055555555555556,
+          "y": 0.42605794270833336,
+          "width": 0.8388888888888889,
+          "height": 0.03402506510416667
+        },
+        "fontSizePx": 60.5,
+        "contrastRatio": 18.08,
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-baseline-a",
+        "frame": 89,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\baseline\\after\\frame-000089.png",
+        "elementType": "text",
+        "bounds": {
+          "x": 0.08055555555555556,
+          "y": 0.479248046875,
+          "width": 0.8388888888888889,
+          "height": 0.025520833333333333
+        },
+        "fontSizePx": 36.8,
+        "contrastRatio": 8.23,
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-baseline-b",
+        "frame": 90,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\baseline\\after\\frame-000090.png",
+        "elementType": "visual",
+        "bounds": {
+          "x": 0.05,
+          "y": 0.15,
+          "width": 0.9,
+          "height": 0.65
+        },
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-baseline-b",
+        "frame": 90,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\baseline\\after\\frame-000090.png",
+        "elementType": "text",
+        "bounds": {
+          "x": 0.08055555555555556,
+          "y": 0.42605794270833336,
+          "width": 0.8388888888888889,
+          "height": 0.03402506510416667
+        },
+        "fontSizePx": 60.5,
+        "contrastRatio": 18.08,
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-baseline-b",
+        "frame": 90,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\baseline\\after\\frame-000090.png",
+        "elementType": "text",
+        "bounds": {
+          "x": 0.08055555555555556,
+          "y": 0.479248046875,
+          "width": 0.8388888888888889,
+          "height": 0.025520833333333333
+        },
+        "fontSizePx": 36.8,
+        "contrastRatio": 8.23,
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-baseline-b",
+        "frame": 91,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\baseline\\after\\frame-000091.png",
+        "elementType": "visual",
+        "bounds": {
+          "x": 0.05,
+          "y": 0.15,
+          "width": 0.9,
+          "height": 0.65
+        },
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-baseline-b",
+        "frame": 91,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\baseline\\after\\frame-000091.png",
+        "elementType": "text",
+        "bounds": {
+          "x": 0.08055555555555556,
+          "y": 0.42605794270833336,
+          "width": 0.8388888888888889,
+          "height": 0.03402506510416667
+        },
+        "fontSizePx": 60.5,
+        "contrastRatio": 18.08,
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-baseline-b",
+        "frame": 91,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\baseline\\after\\frame-000091.png",
+        "elementType": "text",
+        "bounds": {
+          "x": 0.08055555555555556,
+          "y": 0.479248046875,
+          "width": 0.8388888888888889,
+          "height": 0.025520833333333333
+        },
+        "fontSizePx": 36.8,
+        "contrastRatio": 8.23,
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-baseline-b",
+        "frame": 134,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\baseline\\after\\frame-000134.png",
+        "elementType": "visual",
+        "bounds": {
+          "x": 0.05,
+          "y": 0.15,
+          "width": 0.9,
+          "height": 0.65
+        },
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-baseline-b",
+        "frame": 134,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\baseline\\after\\frame-000134.png",
+        "elementType": "text",
+        "bounds": {
+          "x": 0.08055555555555556,
+          "y": 0.42605794270833336,
+          "width": 0.8388888888888889,
+          "height": 0.03402506510416667
+        },
+        "fontSizePx": 60.5,
+        "contrastRatio": 18.08,
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-baseline-b",
+        "frame": 134,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\baseline\\after\\frame-000134.png",
+        "elementType": "text",
+        "bounds": {
+          "x": 0.08055555555555556,
+          "y": 0.479248046875,
+          "width": 0.8388888888888889,
+          "height": 0.025520833333333333
+        },
+        "fontSizePx": 36.8,
+        "contrastRatio": 8.23,
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-baseline-b",
+        "frame": 178,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\baseline\\after\\frame-000178.png",
+        "elementType": "visual",
+        "bounds": {
+          "x": 0.05,
+          "y": 0.15,
+          "width": 0.9,
+          "height": 0.65
+        },
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-baseline-b",
+        "frame": 178,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\baseline\\after\\frame-000178.png",
+        "elementType": "text",
+        "bounds": {
+          "x": 0.08055555555555556,
+          "y": 0.42605794270833336,
+          "width": 0.8388888888888889,
+          "height": 0.03402506510416667
+        },
+        "fontSizePx": 60.5,
+        "contrastRatio": 18.08,
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-baseline-b",
+        "frame": 178,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\baseline\\after\\frame-000178.png",
+        "elementType": "text",
+        "bounds": {
+          "x": 0.08055555555555556,
+          "y": 0.479248046875,
+          "width": 0.8388888888888889,
+          "height": 0.025520833333333333
+        },
+        "fontSizePx": 36.8,
+        "contrastRatio": 8.23,
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-baseline-b",
+        "frame": 179,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\baseline\\after\\frame-000179.png",
+        "elementType": "visual",
+        "bounds": {
+          "x": 0.05,
+          "y": 0.15,
+          "width": 0.9,
+          "height": 0.65
+        },
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-baseline-b",
+        "frame": 179,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\baseline\\after\\frame-000179.png",
+        "elementType": "text",
+        "bounds": {
+          "x": 0.08055555555555556,
+          "y": 0.42605794270833336,
+          "width": 0.8388888888888889,
+          "height": 0.03402506510416667
+        },
+        "fontSizePx": 60.5,
+        "contrastRatio": 18.08,
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-baseline-b",
+        "frame": 179,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\baseline\\after\\frame-000179.png",
+        "elementType": "text",
+        "bounds": {
+          "x": 0.08055555555555556,
+          "y": 0.479248046875,
+          "width": 0.8388888888888889,
+          "height": 0.025520833333333333
+        },
+        "fontSizePx": 36.8,
+        "contrastRatio": 8.23,
+        "overflow": false
+      }
+    ],
+    "frames": [
+      {
+        "sceneId": "qa-baseline-a",
+        "frame": 0,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\baseline\\after\\frame-000000.png",
+        "meanLuminance": 0.08152694008234675,
+        "blankPixelRatio": 0.4949247685185185,
+        "backgroundMatched": false,
+        "blackFrame": false
+      },
+      {
+        "sceneId": "qa-baseline-a",
+        "frame": 1,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\baseline\\after\\frame-000001.png",
+        "meanLuminance": 0.08192217970500106,
+        "blankPixelRatio": 0.4947993827160494,
+        "backgroundMatched": false,
+        "blackFrame": false
+      },
+      {
+        "sceneId": "qa-baseline-a",
+        "frame": 44,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\baseline\\after\\frame-000044.png",
+        "meanLuminance": 0.08837257218552255,
+        "blankPixelRatio": 0.4735416666666667,
+        "backgroundMatched": false,
+        "blackFrame": false
+      },
+      {
+        "sceneId": "qa-baseline-a",
+        "frame": 80,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\baseline\\after\\frame-000080.png",
+        "meanLuminance": 0.08837096233923802,
+        "blankPixelRatio": 0.47355131172839504,
+        "backgroundMatched": false,
+        "blackFrame": false
+      },
+      {
+        "sceneId": "qa-baseline-a",
+        "frame": 81,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\baseline\\after\\frame-000081.png",
+        "meanLuminance": 0.08836075873236189,
+        "blankPixelRatio": 0.473641975308642,
+        "backgroundMatched": false,
+        "blackFrame": false
+      },
+      {
+        "sceneId": "qa-baseline-a",
+        "frame": 84,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\baseline\\after\\frame-000084.png",
+        "meanLuminance": 0.08508098886887211,
+        "blankPixelRatio": 0.48670910493827163,
+        "backgroundMatched": false,
+        "blackFrame": false
+      },
+      {
+        "sceneId": "qa-baseline-a",
+        "frame": 85,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\baseline\\after\\frame-000085.png",
+        "meanLuminance": 0.08387237972013929,
+        "blankPixelRatio": 0.48674189814814817,
+        "backgroundMatched": false,
+        "blackFrame": false
+      },
+      {
+        "sceneId": "qa-baseline-a",
+        "frame": 88,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\baseline\\after\\frame-000088.png",
+        "meanLuminance": 0.08370720245980054,
+        "blankPixelRatio": 0.48682291666666666,
+        "backgroundMatched": false,
+        "blackFrame": false
+      },
+      {
+        "sceneId": "qa-baseline-a",
+        "frame": 89,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\baseline\\after\\frame-000089.png",
+        "meanLuminance": 0.08438552726151906,
+        "blankPixelRatio": 0.4868402777777778,
+        "backgroundMatched": false,
+        "blackFrame": false
+      },
+      {
+        "sceneId": "qa-baseline-b",
+        "frame": 90,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\baseline\\after\\frame-000090.png",
+        "meanLuminance": 0.08148886217596997,
+        "blankPixelRatio": 0.4947762345679012,
+        "backgroundMatched": false,
+        "blackFrame": false
+      },
+      {
+        "sceneId": "qa-baseline-b",
+        "frame": 91,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\baseline\\after\\frame-000091.png",
+        "meanLuminance": 0.08184128688093358,
+        "blankPixelRatio": 0.4950077160493827,
+        "backgroundMatched": false,
+        "blackFrame": false
+      },
+      {
+        "sceneId": "qa-baseline-b",
+        "frame": 134,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\baseline\\after\\frame-000134.png",
+        "meanLuminance": 0.08816651951365646,
+        "blankPixelRatio": 0.4737615740740741,
+        "backgroundMatched": false,
+        "blackFrame": false
+      },
+      {
+        "sceneId": "qa-baseline-b",
+        "frame": 178,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\baseline\\after\\frame-000178.png",
+        "meanLuminance": 0.08816753725603142,
+        "blankPixelRatio": 0.4737596450617284,
+        "backgroundMatched": false,
+        "blackFrame": false
+      },
+      {
+        "sceneId": "qa-baseline-b",
+        "frame": 179,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\baseline\\after\\frame-000179.png",
+        "meanLuminance": 0.08816681103961908,
+        "blankPixelRatio": 0.4737596450617284,
+        "backgroundMatched": false,
+        "blackFrame": false
+      }
+    ],
+    "subtitleTiming": [],
+    "transitions": [
+      {
+        "fromSceneId": "qa-baseline-a",
+        "toSceneId": "qa-baseline-b",
+        "frame": 81,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\baseline\\after\\frame-000081.png",
+        "unmatchedPixelRatio": 0,
+        "blackFrame": false,
+        "sharedElementDetected": false
+      },
+      {
+        "fromSceneId": "qa-baseline-a",
+        "toSceneId": "qa-baseline-b",
+        "frame": 85,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\baseline\\after\\frame-000085.png",
+        "unmatchedPixelRatio": 0.002482638888888889,
+        "blackFrame": false,
+        "sharedElementDetected": false
+      },
+      {
+        "fromSceneId": "qa-baseline-a",
+        "toSceneId": "qa-baseline-b",
+        "frame": 89,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\baseline\\after\\frame-000089.png",
+        "unmatchedPixelRatio": 0.0028993055555555556,
+        "blackFrame": false,
+        "sharedElementDetected": false
+      },
+      {
+        "fromSceneId": "qa-baseline-a",
+        "toSceneId": "qa-baseline-b",
+        "frame": 90,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\baseline\\after\\frame-000090.png",
+        "unmatchedPixelRatio": 0.0005902777777777778,
+        "blackFrame": false,
+        "sharedElementDetected": false
+      },
+      {
+        "fromSceneId": "qa-baseline-a",
+        "toSceneId": "qa-baseline-b",
+        "frame": 91,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\baseline\\after\\frame-000091.png",
+        "unmatchedPixelRatio": 0.00001736111111111111,
+        "blackFrame": false,
+        "sharedElementDetected": false
+      }
+    ]
+  },
+  "artifacts": {
+    "contactSheet": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\baseline\\contact-sheet.html",
+    "motionStrip": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\baseline\\motion-strip.html",
+    "preflightReport": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\baseline\\preflight-report.json",
+    "evidenceFrames": 14,
+    "transitionFrames": 5
+  }
+}

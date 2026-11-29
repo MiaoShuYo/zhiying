@@ -46,6 +46,15 @@ export function visualQaChromiumOptions(cpuOnly = process.env.M2V_VISUAL_QA_CPU_
   return cpuOnly ? { gl: 'swiftshader' as const } : undefined;
 }
 
+/** Omitted subtitle settings use SubtitleSchema's default-enabled behavior. */
+export function visualQaShouldAuditSubtitles(board: Pick<Storyboard, 'subtitles'>) {
+  return board.subtitles?.enabled !== false;
+}
+
+export function visualQaQualityPassed(completed: boolean, findingCount: number) {
+  return completed && findingCount === 0;
+}
+
 function makeFramePlan(board: Storyboard, fps: number): VisualQaPlan {
   const { segments, totalFrames } = timelineFrames(board, fps);
   const sceneSegments = segments.filter(segment => segment.kind === 'scene');
@@ -406,7 +415,10 @@ export async function finalizeVisualQaAfterRender(input: {
   const subtitleTiming: VisualQaRenderEvidence['subtitleTiming'] = [];
   for (const segment of sceneSegments) {
     const scene = input.board.scenes[segment.index];
-    if (!scene) continue;
+    // Caption timing is not a finding when subtitles are disabled for the
+    // storyboard. resolveCaptionCues can still synthesize fallback cues from
+    // narration, so guard this audit on the same toggle used by the renderer.
+    if (!scene || !visualQaShouldAuditSubtitles(input.board)) continue;
     const beats = resolveVisualBeatTimeline(scene, input.fps);
     if (!beats.length) continue;
     const cues = resolveCaptionCues(scene, captionDuration(scene), input.board.aspectRatio === '9:16');
@@ -447,10 +459,14 @@ export async function finalizeVisualQaAfterRender(input: {
     return '<figure><img loading="lazy" src="after/' + frameName(entry.frame) + '" alt="' + transition + ' ' + role + ' frame ' + entry.frame + '"><figcaption>' + entry.fromSceneId + ' → ' + entry.toSceneId + ' · ' + transition + ' · ' + role + ' · frame ' + entry.frame + '</figcaption></figure>';
   }).join('\n');
   await writeFile(join(input.artifactDir, 'motion-strip.html'), '<!doctype html><meta charset="utf-8"><title>Visual QA motion strip</title><style>body{font:13px system-ui;background:#111827;color:#e5e7eb;margin:20px}main{display:flex;flex-wrap:wrap;gap:8px}figure{width:260px;margin:0;background:#1f2937;padding:6px}img{width:100%;aspect-ratio:16/9;object-fit:contain;background:#030712}figcaption{padding:4px}</style><main>' + motionCards + '</main>', 'utf8');
+  const completed = warnings.length === 0;
   const finalReport = {
     ...report,
     audioWarnings: input.audioWarnings ?? [],
-    completed: warnings.length === 0,
+    completed,
+    // `completed` means capture/artifact generation completed. Keep the
+    // visual verdict separate so reports with findings cannot look passed.
+    qualityPassed: visualQaQualityPassed(completed, report.findings.length),
     captureWarnings: warnings,
     preflight: input.preflightReport,
     evidence,

@@ -8,6 +8,7 @@ import {
   VisualPlanSchema,
   VisualQaRenderEvidenceSchema,
   visualQualityAudit,
+  resolveVisualBeatTimeline,
   type Scene,
   type Storyboard,
 } from '../src/index';
@@ -54,6 +55,8 @@ test('post-render audit identifies readability, collision, contrast, black-frame
     sceneId: scene.id, beatId: 'qa-beat', frame: 60,
     screenshotPath: 'docs/screenshots/v1.9.0/qa-frame-60.png',
   });
+  const collision = report.findings.find(finding => finding.code === 'text-collision')!;
+  assert.deepEqual(collision.targetIds, ['table-row-1', 'table-row-2'], 'real overlapping distinct targets remain detectable after transition overlay sampling is excluded');
   assert.equal(report.phase, 'post-render');
   assert.equal(report.evidenceFrames, 2, 'frame and transition evidence are counted');
 });
@@ -70,6 +73,32 @@ test('subtitle and logo exactly on the 5% safe-area boundary are not flagged by 
     }),
   });
   assert.equal(report.findings.some(finding => finding.code === 'caption-safe-area' || finding.code === 'logo-safe-area'), false);
+});
+
+test('post-render QA flags a planned visual beat when its target is missing from the captured frame', () => {
+  const scene = SceneSchema.parse({
+    id: 'qa-missing-beat-target', type: 'timeline', title: '十二步流程', duration: 4,
+    narration: '第一步完成。第二步完成。',
+    visual: { items: [{ date: '1', label: '第一项' }, { date: '2', label: '第二项' }] },
+    visualBeatsProvenance: 'rule',
+    visualBeats: [
+      { id: 'stage-1', narrationText: '第一步完成。', targetIds: ['timeline-1'] },
+      { id: 'stage-2', narrationText: '第二步完成。', targetIds: ['timeline-2'] },
+    ],
+  });
+  const beats = resolveVisualBeatTimeline(scene, 30);
+  const report = visualQualityAudit(boardOf([scene]), {
+    fps: 30,
+    renderEvidence: VisualQaRenderEvidenceSchema.parse({ layout: [
+      { sceneId: scene.id, beatId: beats[0]!.id, targetId: 'timeline-1', frame: beats[0]!.startFrame, elementType: 'text', bounds: { x: .1, y: .2, width: .8, height: .1 } },
+      { sceneId: scene.id, beatId: beats[1]!.id, targetId: 'scene-title', frame: beats[1]!.startFrame, elementType: 'text', bounds: { x: .1, y: .1, width: .8, height: .1 } },
+    ] }),
+  });
+  const finding = report.findings.find(item => item.code === 'missing-beat-content');
+  assert.ok(finding);
+  assert.equal(finding.location.beatId, 'stage-2');
+  assert.deepEqual(finding.targetIds, ['timeline-2']);
+  assert.equal(finding.location.frame, beats[1]!.startFrame);
 });
 
 test('density auto-fix re-audits, preserves source narration/visual/audio/timings, and is capped at two rounds', () => {
