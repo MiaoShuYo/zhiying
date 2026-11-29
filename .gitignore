@@ -71,6 +71,5 @@ data/models/qwen3-4b/*
 apps/web/public/audio/sfx/*
 !apps/web/public/audio/sfx/*.wav
 !data/models/qwen3-4b/qwen3-4b.gguf.part*
-doc/
-!doc/
+doc/**
 !doc/V1.8.0_install.md

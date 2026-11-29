@@ -1,5 +1,6 @@
 import io
 import asyncio
+import os
 import shutil
 import tempfile
 import unittest
@@ -24,6 +25,54 @@ class ImportTests(unittest.TestCase):
                 asyncio.run(extract_pptx(file=uploaded, projectId='test-no-converters', mode='preserve'))
             self.assertEqual(context.exception.status_code, 422)
             self.assertIn('PowerPoint', context.exception.detail)
+
+    def test_libreoffice_custom_install_path_is_read_from_registry(self):
+        # 回归：LibreOffice 装在自定义路径（如 D:\Program Files）时，PATH 和默认 Program Files
+        # 都查不到，必须通过注册表 InstallPath 识别；这是本 bug 的根因。
+        from app.presentation import converters
+        with tempfile.TemporaryDirectory() as directory:
+            program = Path(directory) / 'LibreOffice' / 'program'
+            program.mkdir(parents=True)
+            soffice = program / 'soffice.exe'
+            soffice.write_bytes(b'')
+            empty = str(Path(directory) / 'empty')
+
+            def registry_values(subkeys):
+                return [str(program)] if any(subkey.endswith('InstallPath') for subkey in subkeys) else []
+
+            with patch('app.presentation.shutil.which', return_value=None), \
+                    patch.dict(os.environ, {'ProgramFiles': empty, 'ProgramFiles(x86)': empty, 'ProgramW6432': empty, 'LOCALAPPDATA': empty}), \
+                    patch('app.presentation._windows_registry_values', side_effect=registry_values):
+                found = converters()
+            self.assertEqual(str(soffice), found['libreoffice'])
+
+    def test_libreoffice_app_paths_accepts_quoted_executable_path(self):
+        # App Paths 的值常带引号（"D:\...\soffice.exe"），探测时必须规范化后再判断是否存在。
+        from app.presentation import converters
+        with tempfile.TemporaryDirectory() as directory:
+            soffice = Path(directory) / 'soffice.exe'
+            soffice.write_bytes(b'')
+            empty = str(Path(directory) / 'empty')
+
+            def registry_values(subkeys):
+                if any('App Paths' in subkey and 'soffice.exe' in subkey for subkey in subkeys):
+                    return [f'"{soffice}"']
+                return []
+
+            with patch('app.presentation.shutil.which', return_value=None), \
+                    patch.dict(os.environ, {'ProgramFiles': empty, 'ProgramFiles(x86)': empty, 'ProgramW6432': empty, 'LOCALAPPDATA': empty}), \
+                    patch('app.presentation._windows_registry_values', side_effect=registry_values):
+                found = converters()
+            self.assertEqual(str(soffice), found['libreoffice'])
+
+    def test_converters_report_no_renderer_when_nothing_is_installed(self):
+        from app.presentation import converters
+        with tempfile.TemporaryDirectory() as directory:
+            empty = str(Path(directory) / 'empty')
+            with patch('app.presentation.shutil.which', return_value=None), \
+                    patch.dict(os.environ, {'ProgramFiles': empty, 'ProgramFiles(x86)': empty, 'ProgramW6432': empty, 'LOCALAPPDATA': empty}), \
+                    patch('app.presentation._windows_registry_values', return_value=[]):
+                self.assertEqual({'libreoffice': None, 'powerpoint': None}, converters())
 
     def test_article_parser_omits_navigation_and_scripts(self):
         parser = _ArticleText()

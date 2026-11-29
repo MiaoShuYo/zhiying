@@ -10,7 +10,26 @@ export { structuredSceneHtml } from './scene-html-builder';
 import { applyPendingBrandSnapshot, consumePendingBrandKitId, readImportSettings, resolveCreationBrandKitId, writeImportSettings } from './brand-kit-pending';
 import { pageBody } from './extraction';
 import type { ExtractionMeta, PageInfo } from './extraction';
-import { readLocalLlmConfig, withLocalLlmSlot } from './local-llm-config';
+import { readLocalLlmConfig } from './local-llm-config';
+import { readLlmConfig } from './llm/config';
+import { createLlmGateway } from './llm/gateway';
+import type { LlmMessage, LlmResult } from './llm/types';
+import { createOllamaTelemetrySummary, logOllamaJobSummary, logOllamaMetricLine, OllamaHttpError, recordOllamaMetrics } from './llm/ollama-transport';
+import type { OllamaMetrics, OllamaTelemetrySummary } from './llm/ollama-transport';
+
+// 旧 Ollama transport 符号 re-export：既有测试与 benchmark 仍按 `../src/lib/pipeline` import（doc §2.5/§2.6）。
+export {
+  createOllamaTelemetrySummary,
+  deriveOllamaMetricRates,
+  fetchOllamaChat,
+  logOllamaJobSummary,
+  logOllamaMetricLine,
+  OllamaHttpError,
+  readOllamaChatResponse,
+  recordOllamaMetrics,
+  requireOllamaResponseOk,
+} from './llm/ollama-transport';
+export type { OllamaChatResult, OllamaMetricRates, OllamaMetrics, OllamaTelemetrySummary } from './llm/ollama-transport';
 
 export type CodeBlock = { language?: string; code: string; truncated?: boolean };
 export type Chapter = { title: string; text: string; page?: number; codeBlocks?: CodeBlock[] };
@@ -646,186 +665,18 @@ export function boundedNarration(value: string, limit = 260): string {
   return `${sentenceEnd >= Math.min(120, Math.floor(limit * 0.45)) ? prefix.slice(0, sentenceEnd + 1) : prefix.trimEnd()}…`;
 }
 
-async function fetchOllamaChat(url: string, init: RequestInit): Promise<Response> {
-  try {
-    return await fetch(url, init);
-  } catch (error) {
-    const endpoint = new URL(url).origin;
-    if (error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError')) {
-      throw new Error(`连接 Ollama 服务超时（${endpoint}）。请确认服务已启动、模型已加载后重试。`);
-    }
-    throw new Error(`连接 Ollama 服务失败（${endpoint}）。请确认 Ollama 正在运行并监听该地址。`);
-  }
-}
-
-async function requestOllamaChat(payload: unknown, requestStartedAt: number) {
-  const config = readLocalLlmConfig();
-  return withLocalLlmSlot(async () => {
-    const response = await fetchOllamaChat(`${config.baseUrl}/api/chat`, {
-      method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(payload), signal: AbortSignal.timeout(600_000),
-    });
-    await requireOllamaResponseOk(response);
-    return readOllamaChatResponse(response, requestStartedAt);
-  }, config);
-}
-
-export type OllamaMetrics = {
-  total_duration?: number;
-  load_duration?: number;
-  prompt_eval_count?: number;
-  prompt_eval_cached_count?: number;
-  prompt_eval_duration?: number;
-  eval_count?: number;
-  eval_duration?: number;
-};
-
-export type OllamaChatResult = { message?: { content?: string }; done_reason?: string; metrics: OllamaMetrics; first_token_ms?: number; wall_ms: number };
-
-function optionalMetric(value: unknown): number | undefined {
-  return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : undefined;
-}
-
-export async function readOllamaChatResponse(response: Response, requestStartedAt = Date.now()): Promise<OllamaChatResult> {
-  if (!response.body) throw new Error('Ollama 没有返回响应内容');
-  const reader = response.body.getReader();
-  const decoder = new TextDecoder();
-  let buffer = '';
-  let content = '';
-  let doneReason = '';
-  let firstTokenAt: number | undefined;
+/** Ollama 原生 metrics → 统一 usage 再回填遥测，日志口径与迁移前一致。 */
+function usageToOllamaMetrics(usage: LlmResult['usage']): OllamaMetrics {
   const metrics: OllamaMetrics = {};
-  const consumeLine = (line: string) => {
-    const trimmed = line.trim();
-    const payload = trimmed.startsWith('data:') ? trimmed.slice(5).trim() : trimmed;
-    if (!payload.startsWith('{')) return;
-    if (!payload || payload === '[DONE]') return;
-    const chunk = JSON.parse(payload) as { message?: { content?: string }; done_reason?: string } & Record<string, unknown>;
-    if (typeof chunk.message?.content === 'string') {
-      if (chunk.message.content && firstTokenAt === undefined) firstTokenAt = Date.now();
-      content += chunk.message.content;
-    }
-    if (typeof chunk.done_reason === 'string') doneReason = chunk.done_reason;
-    for (const key of ['total_duration', 'load_duration', 'prompt_eval_count', 'prompt_eval_cached_count', 'prompt_eval_duration', 'eval_count', 'eval_duration'] as const) {
-      const value = optionalMetric(chunk[key]);
-      if (value !== undefined) metrics[key] = value;
-    }
-  };
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      buffer += decoder.decode(value, { stream: !done });
-      let newline = buffer.indexOf('\n');
-      while (newline >= 0) {
-        consumeLine(buffer.slice(0, newline));
-        buffer = buffer.slice(newline + 1);
-        newline = buffer.indexOf('\n');
-      }
-      if (done) break;
-    }
-    if (buffer.trim()) consumeLine(buffer);
-  } catch (error) {
-    const detail = error instanceof Error ? error.message : String(error);
-    throw new Error(`读取 Ollama 流式响应失败：${detail}`);
-  } finally {
-    reader.releaseLock();
-  }
-  return {
-    message: { content }, done_reason: doneReason, metrics,
-    ...(firstTokenAt === undefined ? {} : { first_token_ms: Math.max(0, firstTokenAt - requestStartedAt) }),
-    wall_ms: Math.max(0, Date.now() - requestStartedAt),
-  };
-}
-
-export type OllamaMetricRates = { load_ms?: number; prompt_tokens_per_second?: number; decode_tokens_per_second?: number };
-
-export function deriveOllamaMetricRates(metrics: OllamaMetrics): OllamaMetricRates {
-  const rates: OllamaMetricRates = {};
-  if (metrics.load_duration !== undefined) rates.load_ms = metrics.load_duration / 1_000_000;
-  const cached = metrics.prompt_eval_cached_count ?? 0;
-  const promptTokens = Math.max(0, (metrics.prompt_eval_count ?? 0) - cached);
-  if ((metrics.prompt_eval_duration ?? 0) > 0) rates.prompt_tokens_per_second = promptTokens / (metrics.prompt_eval_duration! / 1_000_000_000);
-  if ((metrics.eval_duration ?? 0) > 0) rates.decode_tokens_per_second = (metrics.eval_count ?? 0) / (metrics.eval_duration! / 1_000_000_000);
-  return rates;
-}
-
-export type OllamaTelemetrySummary = {
-  requests: number;
-  retries: number;
-  promptTokens: number;
-  cachedPromptTokens: number;
-  decodeTokens: number;
-  promptDurationNs: number;
-  decodeDurationNs: number;
-  ollamaDurationNs: number;
-  modelLoadCount: number;
-  fallbackScenes: number;
-  firstTokenTotalMs: number;
-  firstTokenSamples: number;
-};
-
-export function createOllamaTelemetrySummary(): OllamaTelemetrySummary {
-  return { requests: 0, retries: 0, promptTokens: 0, cachedPromptTokens: 0, decodeTokens: 0, promptDurationNs: 0, decodeDurationNs: 0, ollamaDurationNs: 0, modelLoadCount: 0, fallbackScenes: 0, firstTokenTotalMs: 0, firstTokenSamples: 0 };
-}
-
-export function recordOllamaMetrics(summary: OllamaTelemetrySummary, metrics: OllamaMetrics, firstTokenMs?: number): void {
-  summary.requests += 1;
-  summary.promptTokens += metrics.prompt_eval_count ?? 0;
-  summary.cachedPromptTokens += metrics.prompt_eval_cached_count ?? 0;
-  summary.decodeTokens += metrics.eval_count ?? 0;
-  summary.promptDurationNs += metrics.prompt_eval_duration ?? 0;
-  summary.decodeDurationNs += metrics.eval_duration ?? 0;
-  summary.ollamaDurationNs += metrics.total_duration ?? 0;
-  if ((metrics.load_duration ?? 0) > 0) summary.modelLoadCount += 1;
-  if (firstTokenMs !== undefined) {
-    summary.firstTokenTotalMs += firstTokenMs;
-    summary.firstTokenSamples += 1;
-  }
-}
-
-export function logOllamaMetricLine(input: {
-  kind: 'storyboard' | 'storyboard-preserve' | 'regenerate';
-  model: string;
-  metrics: OllamaMetrics;
-  firstTokenMs?: number;
-  doneReason?: string;
-  wallMs: number;
-  batch?: number;
-  chapters?: number;
-  sceneId?: string;
-  promptChars?: number;
-  sourceStrategy?: SceneSourceContext['strategy'];
-  log?: (line: string) => void;
-}): void {
-  const { metrics } = input;
-  const rates = deriveOllamaMetricRates(metrics);
-  const fields = [
-    `model=${input.model}`,
-    ...(input.batch === undefined ? [] : [`batch=${input.batch}`]),
-    ...(input.chapters === undefined ? [] : [`chapters=${input.chapters}`]),
-    ...(input.sceneId ? [`scene=${input.sceneId}`] : []),
-    ...(input.sourceStrategy ? [`source_strategy=${input.sourceStrategy}`] : []),
-    ...(input.promptChars === undefined ? [] : [`prompt_chars=${input.promptChars}`]),
-    `first_token_ms=${input.firstTokenMs ?? 'n/a'}`,
-    `prompt=${metrics.prompt_eval_count ?? 'n/a'} tokens`,
-    `prompt_cached=${metrics.prompt_eval_cached_count ?? 'n/a'} tokens`,
-    `prompt_eval_ms=${metrics.prompt_eval_duration === undefined ? 'n/a' : (metrics.prompt_eval_duration / 1_000_000).toFixed(1)}`,
-    `prompt_tok_s=${rates.prompt_tokens_per_second === undefined ? 'n/a' : rates.prompt_tokens_per_second.toFixed(1)}`,
-    `decode=${metrics.eval_count ?? 'n/a'} tokens`,
-    `decode_ms=${metrics.eval_duration === undefined ? 'n/a' : (metrics.eval_duration / 1_000_000).toFixed(1)}`,
-    `decode_tok_s=${rates.decode_tokens_per_second === undefined ? 'n/a' : rates.decode_tokens_per_second.toFixed(1)}`,
-    `load_ms=${rates.load_ms === undefined ? 'n/a' : rates.load_ms.toFixed(1)}`,
-    `ollama_total_ms=${metrics.total_duration === undefined ? 'n/a' : (metrics.total_duration / 1_000_000).toFixed(1)}`,
-    `reason=${input.doneReason || 'n/a'}`,
-    `wall_ms=${input.wallMs}`,
-  ];
-  (input.log ?? console.info)(`[ollama][${input.kind}] ${fields.join(' ')}`);
-}
-
-export function logOllamaJobSummary(summary: OllamaTelemetrySummary, log: (line: string) => void = console.info): void {
-  const averageDecodeTokensPerSecond = summary.decodeDurationNs > 0 ? (summary.decodeTokens / (summary.decodeDurationNs / 1_000_000_000)) : undefined;
-  const averageFirstTokenMs = summary.firstTokenSamples > 0 ? summary.firstTokenTotalMs / summary.firstTokenSamples : undefined;
-  log(`[ollama][storyboard] summary requests=${summary.requests} retries=${summary.retries} prompt_tokens_total=${summary.promptTokens} prompt_cached_tokens_total=${summary.cachedPromptTokens} decode_tokens_total=${summary.decodeTokens} prompt_seconds_total=${(summary.promptDurationNs / 1_000_000_000).toFixed(3)} decode_seconds_total=${(summary.decodeDurationNs / 1_000_000_000).toFixed(3)} ollama_seconds_total=${(summary.ollamaDurationNs / 1_000_000_000).toFixed(3)} average_decode_tok_s=${averageDecodeTokensPerSecond === undefined ? 'n/a' : averageDecodeTokensPerSecond.toFixed(1)} average_first_token_ms=${averageFirstTokenMs === undefined ? 'n/a' : averageFirstTokenMs.toFixed(1)} model_load_count=${summary.modelLoadCount} fallback_scenes=${summary.fallbackScenes}`);
+  if (!usage) return metrics;
+  if (usage.totalDurationMs !== undefined) metrics.total_duration = usage.totalDurationMs * 1_000_000;
+  if (usage.loadDurationMs !== undefined) metrics.load_duration = usage.loadDurationMs * 1_000_000;
+  if (usage.inputTokens !== undefined) metrics.prompt_eval_count = usage.inputTokens;
+  if (usage.cachedInputTokens !== undefined) metrics.prompt_eval_cached_count = usage.cachedInputTokens;
+  if (usage.promptDurationMs !== undefined) metrics.prompt_eval_duration = usage.promptDurationMs * 1_000_000;
+  if (usage.outputTokens !== undefined) metrics.eval_count = usage.outputTokens;
+  if (usage.generationDurationMs !== undefined) metrics.eval_duration = usage.generationDurationMs * 1_000_000;
+  return metrics;
 }
 
 export type ModelSceneType = 'title' | 'text' | 'bullets' | 'diagram' | 'comparison' | 'chart' | 'code' | 'timeline' | 'math' | 'table';
@@ -1030,19 +881,6 @@ export class OllamaStoryboardOutputError extends Error {
     super(message);
     this.name = 'OllamaStoryboardOutputError';
   }
-}
-
-export class OllamaHttpError extends Error {
-  constructor(readonly status: number, message: string) {
-    super(message);
-    this.name = 'OllamaHttpError';
-  }
-}
-
-export async function requireOllamaResponseOk(response: Response): Promise<Response> {
-  if (response.ok) return response;
-  const detail = (await response.text()).slice(0, 1000);
-  throw new OllamaHttpError(response.status, `Ollama 请求失败 (${response.status})${detail ? `：${detail}` : ''}`);
 }
 
 export function parseOllamaStoryboardScenes(content: string, doneReason?: string): unknown[] {
@@ -1436,25 +1274,31 @@ function assertSceneCount(parsed: unknown[], chapters: Chapter[], doneReason?: s
 }
 
 async function ollamaChapters(title: string, chapters: Chapter[], styleId: string, generationMode: 'standard' | 'html' = 'standard', telemetry: OllamaRequestTelemetry = {}, repair = false): Promise<Scene[]> {
-  const model = readLocalLlmConfig().model;
+  const config = readLlmConfig();
+  const model = config.defaultModel;
   const narrationOnly = chapters.length > 0 && chapters.every(chapter => Boolean(markdownTableData(chapter.text)));
-  const payload = buildStoryboardRequestPayload(title, chapters, generationMode, model);
-  if (repair) payload.messages[0].content = `上一版将制作说明当成正文或缺少有效图示。请根据资料重做画面，把关系写成结构化节点或对比列，再生成直接讲解本章事实的旁白。\n${payload.messages[0].content}`;
-  const prompt = payload.messages[0].content;
-  const startedAt = Date.now();
-  let result: Awaited<ReturnType<typeof requestOllamaChat>>;
+  let prompt = buildStoryboardPrompt(title, chapters, generationMode, narrationOnly);
+  if (repair) prompt = `上一版将制作说明当成正文或缺少有效图示。请根据资料重做画面，把关系写成结构化节点或对比列，再生成直接讲解本章事实的旁白。\n${prompt}`;
+  const messages: LlmMessage[] = [{ role: 'user', content: prompt }];
+  let result: LlmResult;
   try {
-    result = await requestOllamaChat(payload, startedAt);
+    result = await createLlmGateway(config).generate({
+      task: 'storyboard', model, messages,
+      schema: storyboardOutputSchema(chapters.length, narrationOnly),
+      maxOutputTokens: storyboardNumPredict(chapters.length, narrationOnly),
+      options: { think: false },
+    });
   } catch (error) {
     const kind = error instanceof OllamaHttpError ? 'http' : 'transport';
     console.warn(`[ollama][storyboard] request_failed model=${model} batch=${telemetry.batch ?? 'n/a'} chapters=${chapters.length} error_kind=${kind}`);
     throw error;
   }
-  if (telemetry.summary) recordOllamaMetrics(telemetry.summary, result.metrics, result.first_token_ms);
-  logOllamaMetricLine({ kind: 'storyboard', model, metrics: result.metrics, firstTokenMs: result.first_token_ms, doneReason: result.done_reason, wallMs: result.wall_ms, batch: telemetry.batch, chapters: chapters.length, promptChars: [...prompt].length });
-  if (!result.message?.content) throw new Error('Ollama 返回内容为空');
-  const parsedScenes = parseOllamaStoryboardScenes(result.message.content, result.done_reason);
-  assertSceneCount(parsedScenes, chapters, result.done_reason);
+  const metrics = usageToOllamaMetrics(result.usage);
+  if (telemetry.summary) recordOllamaMetrics(telemetry.summary, metrics, result.usage?.firstTokenMs);
+  logOllamaMetricLine({ kind: 'storyboard', model, metrics, firstTokenMs: result.usage?.firstTokenMs, doneReason: result.finishReason, wallMs: result.latencyMs, batch: telemetry.batch, chapters: chapters.length, promptChars: [...prompt].length });
+  if (!result.text) throw new Error('Ollama 返回内容为空');
+  const parsedScenes = parseOllamaStoryboardScenes(result.text, result.finishReason);
+  assertSceneCount(parsedScenes, chapters, result.finishReason);
   if (parsedScenes.length > chapters.length) console.warn(`模型应生成 ${chapters.length} 个分镜，实际生成 ${parsedScenes.length} 个；多余结果会忽略`);
   const fallbackFor = (chapter: Chapter) => {
     telemetry.onFallback?.();
@@ -1503,22 +1347,28 @@ async function ollamaChapters(title: string, chapters: Chapter[], styleId: strin
 }
 
 async function ollamaPreservedSlideNarrations(title: string, chapters: Chapter[], slideAssets: { name: string; path: string }[], telemetry: OllamaRequestTelemetry = {}): Promise<Scene[]> {
-  const model = readLocalLlmConfig().model;
-  const payload = buildPreserveNarrationRequestPayload(title, chapters, model);
-  const prompt = payload.messages[0].content;
-  const startedAt = Date.now();
-  let result: Awaited<ReturnType<typeof requestOllamaChat>>;
+  const config = readLlmConfig();
+  const model = config.defaultModel;
+  const prompt = buildPreserveNarrationPrompt(title, chapters);
+  const messages: LlmMessage[] = [{ role: 'user', content: prompt }];
+  let result: LlmResult;
   try {
-    result = await requestOllamaChat(payload, startedAt);
+    result = await createLlmGateway(config).generate({
+      task: 'storyboard', model, messages,
+      schema: preserveNarrationOutputSchema(chapters.length),
+      maxOutputTokens: storyboardNumPredict(chapters.length, true),
+      options: { think: false },
+    });
   } catch (error) {
     console.warn(`[ollama][storyboard-preserve] request_failed model=${model} batch=${telemetry.batch ?? 'n/a'} chapters=${chapters.length} error_kind=${error instanceof OllamaHttpError ? 'http' : 'transport'}`);
     throw error;
   }
-  if (telemetry.summary) recordOllamaMetrics(telemetry.summary, result.metrics, result.first_token_ms);
-  logOllamaMetricLine({ kind: 'storyboard-preserve', model, metrics: result.metrics, firstTokenMs: result.first_token_ms, doneReason: result.done_reason, wallMs: result.wall_ms, batch: telemetry.batch, chapters: chapters.length, promptChars: [...prompt].length });
-  if (!result.message?.content) throw new Error('Ollama 返回内容为空');
-  const parsedScenes = parseOllamaStoryboardScenes(result.message.content, result.done_reason);
-  assertSceneCount(parsedScenes, chapters, result.done_reason);
+  const metrics = usageToOllamaMetrics(result.usage);
+  if (telemetry.summary) recordOllamaMetrics(telemetry.summary, metrics, result.usage?.firstTokenMs);
+  logOllamaMetricLine({ kind: 'storyboard-preserve', model, metrics, firstTokenMs: result.usage?.firstTokenMs, doneReason: result.finishReason, wallMs: result.latencyMs, batch: telemetry.batch, chapters: chapters.length, promptChars: [...prompt].length });
+  if (!result.text) throw new Error('Ollama 返回内容为空');
+  const parsedScenes = parseOllamaStoryboardScenes(result.text, result.finishReason);
+  assertSceneCount(parsedScenes, chapters, result.finishReason);
   return chapters.map((chapter, index) => {
     const pageNumber = chapter.page;
     const pageAsset = pageNumber === undefined ? undefined : slideAssets.find(asset => Number(asset.name.match(/\d+/)?.[0]) === pageNumber);
@@ -1863,23 +1713,23 @@ export async function regenerateScene(projectId: string, sceneId: string) {
       .map(chapter => ({ title: chapter.title, text: modelChapterExcerpt(chapter, 400).text }))
     : undefined;
   const promptInput = { scene: old, sceneTypeRule, htmlRequirement, sourceContext, chooseType, table, related };
-  const config = readLocalLlmConfig();
-  const model = config.model;
+  const config = readLlmConfig();
+  const model = config.defaultModel;
   let next: Scene | undefined;
   let withSourceNarration: Scene | undefined;
   let lastIssue = '';
   for (let attempt = 0; attempt < 2 && !next; attempt += 1) {
     const prompt = buildRegenerateScenePrompt({ ...promptInput, retry: attempt > 0, retryReason: lastIssue });
-    const startedAt = Date.now();
-    const result = await requestOllamaChat({
-      model, stream: config.stream, keep_alive: config.keepAlive,
-      format: regenerateOutputSchema({ htmlMode, sceneType: old.type, chooseType, narrationOnly: keepVisual }),
-      think: false, options: { num_ctx: config.numCtx, num_predict: attempt === 0 ? 1536 : 2048 },
-      messages: [{ role: 'user', content: prompt }],
-    }, startedAt);
-    logOllamaMetricLine({ kind: 'regenerate', model, metrics: result.metrics, firstTokenMs: result.first_token_ms, doneReason: result.done_reason, wallMs: result.wall_ms, sceneId: old.id, promptChars: [...prompt].length, sourceStrategy: sourceContext.strategy });
+    const messages: LlmMessage[] = [{ role: 'user', content: prompt }];
+    const result = await createLlmGateway(config).generate({
+      task: 'regenerate', model, messages,
+      schema: regenerateOutputSchema({ htmlMode, sceneType: old.type, chooseType, narrationOnly: keepVisual }),
+      maxOutputTokens: attempt === 0 ? 1536 : 2048,
+      options: { think: false },
+    });
+    logOllamaMetricLine({ kind: 'regenerate', model, metrics: usageToOllamaMetrics(result.usage), firstTokenMs: result.usage?.firstTokenMs, doneReason: result.finishReason, wallMs: result.latencyMs, sceneId: old.id, promptChars: [...prompt].length, sourceStrategy: sourceContext.strategy });
     try {
-      const record = JSON.parse(result.message?.content ?? '') as Record<string, unknown>;
+      const record = JSON.parse(result.text) as Record<string, unknown>;
       const narration = boundedNarration(typeof record?.narration === 'string' ? record.narration : '');
       const problem = table ? tableNarrationIssue(narration, table) : narrationIssue(narration, chapterEvidence(chapter));
       if (keepManualVisual) {
