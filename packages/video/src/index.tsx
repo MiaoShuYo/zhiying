@@ -2,7 +2,7 @@ import React, { useCallback, useMemo, useEffect, useLayoutEffect, useRef, useSta
 import katex from 'katex';
 import 'katex/dist/katex.min.css';
 import { AbsoluteFill, Audio, Img, Sequence, interpolate, staticFile, useCurrentFrame, useVideoConfig, delayRender, continueRender } from 'remotion';
-import { sanitizeSceneHtml, SubtitleSchema, SceneSchema, SoundEffectsSettingsSchema, resolveVisualBeatTimeline, resolveTableRowsForFrame, layoutMetrics, timelineFrames, sceneTransitionWindows, codeVisualOf, STYLE_PACK_LOGO_SAFE_AREA_RATIO, type Scene, type Storyboard, type StyleId, type StylePackId, type FrameCard, type Transition } from '@m2v/schema';
+import { brandSceneHtml, sanitizeSceneHtml, SubtitleSchema, SoundEffectsSettingsSchema, resolveVisualBeatTimeline, resolveTableRowsForFrame, layoutMetrics, timelineFrames, sceneTransitionWindows, codeVisualOf, STYLE_PACK_LOGO_SAFE_AREA_RATIO, type Scene, type Storyboard, type StyleId, type StylePackId, type FrameCard, type Transition } from '@m2v/schema';
 import { resolveSceneTheme } from './theme';
 import { captionDuration, captionAt, resolveCaptionCues } from './captions';
 import { rendererScale, CAPTION_EDGE_RATIO, CAPTION_LINE_HEIGHT, CAPTION_PADDING_Y, captionSafeArea } from './safe-area';
@@ -12,6 +12,18 @@ import { CodeHtmlScene } from './code-html-scene';
 import { VisualTemplateContent, visualTemplateRegistry } from './visual-templates';
 import { animatedNumberValue, motionStyleForTarget } from './motion';
 import { resolveAudioDuckGain, resolveAudioMixHeadroomScale, resolveBgmFrameGain, resolveSfxCueFadeEnvelope, resolveSfxCueInstances } from './sfx';
+
+/**
+ * #206: HTML-mode math scenes carry the formula as escaped LaTeX inside `p.m2v-math-formula` (the
+ * class the web app's scene-html-builder writes). The sanitizer cannot keep KaTeX markup, so the
+ * paragraph is typeset here, after sanitizing, from the trusted `visual.formula` field with KaTeX's
+ * safe settings (`trust: false`, no raw HTML).
+ */
+function typesetHtmlFormula(scene: { type: string; visual: Record<string, unknown> }, html: string): string {
+  if (scene.type !== 'math' || typeof scene.visual.formula !== 'string' || !scene.visual.formula.trim()) return html;
+  const formula = katex.renderToString(scene.visual.formula, { displayMode: true, throwOnError: false, trust: false, output: 'html' });
+  return html.replace(/(<p class="m2v-math-formula"[^>]*>)[^<]*(<\/p>)/, (_whole, open: string, close: string) => `${open}${formula}${close}`);
+}
 
 export * from './code-scene';
 export * from './code-html-scene';
@@ -49,6 +61,38 @@ function FitContent({ children, signature, onOverflow, minimumScale = .62 }: { c
   }, [signature, onOverflow, minimumScale]);
   return <div ref={outer} data-visual-qa-overflow="false" style={{ position: 'absolute', inset: '15% 5% 20%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><div ref={inner} style={{ width: '100%', flexShrink: 0, transform: `scale(${factor})`, transformOrigin: 'center', overflowWrap: 'anywhere' }}>{children}</div></div>;
 }
+
+function FitFrame({ html, style, signature, onOverflow, frame = 0, durationInFrames = 1 }: { html: string; style: React.CSSProperties; signature: string; onOverflow?: (overflowing: boolean) => void; frame?: number; durationInFrames?: number }) {
+  const outer = useRef<HTMLDivElement>(null), inner = useRef<HTMLDivElement>(null);
+  const [factor, setFactor] = useState(1);
+  const [layout, setLayout] = useState({ pages: 1, viewport: 0, scaledHeight: 0 });
+  useLayoutEffect(() => {
+    const handle = delayRender('计算 HTML 场景排版'); let stopped = false, continued = false;
+    const unblock = () => { if (!continued) { continued = true; continueRender(handle); } };
+    const measure = () => {
+      if (stopped || !outer.current || !inner.current) return;
+      const content = inner.current.firstElementChild as HTMLElement | null;
+      const height = Math.max(inner.current.scrollHeight, content?.scrollHeight ?? 0);
+      const width = Math.max(inner.current.scrollWidth, content?.scrollWidth ?? 0);
+      const viewport = outer.current.clientHeight;
+      const raw = Math.min(1, viewport / Math.max(1, height), outer.current.clientWidth / Math.max(1, width));
+      const next = Math.max(0.5, raw);
+      const scaledHeight = height * next;
+      setFactor(next);
+      setLayout({ pages: viewport > 0 && scaledHeight > viewport + 1 ? Math.ceil(scaledHeight / viewport) : 1, viewport, scaledHeight });
+      onOverflow?.(raw < 0.9);
+    };
+    void document.fonts.ready.then(() => { measure(); requestAnimationFrame(unblock); });
+    const observer = new ResizeObserver(measure); if (inner.current) observer.observe(inner.current);
+    return () => { stopped = true; observer.disconnect(); unblock(); };
+  }, [signature, onOverflow]);
+  const page = layout.pages > 1 ? Math.min(layout.pages - 1, Math.floor(Math.max(0, frame) * layout.pages / Math.max(1, durationInFrames))) : 0;
+  const offset = page === 0 ? 0 : Math.min(page * layout.viewport, Math.max(0, layout.scaledHeight - layout.viewport));
+  return <div ref={outer} data-html-pages={layout.pages} data-html-page={page} style={{ position: 'absolute', inset: 0, overflow: 'hidden' }}>
+    <div ref={inner} style={{ ...style, position: 'absolute', inset: 'auto', top: 0, left: 0, width: `${100 / factor}%`, height: `${100 / factor}%`, transform: `scale(${factor}) translateY(${-offset / factor}px)`, transformOrigin: 'top left' }} dangerouslySetInnerHTML={{ __html: html }} />
+  </div>;
+}
+
 
 function StylePackBackdrop({ stylePack, colors }: { stylePack?: StylePackId; colors: { accent: string; secondary: string } }) {
   if (stylePack !== 'paper-collage-lite') return null;
@@ -149,7 +193,9 @@ function SceneViewContent({ scene, styleId, stylePack, brand, subtitles, soundEf
     )
     : 1;
   const centered = style.layout.alignment === 'center';
-  const htmlVisual = sanitizeSceneHtml(String(scene.visual.html ?? '')).replace(/(<div\b[^>]*\bstyle="[^"]*)justify-content\s*:\s*center\b([^"]*")/i, '$1justify-content:flex-start$2');
+  const htmlVisual = typesetHtmlFormula(scene, sanitizeSceneHtml(String(scene.visual.html ?? '')).replace(/(<div\b[^>]*\bstyle="[^"]*)justify-content\s*:\s*center\b([^"]*")/i, '$1justify-content:flex-start$2'));
+  // #189: HTML-mode layouts follow the Brand Snapshot's colours; unbranded output is unchanged.
+  const brandedHtml = brand ? brandSceneHtml(htmlVisual, colors) : htmlVisual;
   const mediaSrc = String(scene.visual.src ?? '');
   const credit = [scene.visual['attribution'], scene.visual['license']].map(value => typeof value === 'string' ? value.trim() : '').filter(Boolean).join(' · ');
   const creditUrl = [scene.visual['licenseUrl'], scene.visual['sourceUrl']].find((value): value is string => typeof value === 'string' && /^https?:\/\//i.test(value));
@@ -251,15 +297,22 @@ function SceneViewContent({ scene, styleId, stylePack, brand, subtitles, soundEf
       if (codeVisualOf(scene.visual)) {
         // Reserve the real caption band (live subtitle size/position) so the beat card cannot
         // overlap the subtitles in either aspect ratio. Both rendering modes use the same visual.
-        const captionReservedPx = subtitle.enabled && subtitle.position === 'bottom'
-          ? captionSafeArea({ videoHeight: height, fontSize: subtitle.fontSize, scale, lines: 2 }).total
-          : 0;
+        const captionBand = captionSafeArea({ videoHeight: height, fontSize: subtitle.fontSize, scale, lines: 2 }).total;
+        // #166: a centred caption would sit across the middle of the code window, so code scenes draw
+        // it in the bottom band instead and reserve that band like a bottom caption.
+        const codeCaptionBottom = subtitle.position === 'bottom' || subtitle.position === 'center';
+        const captionReservedPx = subtitle.enabled && codeCaptionBottom ? captionBand : 0;
+        const codeCaptionStyle: React.CSSProperties = subtitle.position === 'center'
+          ? { ...captionStyle, top: undefined, transform: undefined, bottom: `${CAPTION_EDGE_RATIO * 100}%` }
+          : captionStyle;
+        // #166: top subtitles reserve their band at the top (the beat card and header sit below it).
+        const captionTopReservedPx = subtitle.enabled && subtitle.position === 'top' ? captionBand : 0;
         const htmlMode = typeof scene.visual.html === 'string';
         return <AbsoluteFill style={{ ...entering, opacity: Number(entering.opacity) * fade, background: bg, backgroundSize: styleId === 'minimal-tech' ? '42px 42px, 42px 42px, cover' : 'cover', overflow: 'hidden' }}>
           {htmlMode
-            ? <CodeHtmlScene scene={scene} styleId={styleId} brand={brand} captionReservedPx={captionReservedPx} />
-            : <CodeScene scene={scene} styleId={styleId} brand={brand} captionReservedPx={captionReservedPx} />}
-          {caption && <div data-visual-qa-type="subtitle" data-visual-qa-target-id="subtitle" style={captionStyle}>{caption}</div>}
+            ? <CodeHtmlScene scene={scene} styleId={styleId} brand={brand} captionReservedPx={captionReservedPx} captionTopReservedPx={captionTopReservedPx} />
+            : <CodeScene scene={scene} styleId={styleId} brand={brand} captionReservedPx={captionReservedPx} captionTopReservedPx={captionTopReservedPx} />}
+          {caption && <div data-visual-qa-type="subtitle" data-visual-qa-target-id="subtitle" data-code-caption={subtitle.position} style={codeCaptionStyle}>{caption}</div>}
           {narrationTrack}
           {sfxTrack}
         </AbsoluteFill>;
@@ -301,11 +354,11 @@ function SceneViewContent({ scene, styleId, stylePack, brand, subtitles, soundEf
     }
     case 'math': { const formula = katex.renderToString(String(scene.visual.formula ?? ''), { displayMode: true, throwOnError: false, trust: false, output: 'html' }); content = <div>{title}<div style={{ textAlign: 'center', fontSize: 52 * scale, padding: 36, color: colors.accent }} dangerouslySetInnerHTML={{ __html: formula }} /><p style={{ color: colors.fg }}>{String(scene.visual.explanation ?? scene.narration)}</p></div>; break; }
     case 'media': content = <div>{title}<div style={{ height: height * .56, overflow: 'hidden' }}><Img src={staticFile(String(scene.visual.src ?? ''))} style={imageStyle} /></div>    {creditText && <small style={{ display: 'block', textAlign: 'center', marginTop: 12, color: colors.muted, fontSize: 13 * scale }}>{creditText}</small>}</div>; break;
-    case 'html': content = <div style={{ width: '100%', height: height * .7, maxHeight: height * .78, overflow: 'hidden', display: 'flex', flexDirection: 'column', color: colors.fg, fontFamily: theme.fontFamilies.body, fontSize: 30 * scale * style.typography.bodyScale, lineHeight: 1.45 }} dangerouslySetInnerHTML={{ __html: htmlVisual }} />; break;
+    case 'html': content = <div style={{ width: '100%', height: height * .7, maxHeight: height * .78, overflow: 'hidden', display: 'flex', flexDirection: 'column', color: colors.fg, fontFamily: theme.fontFamilies.body, fontSize: 30 * scale * style.typography.bodyScale, lineHeight: 1.45 }} dangerouslySetInnerHTML={{ __html: brandedHtml }} />; break;
   }
   if (typeof scene.visual.html === 'string' && scene.type !== 'media') {
     return <AbsoluteFill style={{ ...entering, opacity: Number(entering.opacity) * fade, background: bg, overflow: 'hidden' }}>
-      <div style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', display: 'grid', overflow: 'hidden', background: brand ? colors.bg : '#0b1020', ...(brand ? { color: colors.fg, fontFamily: theme.fontFamilies.body } : {}), whiteSpace: 'pre-wrap' }} dangerouslySetInnerHTML={{ __html: htmlVisual }} />
+      <FitFrame html={brandedHtml} signature={`${scene.id}:${width}x${height}:${brandedHtml.length}`} frame={frame} durationInFrames={durationInFrames ?? 1} onOverflow={onOverflow ? reportOverflow : undefined} style={{ display: 'grid', overflow: 'visible', background: brand ? colors.bg : '#0b1020', ...(brand ? { color: colors.fg, fontFamily: theme.fontFamilies.body } : {}) }} />
       {caption && <div data-visual-qa-type="subtitle" data-visual-qa-target-id="subtitle" style={captionStyle}>{caption}</div>}
       {narrationTrack}
       {sfxTrack}
@@ -343,7 +396,7 @@ function SceneView(props: Parameters<typeof SceneViewContent>[0]) {
 }
 
 function frameCardScene(card: FrameCard, id: string, fallbackTitle: string): Scene {
-  return SceneSchema.parse({ id, type: 'title', title: card.title?.trim() || fallbackTitle, narration: card.subtitle ?? '', duration: card.duration });
+  return { id, type: 'title', title: card.title?.trim() || fallbackTitle, narration: card.subtitle ?? '', duration: card.duration, visual: {} } as Scene;
 }
 
 function sharedFocusLabel(from: Scene, to: Scene): string | undefined {
@@ -424,7 +477,7 @@ function BrandLogoOverlay({ logo, subtitles, scene, styleId, stylePack, brand }:
   const vertical = placement.verticalEdge === 'top' ? { top: placement.verticalOffset } : { bottom: placement.verticalOffset };
   const beats = resolveVisualBeatTimeline(scene);
   return <div data-visual-qa-scene={scene.id} data-visual-qa-bg={theme.colors.bg} data-visual-qa-local-frame={frame} data-visual-qa-beats={JSON.stringify(beats)} style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}>
-    <Img data-visual-qa-type="logo" data-visual-qa-target-id="brand-logo" src={staticFile(logo.src)} style={{ position: 'absolute', zIndex: placement.zIndex, ...horizontal, ...vertical, width: placement.width, height: 'auto', opacity: placement.opacity, objectFit: 'contain', pointerEvents: 'none' }} />
+    <Img data-visual-qa-type="logo" data-visual-qa-target-id="brand-logo" src={staticFile(logo.src)} onError={() => { console.warn(`[brand-logo] 无法加载 Logo：${logo.src}`); }} style={{ position: 'absolute', zIndex: placement.zIndex, ...horizontal, ...vertical, width: placement.width, height: 'auto', opacity: placement.opacity, objectFit: 'contain', pointerEvents: 'none' }} />
   </div>;
 }
 

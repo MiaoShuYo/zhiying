@@ -218,11 +218,21 @@ async function main() {
       console.log('SKIP: 本机没有可用的 FFmpeg，跳过真实成片的交付包下载与重新生成检查。');
     }
 
+    // #266: tool availability is checked on its own. Once FFprobe runs, the known-good fixture
+    // must validate; a regression that rejects it fails the suite instead of printing SKIP.
+    let probeTool = media;
     if (media) {
+      try {
+        execFileSync(process.env.FFPROBE_PATH || 'ffprobe', ['-version'], { stdio: 'ignore', timeout: 30_000 });
+      } catch {
+        probeTool = false;
+        console.log('SKIP: 本机没有可用的 FFprobe，跳过真实成片的校验与打包检查。');
+      }
+    }
+    if (probeTool) {
       const verdict = await body(await validateExportRoute(post({}), jobParams(filmProject.id, filmJob.id)));
-      if (!verdict.validation?.ok) {
-        console.log(`SKIP: FFprobe 不可用（${verdict.validation?.issues?.[0]?.message ?? '未知原因'}），跳过打包检查。`);
-      } else {
+      assert.equal(verdict.validation?.ok, true, `已知可用的样片必须校验通过：${JSON.stringify(verdict.validation?.issues ?? verdict)}`);
+      {
         const packed = await buildDeliveryRoute(post({ jobId: filmJob.id }), params(filmProject.id));
         assert.equal(packed.status, 200);
         const packedBody = await body(packed);
@@ -328,10 +338,19 @@ async function main() {
         assert.equal(refusedStaleRevision.status, 409, '落后于项目的包不能再下载');
         assert.match((await body(refusedStaleRevision)).error, /项目在这个交付包生成之后又有修改|已过期/);
 
-        // 重新生成之后包又可用，并且仍然打包同一条最新成片。
-        const reblessed = await buildDeliveryRoute(post({ jobId: filmJob.id }), params(filmProject.id));
-        assert.equal(reblessed.status, 200, '项目改过之后可以重新生成交付包');
+        // #261：只重新打包旧成片不能让它变成“最新”。包里的视频和字幕来自那次渲染，记录的是渲染时的版本。
         const reblessedRevision = (await db.project.findUniqueOrThrow({ where: { id: filmProject.id } })).revision;
+        const repacked = await buildDeliveryRoute(post({ jobId: filmJob.id }), params(filmProject.id));
+        assert.equal(repacked.status, 200, '旧成片仍可打包');
+        const repackedRow = ((await body(await readExports(new Request(url('/')), params(filmProject.id)))) as any[]).find(item => item.id === filmJob.id);
+        assert.notEqual(repackedRow.delivery.revision, reblessedRevision, '旧成片的包不能记成当前版本');
+        assert.equal(repackedRow.delivery.stale, 'project-changed', '旧成片重新打包后仍然过期');
+        assert.equal((await readDelivery(new Request(url('/')), jobParams(filmProject.id, filmJob.id))).status, 409, '旧成片的包不能当作最新版本下载');
+
+        // 重新渲染当前分镜之后（这里直接把渲染输入记为当前版本），包又可用，并且仍然打包同一条最新成片。
+        await db.job.update({ where: { id: filmJob.id }, data: { inputJson: JSON.stringify({ storyboard: { ...filmBoard, title: '交付样片（改）' }, preset: 'full', revision: reblessedRevision }) } });
+        const reblessed = await buildDeliveryRoute(post({ jobId: filmJob.id }), params(filmProject.id));
+        assert.equal(reblessed.status, 200, '项目改过并重新渲染后可以重新生成交付包');
         const reblessedRow = ((await body(await readExports(new Request(url('/')), params(filmProject.id)))) as any[]).find(item => item.id === filmJob.id);
         assert.equal(reblessedRow.delivery.stale, null, '重新生成后不再过期');
         assert.equal(reblessedRow.delivery.revision, reblessedRevision, '新包要记录改动后的项目版本');
@@ -341,15 +360,16 @@ async function main() {
         assert.ok(resealedMovie, '重新生成的包里同样要有成片');
         assert.deepEqual(resealedMovie!.data, await readFile(video), '重新生成的包仍然是最新成片');
 
-        // 校验通过后视频消失：交付包要指出缺的是成片文件，而不是笼统失败。
+        // 校验通过后视频消失：#272 打包前会重新校验成片，不再沿用旧的“通过”结论，
+        // 要明确指出成片文件无法读取，而不是笼统失败。
         await rm(video, { force: true });
         const goneDelivery = await buildDeliveryRoute(post({ jobId: filmJob.id }), params(filmProject.id));
         assert.equal(goneDelivery.status, 409);
         const goneBody = await body(goneDelivery);
-        assert.equal(goneBody.missing[0].step, 'video', '要指出缺少成片文件');
-        assert.match(goneBody.error, /成片文件不存在或为空/);
+        assert.equal(goneBody.missing[0].step, 'validation', '要指出成片校验未通过');
+        assert.match(goneBody.error, /成片文件校验未通过（文件无法读取）/);
         assert.equal(goneBody.record.status, 'failed');
-        assert.equal(goneBody.record.attempts, 6);
+        assert.equal(goneBody.record.attempts, 7);
         const brokenRow = ((await body(await readExports(new Request(url('/')), params(filmProject.id)))) as any[]).find(item => item.id === filmJob.id);
         assert.equal(brokenRow.delivery.status, 'failed', '导出记录不能留下误导性的成功状态');
         assert.equal(brokenRow.delivery.fileExists, false);
@@ -508,8 +528,10 @@ async function main() {
     assert.deepEqual(changes.map(change => change.label), ['画面比例', '字幕样式', '片头', '片尾', '转场', '渲染质量']);
     assert.deepEqual(changes.filter(change => change.changed).map(change => change.key), ['aspectRatio', 'subtitles', 'intro', 'transition']);
     assert.equal(changedPresetCount(changes), 4);
-    assert.deepEqual(changes.slice(0, 5).map(change => change.next), ['竖屏 9:16', '高亮 · 底部 · 字号 30', '片头 · 3 秒', '关闭', '淡入淡出']);
-    assert.deepEqual(changes.map(change => change.current), ['横屏 16:9', '描边 · 底部 · 字号 30', '关闭', '关闭', '无', '正式']);
+    // #264: 字幕样式的前后值还要带上文字颜色、底板颜色与透明度，只改颜色时也能看出差别。
+    assert.deepEqual(changes.slice(0, 5).map(change => change.next), ['竖屏 9:16', '高亮 · 底部 · 字号 30 · 文字 #ffffff · 底板 #000000 72%', '片头 · 3 秒', '关闭', '淡入淡出']);
+    assert.deepEqual(changes.map(change => change.current).map(value => value.replace(/ · 文字 #[0-9a-f]{6} · 底板 #[0-9a-f]{6} \d+%$/, '')), ['横屏 16:9', '描边 · 底部 · 字号 30', '关闭', '关闭', '无', '正式']);
+    assert.match(changes[1].current, / · 文字 #[0-9a-f]{6} · 底板 #[0-9a-f]{6} \d+%$/, '当前字幕样式也列出颜色');
     assert.ok(changes.every(change => change.current && change.next), '每项都要有可读的前后值');
     const identical = presetChanges({
       aspectRatio: created.aspectRatio, subtitles: created.subtitles,

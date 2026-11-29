@@ -167,10 +167,13 @@ export function segmentPlan(input: SegmentPlanInput): RenderPlan {
     // are provenance only; only the snapshot can affect rendered pixels.
     ...(storyboard.brand ? { brand: storyboard.brand } : {}),
   }));
-  const cachedByFingerprint = new Map<string, CachedSegment>();
+  // #234: an intro and an outro with identical card settings share a fingerprint, so a cached
+  // intro could mark a newly enabled outro reusable and the worker then opened a file that does not
+  // exist. A cache hit needs the same key, fingerprint and frame count.
+  const cachedByKeyAndFingerprint = new Map<string, CachedSegment>();
   const cachedByKey = new Map<string, CachedSegment>();
   for (const item of input.cached ?? []) {
-    cachedByFingerprint.set(item.fingerprint, item);
+    cachedByKeyAndFingerprint.set(`${item.key}\u0000${item.fingerprint}`, item);
     cachedByKey.set(item.key, item);
   }
   const { segments, totalFrames } = timelineFrames(storyboard, fps);
@@ -187,16 +190,20 @@ export function segmentPlan(input: SegmentPlanInput): RenderPlan {
       const src = cue.assetSrc ?? `audio/sfx/${cue.cueId}.wav`;
       return { cue, src, signature: input.audioSignatures?.[src] ?? null };
     }) : [];
+    // #218: BGM is mixed on the whole composition, so a segment's music depends on where it sits
+    // and on the total length (fade-out). With BGM, both are part of the audio fingerprint; boards
+    // without BGM keep their exact previous fingerprints.
+    const bgmWindow = storyboard.bgmSrc ? { bgmStartFrame: segment.startFrame, bgmTotalFrames: totalFrames } : {};
     const audio = segment.kind === 'scene'
-      ? stableStringify({ src: scene?.audioSrc ?? null, duration: scene?.audioDuration ?? null, key: scene?.audioKey ?? null, signature, sfx })
-      : stableStringify(null);
+      ? stableStringify({ src: scene?.audioSrc ?? null, duration: scene?.audioDuration ?? null, key: scene?.audioKey ?? null, signature, sfx, ...bgmWindow })
+      : stableStringify(storyboard.bgmSrc ? bgmWindow : null);
     const parts: SegmentParts = {
       global: globalHash,
       content: fingerprintOf(content),
       audio: fingerprintOf(audio),
     };
     const fingerprint = fingerprintOf(`${parts.global}:${parts.content}:${parts.audio}`);
-    const reuse = cachedByFingerprint.has(fingerprint);
+    const reuse = cachedByKeyAndFingerprint.get(`${key}\u0000${fingerprint}`)?.frames === segment.frames;
     return {
       key,
       kind: segment.kind,

@@ -187,8 +187,14 @@ function registerCleanup(t: test.TestContext, target: string, stageDirs: string[
   });
 }
 
+/**
+ * 安装目标放在 %TEMP%（workspace 外）：仓库目录可能带 Low 完整性标签，安装进去的 node.exe 会以 Low IL
+ * 运行，读不到仓库内文件，post-install 便以 MODULE_NOT_FOUND 失败。M2V_TEST_TMP_ROOT 可覆盖。
+ */
+const INNO_TARGET_ROOT = process.env.M2V_TEST_TMP_ROOT ? path.resolve(process.env.M2V_TEST_TMP_ROOT) : path.join(os.tmpdir(), 'zhiying-inno-targets');
+
 function makeTarget(t: test.TestContext, label: string, chiName = '知影 图形 安装'): string {
-  const base = makeTempRoot(label);
+  const base = makeTempRoot(label, INNO_TARGET_ROOT);
   return makeChineseSpaceDir(base, chiName);
 }
 
@@ -219,7 +225,8 @@ test('[#103-15 R4-Inno] 产物：PE subsystem=2、FileVersion/ProductVersion 1.8
   // 版本化运行目录中启动器仍为 Console(3)
   const launcherPe = readPeInfo(LAUNCHER);
   assert.equal(launcherPe.subsystem, 3, `Zhiying.exe 启动器必须保持 Console(3)，实际 ${launcherPe.subsystem}`);
-  if (PINNED_SETUP_SHA !== 'PENDING_R4_SHA') {
+  // #139: 只有冻结发布校验（M2V_VERIFY_FROZEN=1）才比对 pinned 值；重建产物只校验上面的内部一致性。
+  if (process.env.M2V_VERIFY_FROZEN === '1' && PINNED_SETUP_SHA !== 'PENDING_R4_SHA') {
     assert.equal(actualSha, PINNED_SETUP_SHA, 'Setup.exe sha256 与冻结产物不一致');
     assert.equal(fs.statSync(SETUP).size, PINNED_SETUP_SIZE, 'Setup.exe 大小与冻结产物不一致');
   } else {
@@ -631,7 +638,7 @@ test('[#103-17 R4-Inno] 长路径（250+）安装：可用或给出明确可读�
     t.skip(`R4 Inno 产物未就绪：${innoArtifactReady().reason}`);
     return;
   }
-  const base = makeTempRoot('r4-long');
+  const base = makeTempRoot('r4-long', INNO_TARGET_ROOT);
   let target = path.join(base, 'target');
   while (target.length < 250) target = path.join(target, '长路径-段');
   const staging = createStagingDir('zhiying-test-long');

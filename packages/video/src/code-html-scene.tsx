@@ -63,6 +63,30 @@ function declaration(property: string, value: string | number | undefined | null
   return `${property}:${value}`;
 }
 
+/**
+ * Raw characters per escaped text piece. Escaping grows a character to at most 5 (`&amp;`), so
+ * one piece stays below SANITIZE_BLOCK_TARGET however the text is composed (#152).
+ */
+const TOKEN_TEXT_CHUNK = 600;
+
+/** Split text at code-point boundaries, so a surrogate pair is never cut in half. */
+function textChunks(value: string): string[] {
+  const chunks: string[] = [];
+  let current = '';
+  let count = 0;
+  for (const char of value) {
+    current += char;
+    count += 1;
+    if (count >= TOKEN_TEXT_CHUNK) {
+      chunks.push(current);
+      current = '';
+      count = 0;
+    }
+  }
+  if (current || !chunks.length) chunks.push(current);
+  return chunks;
+}
+
 /** Token spans of one line as complete pieces (each span is sanitizer-safe on its own). */
 function tokenPieces(tokens: Array<{ text: string; type: string }>, tokenColors: Record<string, string>): string[] {
   const pieces: string[] = [];
@@ -71,7 +95,15 @@ function tokenPieces(tokens: Array<{ text: string; type: string }>, tokenColors:
       declaration('color', tokenColors[token.type]),
       token.type === 'function' ? declaration('font-weight', 700) : null,
     ]);
-    pieces.push(`<span class="tok-${token.type}"${tokenStyle ? ` style="${tokenStyle}"` : ''}>${escapeHtmlText(token.text)}</span>`);
+    const open = `<span class="tok-${token.type}"${tokenStyle ? ` style="${tokenStyle}"` : ''}>`;
+    if ([...token.text].length <= TOKEN_TEXT_CHUNK) {
+      pieces.push(`${open}${escapeHtmlText(token.text)}</span>`);
+      continue;
+    }
+    // A very long token (e.g. an 8,000-character string literal of `&`) stays one span, but its
+    // opening tag, bounded text pieces and closing tag are separate pieces. sanitizeInBlocks then
+    // never sees an oversized piece, so it can no longer truncate the text or drop `</span>`.
+    pieces.push(open, ...textChunks(token.text).map(escapeHtmlText), '</span>');
   }
   return pieces;
 }
@@ -111,6 +143,7 @@ function buildCodeScenePieces(props: CodeHtmlSceneViewProps): string[] {
     declaration('flex-direction', 'column'),
     declaration('gap', `${gap}px`),
     declaration('padding', `${outer}px`),
+    declaration('padding-top', `${outer + state.captionTopReservedPx}px`),
   ])}">`);
 
   if (state.headerVisible) {
@@ -159,7 +192,8 @@ function buildCodeScenePieces(props: CodeHtmlSceneViewProps): string[] {
   // ── code window (source rows or diff rows) ───────────────────────────────────
   const windowPieces: string[] = [];
   windowPieces.push(`<div class="code-window" style="${styleAttr([
-    layout.stacked ? declaration('flex', '0 0 auto') : declaration('flex', 1),
+    // #146: like the Standard renderer, the window never grows next to the trace panel.
+    layout.stacked || tracePanelLayout ? declaration('flex', '0 0 auto') : declaration('flex', 1),
     layout.stacked ? declaration('width', '100%') : declaration('min-width', 0),
     declaration('height', `${state.visibleLineCount * layout.lineHeightPx}px`),
     declaration('background', colors.card),
@@ -221,8 +255,12 @@ function buildCodeScenePieces(props: CodeHtmlSceneViewProps): string[] {
         declaration('background', row.active ? `${colors.accent}22` : 'transparent'),
         hidden ? declaration('visibility', 'hidden') : null,
       ])}">`);
+      // #168: fixed-width gutter, same sizing as the Standard renderer.
       windowPieces.push(`<span class="line-number" style="${styleAttr([
-        declaration('min-width', `${44 * scale}px`),
+        declaration('display', 'inline-block'),
+        declaration('width', `${Math.round(Math.max(44 * scale, String(Math.max(1, state.rowCount)).length * layout.fontSizePx * 0.62))}px`),
+        declaration('padding-right', `${Math.round(18 * scale)}px`),
+        declaration('text-align', 'right'),
         declaration('color', colors.muted),
       ])}">${row.rowNumber}</span>`);
       windowPieces.push(`<span class="code-content" style="${contentStyle}">`);
@@ -312,6 +350,9 @@ function buildCodeScenePieces(props: CodeHtmlSceneViewProps): string[] {
         if (entry.changed) panelPieces.push(`<span class="changed-marker" style="${styleAttr([declaration('color', colors.accent)])}">←</span>`);
         panelPieces.push('</div>');
       });
+      // #148: entries that did not fit the panel are counted rather than clipped.
+      const hidden = state.trace?.hiddenState ?? 0;
+      if (hidden > 0) panelPieces.push(`<div class="trace-hidden" style="${styleAttr([declaration('color', colors.muted), declaration('font-size', `${20 * scale}px`)])}">+${hidden} more</div>`);
       panelPieces.push('</div>');
     }
     if (state.trace?.output !== undefined && state.trace.output.length > 0) {
@@ -434,6 +475,7 @@ export function CodeHtmlScene(props: {
   styleId: StyleId;
   brand?: Storyboard['brand'];
   captionReservedPx?: number;
+  captionTopReservedPx?: number;
   syntaxHighlight?: boolean;
 }): React.ReactElement {
   const frame = useCurrentFrame();

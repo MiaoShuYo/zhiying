@@ -38,7 +38,8 @@ async function main() {
         {
           id: first, type: 'title', title: '开场', narration: '这一句有旁白但没有音频。', duration: 6,
           subtitleCues: [
-            { text: '这是一条被故意写得很长很长的手动字幕用来触发字幕过长检查的示例内容需要超过三十八个字符宽度才能被检查出来', start: 0, end: 0.4 },
+            // 横屏 30px 字号的上限是 floor((1920×0.9−36)/30) = 56 个字符宽度，示例要明显超过它。
+            { text: '这是一条被故意写得很长很长的手动字幕用来触发字幕过长检查的示例内容需要超过横屏上限五十六个字符宽度才能被检查出来所以再多写几个字', start: 0, end: 0.4 },
             { text: '第三条', start: 0.2, end: 1.2 },
             { text: '越界字幕', start: 40, end: 42 },
           ],
@@ -177,9 +178,19 @@ async function main() {
       const filmVerdict = await validateExportRoute(new Request(url('/'), { method: 'POST' }), jobParams(filmProject.id, filmJob.id));
       assert.equal(filmVerdict.status, 200);
       const validation = (await body(filmVerdict)).validation;
-      if (!validation.ok) {
-        console.log(`SKIP: FFprobe 不可用（${validation.issues[0]?.message ?? '未知原因'}），跳过交付包检查。`);
+      // #282: decide FFprobe availability on its own. When it runs, the valid fixture must pass
+      // validation, so resolution/duration/audio regressions fail the test instead of skipping it.
+      const ffprobe = process.env.FFPROBE_PATH || 'ffprobe';
+      let probeAvailable = true;
+      try {
+        execFileSync(ffprobe, ['-version'], { stdio: 'ignore', timeout: 30_000 });
+      } catch {
+        probeAvailable = false;
+      }
+      if (!probeAvailable) {
+        console.log('SKIP: 本机没有可用的 FFprobe，跳过真实成片的校验与交付包检查。');
       } else {
+        assert.equal(validation.ok, true, `FFprobe 可用时，有效样片必须通过校验：${JSON.stringify(validation.issues)}`);
         assert.equal(validation.width, 1920);
         assert.equal(validation.height, 1080);
         assert.equal(validation.hasAudio, true);

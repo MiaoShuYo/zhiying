@@ -1,4 +1,4 @@
-import { captionCharLimit, captionDisplayWidth, type Storyboard } from '@m2v/schema';
+import { SubtitleSchema, captionCharLimit, captionDisplayWidth, captionLineCount, type Storyboard } from '@m2v/schema';
 import { captionDuration, resolveCaptionCues } from './captions';
 
 export type QcSeverity = 'error' | 'warning';
@@ -67,13 +67,15 @@ const OVERLAP_TOLERANCE = 0.02;
 const SCENE_TOLERANCE = 0.05;
 const MIN_AUDIO_SECONDS = 0.6;
 const MIN_SCENE_SECONDS = 1.2;
+/** #265: the renderer never plays a scene shorter than this (sceneSeconds clamps to 3 s). */
+const MIN_RENDERED_SCENE_SECONDS = 3;
 const SILENT_PEAK_DB = -45;
 const SILENT_MEAN_DB = -50;
 
 const sceneLabel = (scene: { title?: string }, index: number) => scene.title?.trim() || `场景 ${index + 1}`;
 
-const issue = (input: Pick<QcIssue, 'code' | 'message'> & Partial<Pick<QcIssue, 'severity' | 'fix' | 'kind' | 'cueIndex' | 'cueText'>> & { scene: { id: string; title?: string }; index: number }): QcIssue => {
-  const { scene, index, ...rest } = input;
+const issue = (input: Pick<QcIssue, 'code' | 'message'> & Partial<Pick<QcIssue, 'severity' | 'fix' | 'kind' | 'cueIndex' | 'cueText'>> & { scene: { id: string; title?: string }; index: number; key?: string }): QcIssue => {
+  const { scene, index, key, ...rest } = input;
   return {
     kind: 'subtitle',
     severity: 'warning',
@@ -82,7 +84,8 @@ const issue = (input: Pick<QcIssue, 'code' | 'message'> & Partial<Pick<QcIssue, 
     sceneId: scene.id,
     sceneIndex: index,
     sceneTitle: sceneLabel(scene, index),
-    id: `${scene.id}:${rest.code}:${rest.cueIndex ?? 'scene'}`,
+    // Raw-list findings pass their own key: several raw cues can map to the same shown row.
+    id: `${scene.id}:${rest.code}:${key ?? rest.cueIndex ?? 'scene'}`,
   };
 };
 
@@ -93,10 +96,30 @@ const issue = (input: Pick<QcIssue, 'code' | 'message'> & Partial<Pick<QcIssue, 
  * Cue counting still happens when subtitles are switched off, so the report
  * can show how many cues would be drawn once they are turned back on.
  */
+/**
+ * #277: issues from the raw manual list are reported with the index of the row the caption
+ * timeline shows (resolved cues are sorted by start and drop blank or invalid entries). A raw cue
+ * that is dropped maps to the next shown row, or the last one, so locating it lands nearby.
+ */
+function resolvedCueIndex(manual: { text: string; start: number; end: number }[], rawIndex: number): number {
+  const shown = manual
+    .map((cue, index) => ({ cue, index }))
+    .sort((a, b) => a.cue.start - b.cue.start)
+    .filter(({ cue }) => cue.text.trim() && Number.isFinite(cue.start) && Number.isFinite(cue.end) && cue.end > cue.start);
+  const exact = shown.findIndex(item => item.index === rawIndex);
+  if (exact >= 0) return exact;
+  const start = manual[rawIndex]?.start ?? Number.POSITIVE_INFINITY;
+  const next = shown.findIndex(item => item.cue.start >= start);
+  return next >= 0 ? next : Math.max(0, shown.length - 1);
+}
+
 export function checkSubtitles(board: Storyboard): SubtitleQc {
   const enabled = board.subtitles?.enabled !== false;
   const portrait = board.aspectRatio === '9:16';
-  const fontSize = board.subtitles?.fontSize ?? 30;
+  // #225: the same font-size-aware two-line check as the export preflight, so the QC panel and the
+  // preflight never disagree about a cue (a 28-char portrait cue at 72px is three lines; a valid
+  // two-line cue at the default size is fine).
+  const fontSize = SubtitleSchema.parse(board.subtitles ?? {}).fontSize;
   const limit = captionCharLimit(portrait, fontSize);
   const issues: QcIssue[] = [];
   let cueCount = 0;
@@ -108,32 +131,37 @@ export function checkSubtitles(board: Storyboard): SubtitleQc {
     cueCount += cues.length;
     if (!enabled) return;
     const configured = scene.duration ?? 0;
-    const shortScene = configured > 0 && configured < MIN_SCENE_SECONDS;
+    // The scene is stretched only when neither its setting nor its audio reaches the minimum.
+    const shortScene = configured > 0 && configured < MIN_RENDERED_SCENE_SECONDS && (scene.audioDuration ?? 0) < MIN_RENDERED_SCENE_SECONDS;
     if (shortScene) {
       issues.push(issue({
         scene, index, code: 'scene_too_short',
         message: `${sceneLabel(scene, index)}设定为 ${configured.toFixed(1)} 秒，成片会按最短播放时长拉长，字幕节奏可能与画面不一致。`,
       }));
     }
-    manual.forEach((cue, cueIndex) => {
+    manual.forEach((cue, rawIndex) => {
+      const cueIndex = resolvedCueIndex(manual, rawIndex);
       if (!cue.text.trim()) {
-        issues.push(issue({ scene, index, code: 'subtitle_empty', cueIndex, cueText: '', message: `第 ${cueIndex + 1} 条手写字幕内容为空，渲染时会被丢弃。` }));
+        issues.push(issue({ scene, index, key: `raw${rawIndex}`, code: 'subtitle_empty', cueIndex, cueText: '', message: `第 ${rawIndex + 1} 条手写字幕内容为空，渲染时会被丢弃。` }));
       }
       if (cue.start < 0 || cue.start > window - SCENE_TOLERANCE || cue.end > window + SCENE_TOLERANCE) {
         issues.push(issue({
-          scene, index, code: 'subtitle_out_of_scene', cueIndex, cueText: cue.text,
+          scene, index, key: `raw${rawIndex}`, code: 'subtitle_out_of_scene', cueIndex, cueText: cue.text,
           message: `字幕时间 ${cue.start.toFixed(1)}–${cue.end.toFixed(1)} 秒超出场景时长 ${window.toFixed(1)} 秒，导出时会被截断。`,
         }));
       }
     });
 
+    // #283: compare with the earlier cue that ends last; checking only the previous cue missed
+    // a cue nested under a long earlier one (0–6, 1–2, 3–4), which captionAt then hides.
+    let furthest: { end: number; index: number } | null = null;
     cues.forEach((cue, cueIndex) => {
       const width = captionDisplayWidth(cue.text);
       const dwell = cue.end - cue.start;
-      if (width > limit || cue.text.split('\n').length > 2) {
+      if (captionLineCount(cue.text, limit) > 2) {
         issues.push(issue({
           scene, index, code: 'subtitle_too_long', cueIndex, cueText: cue.text,
-          message: `字幕「${cue.text.slice(0, 12)}${cue.text.length > 12 ? '…' : ''}」约 ${width.toFixed(0)} 个字符宽度，超过 ${portrait ? '竖屏' : '横屏'}上限 ${limit}。`,
+          message: `字幕「${cue.text.slice(0, 12)}${cue.text.length > 12 ? '…' : ''}」约 ${width.toFixed(0)} 个字符宽度，按当前字号预计超过两行（${portrait ? '竖屏' : '横屏'}每行约 ${limit} 字）。`,
         }));
       }
       if (!shortScene && (dwell < MIN_DWELL_SECONDS - 0.001 || width / Math.max(dwell, 0.01) > MAX_READING_UNITS_PER_SECOND)) {
@@ -142,13 +170,13 @@ export function checkSubtitles(board: Storyboard): SubtitleQc {
           message: `字幕「${cue.text.slice(0, 12)}${cue.text.length > 12 ? '…' : ''}」只停留 ${dwell.toFixed(2)} 秒，来不及读完。`,
         }));
       }
-      const previous = cues[cueIndex - 1];
-      if (previous && cue.start < previous.end - OVERLAP_TOLERANCE) {
+      if (furthest && cue.start < furthest.end - OVERLAP_TOLERANCE) {
         issues.push(issue({
           scene, index, code: 'subtitle_overlap', cueIndex, cueText: cue.text,
-          message: `第 ${cueIndex} 条与第 ${cueIndex + 1} 条字幕在 ${cue.start.toFixed(2)} 秒处重叠 ${(previous.end - cue.start).toFixed(2)} 秒。`,
+          message: `第 ${furthest.index + 1} 条与第 ${cueIndex + 1} 条字幕在 ${cue.start.toFixed(2)} 秒处重叠 ${(furthest.end - cue.start).toFixed(2)} 秒。`,
         }));
       }
+      if (!furthest || cue.end > furthest.end) furthest = { end: cue.end, index: cueIndex };
       if (cue.start > window + SCENE_TOLERANCE || cue.end > window + SCENE_TOLERANCE) {
         issues.push(issue({
           scene, index, code: 'subtitle_out_of_scene', cueIndex, cueText: cue.text,

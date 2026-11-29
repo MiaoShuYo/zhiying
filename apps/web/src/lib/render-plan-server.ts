@@ -93,6 +93,9 @@ async function narrationSignatures(storyboard: Storyboard): Promise<Record<strin
   return result;
 }
 
+/** The fields of a stored render plan that a speed sample reads (#232). */
+type SamplePlan = Pick<RenderPlan, 'preset' | 'totalSeconds'> & Partial<Pick<RenderPlan, 'renderedSeconds' | 'segments'>>;
+
 /** Finished renders feed the estimate so the second render of a project is no longer a guess. */
 export async function renderSamples(limit = 12): Promise<RenderSample[]> {
   const jobs = await db.job.findMany({
@@ -104,15 +107,20 @@ export async function renderSamples(limit = 12): Promise<RenderSample[]> {
   const samples: RenderSample[] = [];
   for (const job of jobs) {
     if (!job.renderPlanJson) continue;
-    let plan: Pick<RenderPlan, 'preset' | 'totalSeconds'> | null = null;
-    try { plan = JSON.parse(job.renderPlanJson) as Pick<RenderPlan, 'preset' | 'totalSeconds'>; } catch { continue; }
+    let plan: SamplePlan | null = null;
+    try { plan = JSON.parse(job.renderPlanJson) as SamplePlan; } catch { continue; }
     const videoSeconds = typeof plan?.totalSeconds === 'number' ? plan.totalSeconds : 0;
     if (videoSeconds <= 0) continue;
     const started = job.startedAt ?? job.createdAt;
     const durationSeconds = (job.updatedAt.getTime() - started.getTime()) / 1000;
     if (durationSeconds <= 0) continue;
     const output = job.outputPath ? await stat(resolve(repoRoot(), 'data', 'projects', job.projectId, 'output', job.outputPath)).catch(() => null) : null;
-    samples.push({ preset: plan?.preset === 'draft' ? 'draft' : 'full', videoSeconds, durationSeconds, outputBytes: output?.size ?? null });
+    samples.push({
+      preset: plan?.preset === 'draft' ? 'draft' : 'full', videoSeconds, durationSeconds, outputBytes: output?.size ?? null,
+      // #232: what was actually rendered, so cache-only exports do not train the frame-speed factor.
+      ...(typeof plan?.renderedSeconds === 'number' ? { renderedSeconds: plan.renderedSeconds } : {}),
+      ...(Array.isArray(plan?.segments) ? { segmentCount: plan.segments.length } : {}),
+    });
   }
   return samples;
 }
@@ -122,7 +130,8 @@ export async function freeDiskBytes(): Promise<number | null> {
   try {
     const info = await statfs(dataRoot());
     const available = Number(info.bavail) * Number(info.bsize);
-    return Number.isFinite(available) && available > 0 ? available : null;
+    // #233: 0 means the disk is full, which the estimate has to see.
+    return Number.isFinite(available) && available >= 0 ? available : null;
   } catch { return null; }
 }
 

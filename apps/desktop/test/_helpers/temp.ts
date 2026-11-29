@@ -9,9 +9,55 @@ import { fileURLToPath } from 'node:url';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 /** apps/desktop/test/_helpers -> repo root */
 export const REPO_ROOT = path.resolve(HERE, '..', '..', '..', '..');
-export const TMP_ROOT = path.join(REPO_ROOT, 'data', 'tmp', 'v21');
+/** M2V_TEST_TMP_ROOT overrides the location (for example when the repository carries a Low integrity label). */
+export const TMP_ROOT = process.env.M2V_TEST_TMP_ROOT ? path.resolve(process.env.M2V_TEST_TMP_ROOT) : path.join(REPO_ROOT, 'data', 'tmp', 'v21');
 
 const registered = new Set<string>();
+
+/**
+ * Every directory this test process created, kept for the whole run (unlike `registered`, it is
+ * not emptied by cleanup). Cleanup helpers use it as ownership evidence, so they only touch
+ * installers, uninstall entries and shortcuts that point into this run's own folders (#131, #132).
+ */
+const owned = new Set<string>();
+
+function normalizeOwned(value: string): string {
+  return path.resolve(value).replace(/[\\/]+$/, '').toLowerCase();
+}
+
+export function registerOwnedTestRoot(dir: string): void {
+  owned.add(normalizeOwned(dir));
+  try {
+    owned.add(normalizeOwned(fs.realpathSync.native(dir)));
+  } catch {
+    /* 目录可能尚未创建或已删除 */
+  }
+}
+
+/** True when `value` is one of this run's directories or a path inside one. */
+export function isOwnedTestPath(value: string | undefined | null): boolean {
+  if (!value) return false;
+  let normalized: string;
+  try {
+    normalized = normalizeOwned(value.trim().replace(/^"|"$/g, ''));
+  } catch {
+    return false;
+  }
+  for (const root of owned) {
+    if (normalized === root || normalized.startsWith(`${root}\\`) || normalized.startsWith(`${root}/`)) return true;
+  }
+  return false;
+}
+
+/** True when a command line mentions one of this run's directories (quoted or not). */
+export function commandLineUsesOwnedPath(commandLine: string): boolean {
+  const lowered = commandLine.toLowerCase().replace(/\//g, '\\');
+  for (const root of owned) {
+    const rootBackslash = root.replace(/\//g, '\\');
+    if (lowered.includes(`${rootBackslash}\\`) || lowered.includes(`${rootBackslash}"`) || lowered.endsWith(rootBackslash)) return true;
+  }
+  return false;
+}
 
 export function ensureTmpRoot(): string {
   fs.mkdirSync(TMP_ROOT, { recursive: true });
@@ -21,12 +67,13 @@ export function ensureTmpRoot(): string {
 let counter = 0;
 
 /** 创建 <tmp>/<label>-<pid>-<counter>-<rand> 临时目录并登记自动清理。 */
-export function makeTempRoot(label = 'case'): string {
-  ensureTmpRoot();
+export function makeTempRoot(label = 'case', parent = TMP_ROOT): string {
+  if (parent === TMP_ROOT) ensureTmpRoot(); else fs.mkdirSync(parent, { recursive: true });
   const name = `${label}-${process.pid}-${(counter++).toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
-  const dir = path.join(TMP_ROOT, name);
+  const dir = path.join(parent, name);
   fs.mkdirSync(dir, { recursive: true });
   registered.add(dir);
+  registerOwnedTestRoot(dir);
   return dir;
 }
 
@@ -35,6 +82,7 @@ export function makeChineseSpaceDir(parent: string, name = '知影 安装 目录
   const dir = path.join(parent, name);
   fs.mkdirSync(dir, { recursive: true });
   registered.add(dir);
+  registerOwnedTestRoot(dir);
   return dir;
 }
 

@@ -6,7 +6,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { makeTempRoot, cleanupRegisteredTempDirs, REPO_ROOT } from './_helpers/temp';
 import { getFreePort, waitForHttp } from './_helpers/ports';
 import { killTree, spawnCollect, waitForCondition } from './_helpers/processes';
@@ -14,6 +14,32 @@ import { resolveInstallLayout } from '../src/install-layout';
 
 const PYTHON_ROOT = path.join(REPO_ROOT, 'services', 'python');
 const PYTHON_EXE = path.join(PYTHON_ROOT, '.venv', 'Scripts', 'python.exe');
+
+function resolvePythonRuntime(): { executable: string; pythonPath: string[] } {
+  if (process.platform !== 'win32' || !fs.existsSync(PYTHON_EXE)) {
+    return { executable: PYTHON_EXE, pythonPath: [] };
+  }
+
+  const probe = spawnSync(PYTHON_EXE, ['--version'], { encoding: 'utf8', windowsHide: true });
+  const diagnostic = `${probe.stdout ?? ''}\n${probe.stderr ?? ''}`;
+  if (probe.status === 0 || !/failed to locate pyvenv\.cfg/i.test(diagnostic)) {
+    return { executable: PYTHON_EXE, pythonPath: [] };
+  }
+
+  const configPath = path.join(PYTHON_ROOT, '.venv', 'pyvenv.cfg');
+  const home = fs.readFileSync(configPath, 'utf8').match(/^home\s*=\s*(.+)$/im)?.[1]?.trim();
+  const basePython = home ? path.join(home, 'python.exe') : '';
+  if (!basePython || !fs.existsSync(basePython)) {
+    return { executable: PYTHON_EXE, pythonPath: [] };
+  }
+
+  return {
+    executable: basePython,
+    pythonPath: [PYTHON_ROOT, path.join(PYTHON_ROOT, '.venv', 'Lib', 'site-packages')],
+  };
+}
+
+const PYTHON_RUNTIME = resolvePythonRuntime();
 
 function hasVenv(): boolean {
   return fs.existsSync(PYTHON_EXE);
@@ -29,6 +55,9 @@ function cleanPythonEnv(overrides: Record<string, string | undefined> = {}): Nod
   for (const key of ['M2V_MODELS_ROOT', 'F5TTS_MODEL_DIR', 'F5TTS_VOCODER_DIR', 'HF_HOME', 'HF_HUB_CACHE', 'TRANSFORMERS_CACHE', 'OLLAMA_MODELS']) {
     delete env[key];
   }
+  if (PYTHON_RUNTIME.pythonPath.length > 0) {
+    env.PYTHONPATH = [...PYTHON_RUNTIME.pythonPath, env.PYTHONPATH].filter(Boolean).join(path.delimiter);
+  }
   for (const [key, value] of Object.entries(overrides)) {
     if (value === undefined) delete env[key];
     else env[key] = value;
@@ -38,7 +67,7 @@ function cleanPythonEnv(overrides: Record<string, string | undefined> = {}): Nod
 
 function runPythonJson(script: string, env: NodeJS.ProcessEnv): Promise<Record<string, unknown>> {
   return new Promise((resolve, reject) => {
-    const child = spawn(PYTHON_EXE, ['-c', script], { cwd: PYTHON_ROOT, env, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn(PYTHON_RUNTIME.executable, ['-c', script], { cwd: PYTHON_ROOT, env, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
     let stdout = '';
     let stderr = '';
     child.stdout?.on('data', (chunk: Buffer) => {
@@ -148,7 +177,7 @@ test('[#104-12] venv 真实启动 uvicorn：/health 追加 modelsRoot/f5ttsModel
   fs.mkdirSync(modelsRoot, { recursive: true });
   const port = await getFreePort();
   const env = cleanPythonEnv({ M2V_MODELS_ROOT: modelsRoot, M2V_DATA_DIR: dataDir });
-  const child = spawnCollect(PYTHON_EXE, ['-m', 'uvicorn', 'app.main:app', '--host', '127.0.0.1', '--port', String(port)], { cwd: PYTHON_ROOT, env });
+  const child = spawnCollect(PYTHON_RUNTIME.executable, ['-m', 'uvicorn', 'app.main:app', '--host', '127.0.0.1', '--port', String(port)], { cwd: PYTHON_ROOT, env });
   t.after(() => killTree(child.pid));
   try {
     const response = await waitForHttp(`http://127.0.0.1:${port}/health`, { timeoutMs: 120_000, intervalMs: 300 });
@@ -183,7 +212,7 @@ test('[#104-12] venv 真实启动 dev 模式 uvicorn：/health 的 modelsRoot �
   const dataDir = path.join(base, 'data');
   const port = await getFreePort();
   const env = cleanPythonEnv({ M2V_DATA_DIR: dataDir });
-  const child = spawnCollect(PYTHON_EXE, ['-m', 'uvicorn', 'app.main:app', '--host', '127.0.0.1', '--port', String(port)], { cwd: PYTHON_ROOT, env });
+  const child = spawnCollect(PYTHON_RUNTIME.executable, ['-m', 'uvicorn', 'app.main:app', '--host', '127.0.0.1', '--port', String(port)], { cwd: PYTHON_ROOT, env });
   t.after(() => killTree(child.pid));
   try {
     const response = await waitForHttp(`http://127.0.0.1:${port}/health`, { timeoutMs: 120_000, intervalMs: 300 });

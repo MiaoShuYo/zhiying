@@ -220,6 +220,26 @@ test('PDF page context uses the selected page instead of source prefix', () => {
   assert.doesNotMatch(result.text, /第一页独有内容/);
 });
 
+test('[#207] a page with several subsection chapters keeps page-based resolution', () => {
+  const sourceText = '## 第 1 页\n第一页独有内容。\n\n## 第 12 页\n## 页内小节 A\n第十二页第一段。\n\n## 页内小节 B\n第十二页第二段。';
+  const scene = { title: '页内小节 A', narration: '旁白', sourcePage: 12 };
+  const first = resolveSceneSourceContext({ sourceText, projectTitle: '项目', scene, sceneIndex: 0, sceneCount: 1 });
+  assert.equal(first.strategy, 'page');
+  assert.equal(first.sourceRef, undefined, '整页上下文不能只记其中一个小节的引用');
+  const again = resolveSceneSourceContext({ sourceText, projectTitle: '项目', scene: { ...scene, ...(first.sourceRef ? { sourceRef: first.sourceRef } : {}) }, sceneIndex: 0, sceneCount: 1 });
+  assert.equal(again.strategy, 'page');
+  assert.match(again.text, /第十二页第一段/);
+  assert.match(again.text, /第十二页第二段/);
+});
+
+test('[#207] a page that is a single chapter still records its chapter reference', () => {
+  const sourceText = '## 第 1 页\n第一页内容。\n\n## 第 12 页\n第十二页内容。';
+  const result = resolveSceneSourceContext({ sourceText, projectTitle: '项目', scene: { title: '第 12 页', narration: '旁白', sourcePage: 12 }, sceneIndex: 0, sceneCount: 1 });
+  assert.equal(result.strategy, 'page');
+  assert.equal(result.sourceRef?.chapterIndex, 1);
+  assert.equal(result.sourceRef?.contentHash, hash('第十二页内容。'));
+});
+
 test('page markers create separately addressable chapters', () => {
   const chapters = splitIntoChapters('项目', '## 第 1 页\n第一页内容。\n\n## 第 12 页\n第十二页内容。');
   assert.deepEqual(chapters.map(chapter => chapter.page), [1, 12]);

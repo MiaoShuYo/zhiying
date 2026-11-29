@@ -8,9 +8,9 @@ import { exportSubtitles, validateSubtitleTimeline } from '@m2v/video/subtitles'
 import { qcCodeLabels } from '@m2v/video/qc';
 import { db } from '@/lib/db';
 import { ffmpegPath } from '@/lib/audio-qc';
-import { fileStamp, outputDirFor, ownedVideoPath, safeFileBaseName } from '@/lib/job-video';
-import { parseValidation, validateExport } from '@/lib/render-validation';
-import { cachedQcView, readQcReport } from '@/lib/qc-report';
+import { boundedFileBaseName, fileStamp, outputDirFor, ownedVideoPath } from '@/lib/job-video';
+import { validateExport } from '@/lib/render-validation';
+import { currentQcView } from '@/lib/qc-report';
 import {
   deliveryDirFor,
   nextDeliveryRecord,
@@ -58,6 +58,27 @@ async function failDelivery(input: {
 
 
 /** The exact board that produced the video, so subtitles share its timeline. */
+/**
+ * #261: the project revision the render was made from. The package's MP4 and subtitles come from
+ * this render, so the delivery record must carry its revision, not the project's current one;
+ * otherwise repackaging an old render after an edit made the old film look current. Renders
+ * queued before this field existed are dated by comparing their storyboard with the current one.
+ */
+function renderRevision(inputJson: string | null, project: { revision: number; storyboardJson: string | null }): number | undefined {
+  if (!inputJson) return undefined;
+  try {
+    const input = JSON.parse(inputJson) as { revision?: unknown; storyboard?: unknown };
+    if (typeof input.revision === 'number' && Number.isInteger(input.revision)) return input.revision;
+    if (input.storyboard && project.storyboardJson) {
+      const same = JSON.stringify(StoryboardSchema.parse(input.storyboard)) === JSON.stringify(StoryboardSchema.parse(JSON.parse(project.storyboardJson)));
+      return same ? project.revision : -1;
+    }
+  } catch {
+    return -1;
+  }
+  return undefined;
+}
+
 function renderStoryboard(inputJson: string | null): Storyboard | null {
   try {
     const parsed = StoryboardSchema.safeParse((JSON.parse(inputJson ?? '{}') as { storyboard?: unknown }).storyboard);
@@ -142,7 +163,22 @@ async function resolveCover(options: { video: string; seconds: number; projectId
   return null;
 }
 
+/**
+ * Removes `.partial.zip` files left by an interrupted or failed attempt (#285). They hold up to
+ * the whole MP4 and the retention pass below ignores hidden files, so they used to pile up.
+ * Callers hold the project's `building` slot, so no partial in this directory is in use.
+ */
+async function removeStalePartials(directory: string, keep?: string) {
+  const entries = await readdir(directory, { withFileTypes: true }).catch(() => []);
+  for (const entry of entries) {
+    if (!entry.isFile() || !entry.name.startsWith('.') || !entry.name.endsWith('.partial.zip')) continue;
+    const path = join(directory, entry.name);
+    if (path !== keep) await rm(path, { force: true }).catch(() => {});
+  }
+}
+
 async function trim(directory: string) {
+  await removeStalePartials(directory);
   const entries = (await readdir(directory, { withFileTypes: true }).catch(() => []))
     .filter(entry => entry.isFile() && entry.name.endsWith('.zip') && !entry.name.startsWith('.'))
     .map(entry => entry.name);
@@ -169,17 +205,16 @@ export async function buildDelivery(projectId: string, jobId: string): Promise<D
     if (job.status !== 'completed') {
       return failDelivery({ projectId, jobId, stamp, previous, status: 409, error: '成片还没有渲染完成，暂时无法打包交付', missing: [{ step: 'render', message: `导出任务状态为 ${job.status}` }] });
     }
-    let validation = parseValidation(job.validationJson);
-    if (!validation) {
-      const outcome = await validateExport(projectId, jobId);
-      if (!outcome) {
-        return failDelivery({ projectId, jobId, stamp, previous, status: 404, error: '找不到这条导出记录', missing: [{ step: 'render', message: '导出记录不存在' }] });
-      }
-      if (!outcome.ok) {
-        return failDelivery({ projectId, jobId, stamp, previous, status: outcome.status, error: outcome.error, missing: [{ step: 'validation', message: outcome.error }] });
-      }
-      validation = outcome.validation;
+    // #272: the file is re-read every time a package is built. A stored verdict can be stale (the
+    // MP4 may have been truncated or replaced since), and packaging trusted it blindly.
+    const outcome = await validateExport(projectId, jobId);
+    if (!outcome) {
+      return failDelivery({ projectId, jobId, stamp, previous, status: 404, error: '找不到这条导出记录', missing: [{ step: 'render', message: '导出记录不存在' }] });
     }
+    if (!outcome.ok) {
+      return failDelivery({ projectId, jobId, stamp, previous, status: outcome.status, error: outcome.error, missing: [{ step: 'validation', message: outcome.error }] });
+    }
+    const validation = outcome.validation;
     const blocking = validation.issues.filter(issue => issue.blocking);
     if (blocking.length) {
       const reasons = blocking.map(issue => renderValidationLabels[issue.code]).join('、');
@@ -213,7 +248,7 @@ export async function buildDelivery(projectId: string, jobId: string): Promise<D
     }
     // A current QC report with blocking issues stops packaging; a missing or stale
     // report stays permissive so projects that never ran QC keep working.
-    const qc = cachedQcView(projectId, project.revision, await readQcReport(projectId).catch(() => null));
+    const qc = await currentQcView(projectId, project.revision);
     if (qc.status === 'blocking' && qc.report) {
       const errors = [qc.report.subtitles.issues, qc.report.audio.issues, qc.report.render?.issue ? [qc.report.render.issue] : []]
         .flat()
@@ -229,10 +264,11 @@ export async function buildDelivery(projectId: string, jobId: string): Promise<D
         missing: errors.slice(0, 5).map(issue => ({ step: 'qc', message: `${qcCodeLabels[issue.code]}：${issue.message}` })),
       });
     }
-    const board = renderStoryboard(job.inputJson)
-      ?? (project.storyboardJson ? StoryboardSchema.parse(JSON.parse(project.storyboardJson)) : null);
+    // #273: subtitles must come from the storyboard this MP4 was rendered from. The current storyboard
+    // may have different narration, order, timing or intro, so it is never used as a stand-in.
+    const board = renderStoryboard(job.inputJson);
     if (!board) {
-      return failDelivery({ projectId, jobId, stamp, previous, status: 409, error: '项目还没有分镜，无法生成与成片同时轴的字幕', missing: [{ step: 'subtitles', message: '项目缺少分镜，无法生成字幕' }] });
+      return failDelivery({ projectId, jobId, stamp, previous, status: 409, error: '这条导出记录没有保存渲染时的分镜，无法生成与成片同步的字幕。请重新渲染后再打包。', missing: [{ step: 'subtitles', message: '缺少渲染时的分镜快照，需要重新渲染' }] });
     }
 
     const duration = validation.duration ?? timelineFor(board).totalSeconds;
@@ -250,11 +286,12 @@ export async function buildDelivery(projectId: string, jobId: string): Promise<D
       });
     }
 
-    const base = safeFileBaseName(project.name);
+    const base = boundedFileBaseName(project.name);
     const directory = deliveryDirFor(projectId);
     await mkdir(directory, { recursive: true });
     const partial = join(directory, `.${stamp}-${jobId}.partial.zip`);
     const final = join(directory, `${stamp}-${jobId}.zip`);
+    await removeStalePartials(directory);
     temp = await mkdtemp(join(tmpdir(), 'm2v-delivery-'));
     const cover = await resolveCover({
       video,
@@ -278,7 +315,13 @@ export async function buildDelivery(projectId: string, jobId: string): Promise<D
     } catch (error) {
       return failDelivery({ projectId, jobId, stamp, previous, status: 500, error: `项目备份生成失败：${errorText(error)}`, missing: [{ step: 'backup', message: errorText(error) }] });
     }
-    const writer = await ZipWriter.create(partial);
+    let writer: ZipWriter;
+    try {
+      writer = await ZipWriter.create(partial);
+    } catch (error) {
+      await rm(partial, { force: true }).catch(() => {});
+      return failDelivery({ projectId, jobId, stamp, previous, status: 500, error: `交付包写入失败：${errorText(error)}`, missing: [{ step: 'package', message: errorText(error) }] });
+    }
     try {
       await writer.addFile(videoName, video);
       for (const [index, format] of (['srt', 'vtt', 'ass'] as const).entries()) {
@@ -297,11 +340,17 @@ export async function buildDelivery(projectId: string, jobId: string): Promise<D
       }));
       await writer.finish();
     } catch (error) {
-      await writer.abort();
+      // abort() can itself fail; the partial archive must be removed either way.
+      await writer.abort().catch(() => {});
       await rm(partial, { force: true }).catch(() => {});
       return failDelivery({ projectId, jobId, stamp, previous, status: 500, error: `交付包写入失败：${errorText(error)}`, missing: [{ step: 'package', message: errorText(error) }] });
     }
-    await rename(partial, final);
+    try {
+      await rename(partial, final);
+    } catch (error) {
+      await rm(partial, { force: true }).catch(() => {});
+      return failDelivery({ projectId, jobId, stamp, previous, status: 500, error: `交付包写入失败：${errorText(error)}`, missing: [{ step: 'package', message: errorText(error) }] });
+    }
     await trim(directory);
     const files = [videoName, ...subtitleNames, coverName, backupName, noteName];
     const bytes = (await stat(final)).size;
@@ -316,14 +365,23 @@ export async function buildDelivery(projectId: string, jobId: string): Promise<D
       bytes,
       files: files.length,
       // Provenance: the archive only vouches for this revision under this verdict.
-      revision: project.revision,
+      revision: renderRevision(job.inputJson, project),
       qc: {
         status: qc.status,
         errors: qc.report?.summary.errors ?? 0,
         warnings: qc.report?.summary.warnings ?? 0,
       },
     });
-    await writeDeliveryRecord(record).catch(() => {});
+    // #263: downloads find the ZIP only through this record. If it cannot be written, the new
+    // package is not downloadable (the download would 404 or serve the previous ZIP), so this is a
+    // failure: the new ZIP is removed and the caller is told why.
+    try {
+      await writeDeliveryRecord(record);
+    } catch (error) {
+      await rm(final, { force: true }).catch(() => {});
+      const message = `交付包已生成，但交付记录写入失败（${errorText(error)}），新包无法下载。请检查磁盘空间或文件权限后重新打包。`;
+      return { ok: false, status: 500, error: message, missing: [{ step: 'package', message }] };
+    }
     return { ok: true, file: final, name: record.name ?? `${base}-交付包-${stamp}.zip`, stamp, bytes, files, record };
   } finally {
     building.delete(projectId);

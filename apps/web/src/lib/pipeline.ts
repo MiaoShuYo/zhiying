@@ -1,22 +1,37 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, readFile, writeFile, rename } from 'node:fs/promises';
 import { basename, extname, isAbsolute, relative, resolve, sep } from 'node:path';
-import { sanitizeSceneHtml, SceneSchema as SceneSchemaForPipeline, StoryboardSchema, StylePackIdSchema, VisualPlanSchema, applyDensitySettings, selectRuleVisualPlans, defaultVisualDensitySettings, codeLines, codeVisualOf, normalizeCodeVisualInput, resolveCodeSceneMode, visualTemplateSupportsScene, type Scene, type Storyboard, type StylePackId } from '@m2v/schema';
+import { narrationFingerprint, sanitizeSceneHtml, SceneSchema as SceneSchemaForPipeline, StoryboardSchema, StylePackIdSchema, VisualPlanSchema, applyDensitySettings, selectRuleVisualPlans, defaultVisualDensitySettings, codeLines, codeVisualOf, normalizeCodeVisualInput, resolveCodeSceneMode, visualTemplateSupportsScene, type Scene, type Storyboard, type StylePackId } from '@m2v/schema';
 import { db } from './db';
 import { visualStylePackProvenance } from '@m2v/styles';
 import { copyBrandLogoToProject } from './brand-kit-logo-files';
+import { comparisonColumns, structuredSceneHtml } from './scene-html-builder';
+export { structuredSceneHtml } from './scene-html-builder';
 import { applyPendingBrandSnapshot, consumePendingBrandKitId, readImportSettings, resolveCreationBrandKitId, writeImportSettings } from './brand-kit-pending';
 import { pageBody } from './extraction';
 import type { ExtractionMeta, PageInfo } from './extraction';
 import { readLocalLlmConfig, withLocalLlmSlot } from './local-llm-config';
 
-export type CodeBlock = { language?: string; code: string };
+export type CodeBlock = { language?: string; code: string; truncated?: boolean };
 export type Chapter = { title: string; text: string; page?: number; codeBlocks?: CodeBlock[] };
 
 /** ```ts / ~~~python fenced code; the info string only keeps the plain language token. */
 const MARKDOWN_FENCE = /^\s*(`{3,}|~{3,})\s*([\w#+.-]*)\s*$/;
 
 type FenceState = { marker: string; language?: string; lines: string[] };
+
+/**
+ * #160: one step of fence tracking. A fence opens on any ```/~~~ line, but only closes on a line of
+ * the same character, at least as long, with no info string, so a four-backtick block containing a
+ * three-backtick example stays code. Returns the open marker after `line` (null outside code).
+ */
+function nextFence(open: string | null, line: string): { open: string | null; fence: boolean } {
+  const match = MARKDOWN_FENCE.exec(line);
+  if (!match) return { open, fence: false };
+  if (open === null) return { open: match[1], fence: true };
+  if (!match[2] && match[1][0] === open[0] && match[1].length >= open.length) return { open: null, fence: true };
+  return { open, fence: false };
+}
 
 function codeBlockOf(fence: FenceState): CodeBlock {
   return { ...(fence.language ? { language: fence.language } : {}), code: fence.lines.join('\n') };
@@ -218,9 +233,13 @@ export function limitChapters(chapters: Chapter[], maxScenes = 100): Chapter[] {
 
 /** Keep source code available to the model, bounded so one huge block cannot fill the context. */
 export function modelChapterExcerpt(chapter: Chapter, limit = 400): Chapter {
-  const codeBlocks = chapter.codeBlocks?.slice(0, 3).map(block => block.code.length > 3000
-    ? { ...block, code: `${block.code.slice(0, 3000)}…（代码已截断）` }
-    : block);
+  // #161: the excerpt stays a literal slice of the source (cut at a line end), so a model that copies
+  // it verbatim still passes codeTraceableToSource; the truncation is flagged outside the code.
+  const codeBlocks = chapter.codeBlocks?.slice(0, 3).map(block => {
+    if (block.code.length <= 3000) return block;
+    const lineEnd = block.code.lastIndexOf('\n', 3000);
+    return { ...block, code: block.code.slice(0, lineEnd > 0 ? lineEnd : 3000), truncated: true };
+  });
   const bounded = codeBlocks?.length ? { ...chapter, codeBlocks } : chapter;
   const text = bounded.text.replace(/\s+/g, ' ').trim();
   if ([...text].length <= limit) return bounded;
@@ -248,7 +267,10 @@ export type SceneSourceContext = { text: string; strategy: 'source_ref' | 'page'
 
 function sourceChapters(sourceText: string, title: string, sourcePath?: string | null): Chapter[] {
   const pptx = Boolean(sourcePath?.toLowerCase().endsWith('.pptx'));
-  return limitChapters(pptx ? splitPptxSlides(sourceText) : splitIntoChapters(title, sourceText));
+  // #205: same fallback as runProject(): a reviewed PPTX source may no longer carry the
+  // `## 幻灯片 N` markers, and generation then split it like any other text.
+  const slides = pptx ? splitPptxSlides(sourceText) : [];
+  return limitChapters(slides.length ? slides : splitIntoChapters(title, sourceText));
 }
 
 function anchorTokens(value: string): Set<string> {
@@ -300,11 +322,16 @@ export function resolveSceneSourceContext(input: {
     const extractedPage = pageBody(sourceText, page);
     const pageText = slide?.text ?? (extractedPage.pages.length && !extractedPage.missing ? extractedPage.body : chapters.find(chapter => chapter.page === page)?.text ?? '');
     if (pageText.trim()) {
-      const sourceChapterIndex = chapters.findIndex(chapter => chapter.page === page && (!scene.title || chapter.title === scene.title));
-      const chapterIndex = sourceChapterIndex >= 0 ? sourceChapterIndex : chapters.findIndex(chapter => chapter.page === page);
+      // #207: a page can hold several subsection chapters while the context returned here is the
+      // whole page. Only record a chapter reference when that chapter is the page material itself;
+      // otherwise the next regeneration would resolve the reference to one subsection and silently
+      // drop the rest of the page, so the scene keeps page-based resolution instead.
+      const compact = (value: string) => value.replace(/\s+/g, '');
+      const pageChapterIndexes = chapters.flatMap((chapter, index) => chapter.page === page ? [index] : []);
+      const chapterIndex = pageChapterIndexes.find(index => compact(chapters[index].text) === compact(pageText)) ?? -1;
       const sourceRef = chapterIndex >= 0 ? { chapterIndex, contentHash: createHash('sha256').update(chapters[chapterIndex].text).digest('hex'), page } : undefined;
-      const pageChapter = chapterIndex >= 0 ? chapters[chapterIndex] : undefined;
-      const excerpt = modelChapterExcerpt({ title: scene.title ?? `第 ${page} 页`, text: pageText, page, ...(pageChapter?.codeBlocks?.length ? { codeBlocks: pageChapter.codeBlocks } : {}) }, limit);
+      const pageCodeBlocks = pageChapterIndexes.flatMap(index => chapters[index].codeBlocks ?? []);
+      const excerpt = modelChapterExcerpt({ title: scene.title ?? `第 ${page} 页`, text: pageText, page, ...(pageCodeBlocks.length ? { codeBlocks: pageCodeBlocks } : {}) }, limit);
       return { text: excerpt.text, strategy: 'page', ...(sourceRef ? { sourceRef } : {}), ...(excerpt.codeBlocks?.length ? { codeBlocks: excerpt.codeBlocks } : {}), page };
     }
   }
@@ -380,13 +407,36 @@ function addSceneSourceRef(scene: Scene, chapter: Chapter, chapterIndex: number)
   return { ...scene, ...(chapter.page ? { sourcePage: chapter.page } : {}), sourceRef: { chapterIndex, contentHash: createHash('sha256').update(chapter.text).digest('hex'), ...(chapter.page ? { page: chapter.page } : {}) } };
 }
 
+/**
+ * #221: the `•` list of a normalized chapter as top-level items, with indented `•` lines attached
+ * as children of the preceding top-level item.
+ */
+export function sourceBulletItems(text: string): (string | { text: string; children?: string[] })[] {
+  const items: (string | { text: string; children?: string[] })[] = [];
+  for (const match of text.matchAll(/^( *)•\s+(.+)$/gm)) {
+    const value = match[2].trim();
+    if (!value) continue;
+    const last = items[items.length - 1];
+    if (match[1].length > 0 && last !== undefined) {
+      const parent = typeof last === 'string' ? { text: last, children: [] as string[] } : { ...last, children: [...(last.children ?? [])] };
+      parent.children.push(value);
+      items[items.length - 1] = parent;
+    } else {
+      items.push(value);
+    }
+  }
+  return items;
+}
+
 /** Collapse blank-line runs outside fenced code, keeping source blocks byte-for-byte intact. */
 function normalizeMarkdownWhitespace(lines: string[]): string {
   const kept: string[] = [];
-  let inCodeBlock = false;
+  let open: string | null = null;
   for (const line of lines) {
-    if (MARKDOWN_FENCE.test(line)) { inCodeBlock = !inCodeBlock; kept.push(line); continue; }
-    if (!inCodeBlock && line === '' && kept[kept.length - 1] === '') continue;
+    const step = nextFence(open, line);
+    open = step.open;
+    if (step.fence) { kept.push(line); continue; }
+    if (open === null && line === '' && kept[kept.length - 1] === '') continue;
     kept.push(line);
   }
   return kept.join('\n').trim();
@@ -395,7 +445,7 @@ function normalizeMarkdownWhitespace(lines: string[]): string {
 /** Markdown cleanup that keeps fenced code blocks verbatim instead of flattening them into text. */
 export function normalizeMarkdown(markdown: string): string {
   const output: string[] = [];
-  let inCodeBlock = false;
+  let open: string | null = null;
   const cleanInline = (value: string) => value
     .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
     .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
@@ -409,13 +459,14 @@ export function normalizeMarkdown(markdown: string): string {
     .trim();
 
   for (const rawLine of markdown.replace(/\r\n?/g, '\n').split('\n')) {
-    if (MARKDOWN_FENCE.test(rawLine)) {
+    const step = nextFence(open, rawLine);
+    open = step.open;
+    if (step.fence) {
       // Fence lines and source lines stay untouched; chapter splitting owns the code blocks.
-      inCodeBlock = !inCodeBlock;
       output.push(rawLine);
       continue;
     }
-    if (inCodeBlock) { output.push(rawLine); continue; }
+    if (open !== null) { output.push(rawLine); continue; }
     const line = rawLine.trim();
     if (!line || /^([-*_])\1\1+$/.test(line)) { output.push(''); continue; }
     // Keep table rows intact so storyboard generation can recover their columns.
@@ -425,7 +476,13 @@ export function normalizeMarkdown(markdown: string): string {
     const quote = line.match(/^>\s?(.*)$/);
     if (quote) { output.push(`引用：${cleanInline(quote[1])}`); continue; }
     const list = line.match(/^(?:[-+*]|\d+[.)])\s+(.+)$/);
-    if (list) { output.push('', `• ${cleanInline(list[1])}`, ''); continue; }
+    if (list) {
+      // #221: nested items keep their level (two spaces per level) instead of being flattened.
+      const indent = rawLine.replace(/\t/g, '    ').match(/^ */)![0].length;
+      const level = Math.min(2, Math.floor(indent / 2));
+      output.push('', `${'  '.repeat(level)}• ${cleanInline(list[1])}`, '');
+      continue;
+    }
     output.push(cleanInline(line));
   }
   return normalizeMarkdownWhitespace(output);
@@ -433,7 +490,8 @@ export function normalizeMarkdown(markdown: string): string {
 
 export function markdownTableData(text: string): { headers: string[]; rows: string[][] } | null {
   const lines = text.split(/\r?\n/).map(line => line.trim());
-  const cells = (line: string) => line.replace(/^\|/, '').replace(/\|$/, '').split('|').map(cell => cell.trim().replace(/\\\|/g, '|').replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/`([^`]*)`/g, '$1').replace(/\*\*(.*?)\*\*/g, '$1'));
+  // #211: split only on unescaped delimiters, then unescape, so `| A\|B | C |` keeps two cells.
+  const cells = (line: string) => line.replace(/^\|/, '').replace(/(?<!\\)\|$/, '').split(/(?<!\\)\|/).map(cell => cell.trim().replace(/\\\|/g, '|').replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/`([^`]*)`/g, '$1').replace(/\*\*(.*?)\*\*/g, '$1'));
   for (let index = 0; index < lines.length - 2; index += 1) {
     if (!/^\|.*\|$/.test(lines[index]) || !/^\|.*\|$/.test(lines[index + 1])) continue;
     const headers = cells(lines[index]);
@@ -450,7 +508,9 @@ export function markdownTableData(text: string): { headers: string[]; rows: stri
 }
 
 function normalizedNumericValues(text: string): Set<string> {
-  const values = text.match(/[-+]?\d+(?:[.,]\d+)*/g) ?? [];
+  // #154: a sign only counts when it does not follow a digit or letter, so the separators of
+  // 2026-11-09 are not read as -11 and -9 (which made 2026年11月9日 look invented).
+  const values = text.match(/(?<![\p{L}\p{N}])[-+]?\d+(?:[.,]\d+)*|\d+(?:[.,]\d+)*/gu) ?? [];
   return new Set(values.map(value => {
     const numeric = Number(value.replace(/,/g, ''));
     return Number.isFinite(numeric) ? String(numeric) : value;
@@ -470,11 +530,19 @@ const TABLE_NARRATION_RULE = '用原表中的单元格解释一到两个关键�
 const VISUAL_RULE = 'visual 只放屏幕上实际要显示的数据或知识。机制和流程使用 diagram.nodes（按顺序给出简短节点标签），两方结构使用 comparison.columns（列标题为对象名，每列有两到五个具体部件或对应特点，layout=diagram），量化对比使用 chart.data，公式使用 math.formula。layoutHint 或 layoutHints 仅用于识别图示类型与对象。将提示点名且正文支持的标注词放入对应节点或列中。不要把“左侧展示图”“背景使用蓝色”等画面指令写进 text、items 或标签。';
 
 const PRODUCTION_CUE = /(?:^|[\s，,：:。；;！？!?、）)])[“"'‘’]*(?:画面(?:设计|说明|建议|左侧|右侧|中央|中间|上方|下方|展示|显示|出现|呈现)|(?:屏幕)?(?:左侧|右侧|中间|中央|上方|下方|底部|顶部|左图|右图)(?:分别|依次)?(?:展示|显示|呈现|出现|列出|强调|标出|标注|放置|以|用)|背景(?:为|采用|使用|设置)|(?:随后|接着|先|再|最后)?(?:展示|显示|绘制|加入|标注|高亮).{0,44}(?:动画|示意图|架构图|流程图|结构图|饼图|折线图|时间轴|曲线|箭头|图标)|(?:用|通过).{0,16}(?:箭头连接|动画演示)|(?:图表|时间轴)旁?标注)/u;
-const NARRATION_CUE = /(?:这一页可以讲|本页可以讲|可以这样讲|请(?:讲解|说明|朗读)|旁白[：:]|口播[：:]|可重点关注|等信息[，,。]|(?:表格对照|下面通过表格对照).{0,100}等信息|(?:这一节|本节|本页|本章)(?:我们)?(?:将|先把|主要讲|重点讲)|刚才我们(?:分析|讲|看)|接下来(?:我们)?(?:将|会|来看看))/u;
+const NARRATION_CUE = /(?:这一页可以讲|本页可以讲|可以这样讲|请(?:讲解|说明|朗读)|旁白[：:]|口播[：:]|可重点关注|(?:相关|上述|以上|以下|如下)等信息[，,。]|(?:表格对照|下面通过表格对照).{0,100}等信息|(?:这一节|本节|本页|本章)(?:我们)?(?:将|先把|主要讲|重点讲)|刚才我们(?:分析|讲|看)|接下来(?:我们)?(?:将|会|来看看))/u;
 const sentenceParts = (text: string) => text.split(/(?<=[。！？!?])|(?<=\.)\s+|\r?\n/).map(part => part.trim()).filter(Boolean);
 
 function sourceNarration(text: string): string {
   return sentenceParts(text).filter(part => !PRODUCTION_CUE.test(part) && !NARRATION_CUE.test(part)).join(' ').replace(/([。！？]) /g, '$1');
+}
+
+/**
+ * #155: the evidence a narration's numbers may come from: the title, prose and the chapter's code
+ * blocks (supplied to the model separately). Reading code aloud is still caught by codeNarrationLeak.
+ */
+function chapterEvidence(chapter: Chapter): string {
+  return [chapter.title, chapter.text, ...(chapter.codeBlocks ?? []).map(block => block.code)].join('\n');
 }
 
 function narrationIssue(narration: string, source: string): string | undefined {
@@ -539,8 +607,20 @@ function repeatsMarkdownSource(text: string, narration: string): boolean {
 export function codeTraceableToSource(code: string, blocks: CodeBlock[]): boolean {
   if (typeof code !== 'string' || !code.trim() || !Array.isArray(blocks) || !blocks.length) return false;
   const normalize = (value: string) => value.replace(/\r\n?/g, '\n');
-  const candidates = new Set([normalize(code), normalize(code).trim()]);
-  return blocks.some(block => typeof block?.code === 'string' && [...candidates].some(candidate => candidate.length > 0 && normalize(block.code).includes(candidate)));
+  // #159: the rendered `visual.code` is compared untrimmed, so invented indentation or surrounding
+  // whitespace (which can change a Python program) is not accepted.
+  const candidate = normalize(code);
+  return blocks.some(block => typeof block?.code === 'string' && normalize(block.code).includes(candidate));
+}
+
+/** #142: every trace state value and output must appear verbatim in the chapter text or its code. */
+export function traceBackedBySource(steps: { state?: { value: string }[]; output?: string }[], chapter: Chapter): boolean {
+  const evidence = [chapter.text, ...(chapter.codeBlocks ?? []).map(block => block.code)].join('\n').replace(/\r\n?/g, '\n');
+  const backed = (value: string | undefined) => {
+    const trimmed = value?.trim();
+    return !trimmed || evidence.includes(trimmed);
+  };
+  return steps.every(step => (step.state ?? []).every(entry => backed(entry.value)) && backed(step.output));
 }
 
 /** Source lines a code scene narration must never read out loud. */
@@ -886,20 +966,6 @@ export function storyboardNumPredict(chapterCount: number, narrationOnly = false
   return Math.min(maximum, initial + (count - 1) * perAdditionalChapter);
 }
 
-function escapeHtmlText(value: string): string {
-  return value.replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]!);
-}
-
-function comparisonColumns(input: unknown): { heading: unknown; items: unknown[] }[] {
-  if (!Array.isArray(input)) return [];
-  return input.slice(0, 2).map((column, index) => {
-    const record = column && typeof column === 'object' && !Array.isArray(column) ? column as Record<string, unknown> : {};
-    const heading = [record.title, record.name, record.label, record.heading, record.option, record.key].find(value => typeof value === 'string' && value.trim());
-    const rawItems = [record.items, record.points, record.bullets, record.features, record.details, record.advantages, record.content, record.description].find(value => Array.isArray(value) || typeof value === 'string');
-    const items = Array.isArray(rawItems) ? rawItems : typeof rawItems === 'string' ? rawItems.split(/[。；\n]/).filter(Boolean) : [];
-    return { heading: heading ?? `方案 ${index + 1}`, items };
-  });
-}
 
 function hasUsableComparison(input: unknown): boolean {
   const columns = comparisonColumns(input);
@@ -949,90 +1015,6 @@ function visualIssue(scene: Scene): string | undefined {
   if (type === 'diagram' && !hasUsableChart({ nodes: visual.nodes })) return '图示缺少有效节点';
 }
 
-/** Build a dense, type-specific HTML layout from the structured scene data. */
-export function structuredSceneHtml(scene: Scene, index: number): string {
-  const esc = (value: unknown) => escapeHtmlText(typeof value === 'string' ? value : String(value ?? ''));
-  const multiline = (value: unknown) => esc(value).replace(/\r\n?|\n/g, '<br>');
-  const title = esc(scene.title ?? '本章重点');
-  const palette = [
-    { a: '#7c3aed', b: '#06b6d4', bg: '#11162d' },
-    { a: '#fb7185', b: '#f59e0b', bg: '#211528' },
-    { a: '#34d399', b: '#38bdf8', bg: '#10232a' },
-    { a: '#60a5fa', b: '#c084fc', bg: '#17172d' },
-  ][index % 4];
-  const card = (body: string, extra = '') => `<div style="flex:1;min-width:180px;padding:20px;border:1px solid ${palette.a}88;border-radius:18px;background:linear-gradient(145deg,${palette.bg},#202a45);box-shadow:0 8px 28px #00000055;${extra}">${body}</div>`;
-  const label = (value: unknown) => `<span style="font-size:17px;color:${palette.b};font-weight:700">${esc(value)}</span>`;
-  const body = (value: unknown) => `<p style="font-size:24px;font-weight:600;line-height:1.35;color:#fff;margin:10px 0 0">${esc(value)}</p>`;
-  let content = '';
-  switch (scene.type) {
-    case 'title': content = `<div style="display:flex;flex-direction:column;gap:18px">${label('章节导览')}<h1 style="font-size:58px;line-height:1.08;color:#fff;margin:0">${title}</h1>${body(scene.narration)}</div>`; break;
-    case 'text': content = `<div style="display:flex;flex-direction:column;gap:18px">${label('核心内容')}<h1 style="font-size:46px;color:#fff;margin:0">${title}</h1>${card(`<p style="font-size:28px;line-height:1.5;color:#fff;margin:0">${multiline(scene.visual.text ?? scene.narration)}</p>`, 'width:100%;box-sizing:border-box')}</div>`; break;
-    case 'bullets': {
-      const items = Array.isArray(scene.visual.items) ? scene.visual.items : [];
-      content = `<div style="display:flex;flex-direction:column;gap:16px">${label('关键要点')}<h1 style="font-size:46px;color:#fff;margin:0">${title}</h1><div style="display:flex;flex-wrap:wrap;gap:14px">${items.map((item, i) => { const record = item && typeof item === 'object' ? item as Record<string, unknown> : null; const text = record ? record.text : item; const children = record && Array.isArray(record.children) ? record.children : []; return card(`<span style="font-size:20px;color:${palette.b};font-weight:800">${String(i + 1).padStart(2, '0')}</span>${body(text)}${children.map(child => `<p style="font-size:18px;line-height:1.3;color:#cbd5e1;margin:8px 0 0">↳ ${esc(child)}</p>`).join('')}`); }).join('')}</div></div>`; break;
-    }
-    case 'comparison': {
-      const normalized = comparisonColumns(scene.visual.columns);
-      const hasDetails = normalized.length === 2 && normalized.every(column => column.items.length > 0);
-      const schematic = scene.visual.layout === 'diagram';
-      const columns = normalized.map((column, i) => card(`${label(column.heading)}${column.items.map(item => { const value = item && typeof item === 'object' && !Array.isArray(item) ? [((item as Record<string, unknown>).text), ((item as Record<string, unknown>).label), ((item as Record<string, unknown>).title), ((item as Record<string, unknown>).content)].find(field => typeof field === 'string' && field.trim()) : item; return schematic ? `<div style="padding:8px 14px;margin:10px 0 0 14px;border-left:3px solid ${palette.b};background:#0a1020;color:#fff;font-size:23px">${esc(value)}</div>` : body(value ?? JSON.stringify(item)); }).join('')}`, `border-color:${i ? palette.b : palette.a}`));
-      content = `<div style="display:flex;flex-direction:column;gap:18px">${label('双向对照')}<h1 style="font-size:46px;color:#fff;margin:0">${title}</h1><div style="display:flex;gap:18px">${columns.join(schematic ? `<span style="align-self:center;color:${palette.b};font-size:40px">↔</span>` : '')}</div>${!hasDetails ? card(`<p style="font-size:24px;line-height:1.45;color:#fff;margin:0">${esc(scene.narration)}</p>`, 'width:100%;box-sizing:border-box') : ''}</div>`; break;
-    }
-    case 'diagram':
-    case 'chart': {
-      const data = Array.isArray(scene.visual.data) ? scene.visual.data : [];
-      const rows = data.filter((item): item is { label: string; value: number } => Boolean(item && typeof item === 'object' && typeof (item as Record<string, unknown>).label === 'string' && typeof (item as Record<string, unknown>).value === 'number'));
-      const matrix = data.length > 1 && data.every(row => Array.isArray(row)) ? data as unknown[][] : [];
-      const nodes = Array.isArray(scene.visual.nodes) ? scene.visual.nodes : [];
-      const nodeLabel = (node: unknown) => {
-        if (typeof node === 'string') return node;
-        if (!node || typeof node !== 'object' || Array.isArray(node)) return '';
-        const record = node as Record<string, unknown>;
-        const nested = record.data && typeof record.data === 'object' && !Array.isArray(record.data) ? record.data as Record<string, unknown> : {};
-        return [record.label, nested.label, record.title, nested.title, record.text, nested.text, record.content, nested.content, record.description, nested.description, record.name].find(value => typeof value === 'string' && value.trim()) ?? '';
-      };
-      const maximum = Math.max(1, ...rows.map(item => item.value));
-      const matrixTable = matrix.length ? `<table style="width:100%;border-collapse:collapse;color:#fff;font-size:20px"><thead><tr>${matrix[0].map(cell => `<th style="padding:12px;border:1px solid ${palette.a};text-align:left">${esc(cell)}</th>`).join('')}</tr></thead><tbody>${matrix.slice(1).map((row, ri) => `<tr>${row.map(cell => `<td style="padding:11px;border:1px solid #ffffff44;background:${ri % 2 ? '#151d32' : '#222b43'}">${esc(cell)}</td>`).join('')}</tr>`).join('')}</tbody></table>` : '';
-      const chart = rows.length ? `<div style="display:flex;align-items:end;gap:14px;height:250px">${rows.map((item, i) => `<div style="flex:1;text-align:center;color:#fff"><span style="font-size:18px">${esc(item.value)}</span><div style="height:${Math.max(14, 170 * item.value / maximum)}px;margin:8px 0;background:linear-gradient(180deg,${i % 2 ? palette.b : palette.a},${palette.bg});border-radius:12px 12px 2px 2px"></div><span style="font-size:17px">${esc(item.label)}</span></div>`).join('')}</div>` : matrixTable || `<div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:12px">${nodes.map((node, i) => `${card(`<p style="font-size:23px;color:#fff;margin:0">${esc(nodeLabel(node))}</p>`)}${i < nodes.length - 1 ? `<span style="font-size:32px;color:${palette.b}">→</span>` : ''}`).join('')}</div>`;
-      content = `<div style="display:flex;flex-direction:column;gap:18px">${label(rows.length || matrix.length ? '数据图表' : '流程图示')}<h1 style="font-size:46px;color:#fff;margin:0">${title}</h1>${card(chart || `<p style="font-size:24px;line-height:1.45;color:#fff">${esc(scene.narration)}</p>`, 'width:100%;box-sizing:border-box')}</div>`; break;
-    }
-    case 'code': {
-      const codeVisual = codeVisualOf(scene.visual);
-      if (codeVisual) {
-        // Standard and HTML modes consume the exact same `code/language/filename/beats` data.
-        const sourceLines = codeLines(codeVisual.code);
-        const beats = codeVisual.beats ?? [];
-        const activeLines = new Set(beats.flatMap(beat => beat.lines));
-        const header = [codeVisual.filename, codeVisual.language]
-          .filter((value): value is string => Boolean(value && value.trim()))
-          .map(value => `<span style="font-size:19px;color:${palette.b};font-weight:700">${esc(value)}</span>`)
-          .join('<span style="font-size:19px;color:#64748b"> · </span>');
-        const codeRows = sourceLines.map((sourceLine, lineIndex) => {
-          const lineNumber = lineIndex + 1;
-          const active = beats.length > 0 && activeLines.has(lineNumber);
-          const dimmed = beats.length > 0 && !active;
-          const color = beats.length === 0 ? '#e2e8f0' : active ? '#ffffff' : '#8b98ab';
-          const background = active ? `${palette.a}33` : 'transparent';
-          const classes = `code-line${active ? ' code-line-active' : ''}${dimmed ? ' code-line-dim' : ''}`;
-          return `<div class="${classes}" data-line-number="${lineNumber}"${active ? ' data-active="true"' : ''}${dimmed ? ' data-dimmed="true"' : ''} style="display:flex;gap:18px;padding:1px 12px;font-size:20px;line-height:1.55;color:${color};background:${background};white-space:pre"><span class="code-line-number" style="min-width:52px;text-align:right;color:#7c8ba1">${lineNumber}</span><span class="code-line-text" style="white-space:pre">${esc(sourceLine) || ' '}</span></div>`;
-        }).join('');
-        const beatLabels = beats
-          .filter(beat => beat.label)
-          .map(beat => `<span style="font-size:19px;line-height:1.3;color:#fff;padding:8px 14px;border:1px solid ${palette.b}66;border-radius:12px">${esc(beat.label)}</span>`)
-          .join('');
-        content = `<div style="display:flex;flex-direction:column;gap:16px">${label('代码解读')}<h1 style="font-size:42px;color:#fff;margin:0">${title}</h1><div style="display:flex;flex-direction:column;gap:12px;padding:22px;border:1px solid ${palette.a}88;border-radius:18px;background:linear-gradient(145deg,${palette.bg},#0a1020)">${header ? `<div style="display:flex;align-items:center;gap:12px">${header}</div>` : ''}<pre style="margin:0;font-family:ui-monospace,Menlo,Consolas,monospace;white-space:pre;overflow:hidden">${codeRows}</pre>${beatLabels ? `<div style="display:flex;flex-wrap:wrap;gap:10px">${beatLabels}</div>` : ''}</div></div>`;
-        break;
-      }
-      content = `<div style="display:flex;flex-direction:column;gap:16px">${label('实现逻辑')}<h1 style="font-size:46px;color:#fff;margin:0">${title}</h1>${card(`<p style="font-size:25px;line-height:1.4;color:#fff;margin:0">${esc(scene.visual.explanation ?? scene.narration)}</p>${Array.isArray(scene.visual.steps) ? `<ol style="font-size:21px;line-height:1.45;color:#dbeafe">${scene.visual.steps.map(step => `<li>${esc(step)}</li>`).join('')}</ol>` : ''}`)}</div>`;
-      break;
-    }
-    case 'timeline': { const items = Array.isArray(scene.visual.items) ? scene.visual.items : []; content = `<div style="display:flex;flex-direction:column;gap:18px">${label('发展脉络')}<h1 style="font-size:46px;color:#fff;margin:0">${title}</h1><div style="display:flex;gap:12px;flex-wrap:wrap">${items.map(item => { const point = item as { date?: unknown; label?: unknown }; return card(`${label(point.date)}${body(point.label)}`, `border-top:4px solid ${palette.a}`); }).join('')}</div></div>`; break; }
-    case 'math': content = `<div style="display:flex;flex-direction:column;gap:18px">${label('公式拆解')}<h1 style="font-size:46px;color:#fff;margin:0">${title}</h1>${card(`<p style="font-size:42px;font-weight:800;text-align:center;color:${palette.b};margin:12px 0">${esc(scene.visual.formula)}</p><p style="font-size:23px;line-height:1.4;color:#fff">${esc(scene.visual.explanation ?? scene.narration)}</p>`)}</div>`; break;
-    case 'table': { const headers = Array.isArray(scene.visual.headers) ? scene.visual.headers : []; const rows = Array.isArray(scene.visual.rows) ? scene.visual.rows : []; content = `<div style="display:flex;flex-direction:column;gap:14px">${label('信息总览')}<h1 style="font-size:42px;color:#fff;margin:0">${title}</h1><table style="width:100%;border-collapse:collapse;color:#fff;font-size:20px"><thead><tr>${headers.map(h => `<th style="padding:12px;border:1px solid ${palette.a};background:${palette.bg};text-align:left">${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.map((row, ri) => `<tr>${(Array.isArray(row) ? row : []).map(cell => `<td style="padding:11px;border:1px solid #ffffff44;background:${ri % 2 ? '#151d32' : '#222b43'}">${esc(cell)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`; break; }
-    default: content = `<h1 style="font-size:48px;color:#fff">${title}</h1>${body(scene.narration)}`;
-  }
-  return `<div style="display:flex;flex-direction:column;justify-content:flex-start;gap:26px;box-sizing:border-box;width:100%;height:100%;padding:64px 76px;background:radial-gradient(circle at 90% 8%,${palette.a}88,transparent 35%),linear-gradient(135deg,${palette.bg},#090d1b)">${label(`知识拆解　✦　${String(index + 1).padStart(2, '0')}`)}${content}</div>`;
-}
 
 function withSceneHtml(scene: Scene, chapter: Chapter): Scene {
   const designIndex = [...chapter.title].reduce((sum, char) => sum + char.charCodeAt(0), 0);
@@ -1139,8 +1121,31 @@ export function reusableStoryboardCheckpointScenes(cachedValue: unknown, key: st
   return cachedScenes.slice(0, reusableChapters);
 }
 
+const SLIDE_NOTES_LABEL = '演讲者备注（优先旁白依据）：';
+const SLIDE_BODY_LABELS = ['页面内容（补充依据）：', '页面内容：'];
+
+/**
+ * #199: splitPptxSlides prefixes slide text with internal labels for the model. A local fallback
+ * must never read those labels aloud, so it narrates the speaker notes when present and otherwise
+ * the slide body, without any label.
+ */
+export function slideFallbackText(text: string): string | null {
+  if (!text.includes(SLIDE_NOTES_LABEL) && !SLIDE_BODY_LABELS.some(label => text.includes(label))) return null;
+  const notes = text.match(/演讲者备注（优先旁白依据）：\s*([\s\S]*?)(?:\n\s*页面内容（补充依据）：|$)/)?.[1]?.trim();
+  if (notes) return notes;
+  const body = text.match(/页面内容(?:（补充依据）)?：\s*([\s\S]*)$/)?.[1]?.trim();
+  return body ?? '';
+}
+
 export function fallbackChapter(chapter: Chapter): Scene {
-  const firstCode = chapter.codeBlocks?.[0];
+  const slideText = slideFallbackText(chapter.text);
+  if (slideText !== null) return fallbackChapter({ ...chapter, text: slideText });
+  // #163: the fallback must itself be a valid scene. A block that is empty, over 8,000 characters or
+  // has an overlong language tag cannot be rendered as code, so the first usable block is taken and a
+  // chapter without one becomes a prose scene instead of failing the whole storyboard parse.
+  const firstCode = chapter.codeBlocks?.map(block => ({ code: block.code, ...(block.language && block.language.length <= 30 ? { language: block.language } : {}) }))
+    .find(block => block.code.trim() && codeVisualOf(block)?.code === block.code);
+  if (!firstCode && chapter.codeBlocks?.length) return fallbackChapter({ ...chapter, codeBlocks: undefined });
   if (firstCode) {
     // The narration comes from the prose body only, never from the source code.
     const source = sourceNarration(chapter.text);
@@ -1216,7 +1221,7 @@ async function extractText(file: File | null, rawText: string, projectId: string
   const service = process.env.PYTHON_SERVICE_URL ?? 'http://127.0.0.1:8000';
   const extractedAt = new Date().toISOString();
   if (!file && /^https?:\/\//i.test(rawText.trim())) {
-    const response = await fetch(`${service}/extract/url`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ url: rawText.trim() }), signal: AbortSignal.timeout(45_000) });
+    const response = await fetch(`${service}/extract/url`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ url: rawText.trim() }), signal: AbortSignal.timeout(90_000) }); // #313: longer than the service's own 45 s fetch deadline, so its actionable timeout message arrives
     const result = await response.json().catch(() => ({})) as { text?: string; error?: string; detail?: string; pages?: number };
     if (!response.ok || !result.text) throw new Error(result.error ?? result.detail ?? '网页正文提取失败');
     // A web page is still one page; without it the review panel reports 0 pages.
@@ -1266,7 +1271,7 @@ export function buildStoryboardPrompt(title: string, chapters: Chapter[], genera
       content: sourceNarration(excerpt.text) || excerpt.text,
       ...(table ? { markdownTable: table } : {}),
       ...(layoutHints ? { layoutHints } : {}),
-      ...(codeBlocks?.length ? { codeBlocks: codeBlocks.map(block => ({ ...(block.language ? { language: block.language } : {}), code: block.code })) } : {}),
+      ...(codeBlocks?.length ? { codeBlocks: codeBlocks.map(block => ({ ...(block.language ? { language: block.language } : {}), code: block.code, ...(block.truncated ? { truncated: true } : {}) })) } : {}),
     };
   });
   if (narrationOnly) {
@@ -1346,10 +1351,16 @@ export function buildStoryboardSceneOrFallback(chapter: Chapter, rawOutput: unkn
     return fallback(`模型分镜未通过校验${path}：${issue?.message ?? '未知格式错误'}`);
   }
   const scene = candidate.data;
+  // The schema accepts an empty narration for user-silenced scenes; a model scene still needs one.
+  if (!scene.narration.trim()) return fallback('模型分镜缺少旁白');
   const problem = scene.type === 'table' && markdownTableData(chapter.text)
     ? undefined
-    : narrationIssue(scene.narration, `${chapter.title}\n${chapter.text}`);
+    : narrationIssue(scene.narration, chapterEvidence(chapter));
   if (problem) return fallback(problem);
+  // #158 / #144: the code-narration guard runs before every branch that keeps the model's narration
+  // (a visual-only fallback, a diff downgraded to focus), so source code is never read aloud.
+  const leak = (chapter.codeBlocks?.length || hasMarkdownCodeExample(chapter.text)) ? codeNarrationLeak(scene.narration, chapter) : null;
+  if (leak) return fallback(`代码场景旁白${leak}，已使用不含源码的安全回退分镜`);
   const invalidVisual = visualIssue(scene);
   if (invalidVisual) {
     // Keep a valid explanation when only the picture failed validation.
@@ -1371,23 +1382,24 @@ export function buildStoryboardSceneOrFallback(chapter: Chapter, rawOutput: unkn
     // Mode source gate (#24): a diff scene also needs a verifiable pre-change source. When only the
     // final code exists the model must not invent `beforeCode`; degrade to focus but keep the scene.
     const mode = resolveCodeSceneMode(visual);
+    const focusOnly = (reason: string) => {
+      const downgraded: Record<string, unknown> = { code: visual.code, mode: 'focus' };
+      if (visual.language !== undefined) downgraded.language = visual.language;
+      if (visual.filename !== undefined) downgraded.filename = visual.filename;
+      if (visual.beats !== undefined) downgraded.beats = visual.beats;
+      return { scene: { ...scene, visual: downgraded }, fallbackUsed: false, modeFallback: reason };
+    };
     if (mode === 'diff') {
       const beforeCode = visual.beforeCode;
       if (!beforeCode || !codeTraceableToSource(beforeCode, codeBlocks)) {
-        const downgraded: Record<string, unknown> = { code: visual.code, mode: 'focus' };
-        if (visual.language !== undefined) downgraded.language = visual.language;
-        if (visual.filename !== undefined) downgraded.filename = visual.filename;
-        if (visual.beats !== undefined) downgraded.beats = visual.beats;
-        return {
-          scene: { ...scene, visual: downgraded },
-          fallbackUsed: false,
-          modeFallback: 'diff 模式的 beforeCode 未逐字来自输入 codeBlocks（无法验证修改前版本），已降级为 focus',
-        };
+        return focusOnly('diff 模式的 beforeCode 未逐字来自输入 codeBlocks（无法验证修改前版本），已降级为 focus');
       }
     }
-  }
-  if ((chapter.codeBlocks?.length || hasMarkdownCodeExample(chapter.text)) && codeNarrationLeak(scene.narration, chapter)) {
-    return fallback(`代码场景旁白${codeNarrationLeak(scene.narration, chapter)}，已使用不含源码的安全回退分镜`);
+    // #142: trace state values and output must occur in the chapter (its text or code blocks); a
+    // structurally valid but invented execution trace degrades to focus.
+    if (mode === 'trace' && !traceBackedBySource(visual.traceSteps ?? [], chapter)) {
+      return focusOnly('trace 模式的变量值或输出在资料中找不到依据，已降级为 focus');
+    }
   }
   return { scene, fallbackUsed: false };
 }
@@ -1407,7 +1419,21 @@ export function buildStoryboardRequestPayload(title: string, chapters: Chapter[]
   };
 }
 
-type OllamaRequestTelemetry = { summary?: OllamaTelemetrySummary; batch?: number; onFallback?: () => void };
+/**
+ * `requireModel` is set when the user chose "必须使用本地 Ollama 生成": a scene the model did not
+ * produce must surface as an error instead of a silent local summary (#223, #228).
+ */
+type OllamaRequestTelemetry = { summary?: OllamaTelemetrySummary; batch?: number; onFallback?: () => void; requireModel?: boolean };
+
+/**
+ * #223: a batch response with fewer scenes than chapters (typically truncated output that still
+ * parsed) is an output error, so recoverStoryboardBatch retries one chapter at a time and applies
+ * the caller's fallback policy, rather than filling the gap with local summaries here.
+ */
+function assertSceneCount(parsed: unknown[], chapters: Chapter[], doneReason?: string) {
+  if (parsed.length >= chapters.length) return;
+  throw new OllamaStoryboardOutputError(doneReason === 'length' ? 'truncated' : 'invalid_shape', `模型应生成 ${chapters.length} 个分镜，实际只返回 ${parsed.length} 个`);
+}
 
 async function ollamaChapters(title: string, chapters: Chapter[], styleId: string, generationMode: 'standard' | 'html' = 'standard', telemetry: OllamaRequestTelemetry = {}, repair = false): Promise<Scene[]> {
   const model = readLocalLlmConfig().model;
@@ -1428,7 +1454,8 @@ async function ollamaChapters(title: string, chapters: Chapter[], styleId: strin
   logOllamaMetricLine({ kind: 'storyboard', model, metrics: result.metrics, firstTokenMs: result.first_token_ms, doneReason: result.done_reason, wallMs: result.wall_ms, batch: telemetry.batch, chapters: chapters.length, promptChars: [...prompt].length });
   if (!result.message?.content) throw new Error('Ollama 返回内容为空');
   const parsedScenes = parseOllamaStoryboardScenes(result.message.content, result.done_reason);
-  if (parsedScenes.length !== chapters.length) console.warn(`模型应生成 ${chapters.length} 个分镜，实际生成 ${parsedScenes.length} 个；多余结果会忽略，缺少结果使用章节回退分镜`);
+  assertSceneCount(parsedScenes, chapters, result.done_reason);
+  if (parsedScenes.length > chapters.length) console.warn(`模型应生成 ${chapters.length} 个分镜，实际生成 ${parsedScenes.length} 个；多余结果会忽略`);
   const fallbackFor = (chapter: Chapter) => {
     telemetry.onFallback?.();
     return generationMode === 'html' ? htmlFallbackScene(chapter) : fallbackChapter(chapter);
@@ -1452,15 +1479,23 @@ async function ollamaChapters(title: string, chapters: Chapter[], styleId: strin
           console.warn(`[storyboard] scene repair failed; chapter=${index + 1} reason=${error instanceof OllamaStoryboardOutputError ? error.kind : 'request_failed'}`);
         }
       }
+      if (telemetry.requireModel) throw new OllamaStoryboardOutputError('invalid_shape', `模型生成的第 ${index + 1} 个分镜未通过校验：${built.validationError ?? '未知格式错误'}`);
       console.warn(`模型生成的第 ${index + 1} 个分镜未通过校验：${built.validationError ?? '未知格式错误'}，该章使用本地回退分镜`);
       telemetry.onFallback?.();
       scenes.push(built.scene);
       continue;
     }
     const scene = built.scene;
-    const explicitBullets = chapter.text.match(/^\s*•\s+(.+)$/gm)?.map(item => item.replace(/^\s*•\s+/, '').trim()).filter(Boolean) ?? [];
-    if (generationMode === 'standard' && scene.type === 'bullets' && explicitBullets.length > 0 && explicitBullets.length <= 5 && !explicitBullets.some(item => PRODUCTION_CUE.test(item))) {
-      scene.visual = { ...scene.visual, items: explicitBullets.map(item => boundedNarration(item, 90)) };
+    // #208: the source-backed list normalization runs in HTML mode too (tables and code are already
+    // normalized for both modes upstream), so the rendering choice cannot drop listed bullets.
+    // #221: the source hierarchy is kept, and a model's structured text/children items are not
+    // overwritten by a flat source list.
+    const sourceItems = sourceBulletItems(chapter.text);
+    const flatTexts = sourceItems.flatMap(item => typeof item === 'string' ? [item] : [item.text, ...(item.children ?? [])]);
+    const sourceNested = sourceItems.some(item => typeof item !== 'string');
+    const modelNested = Array.isArray(scene.visual.items) && scene.visual.items.some(item => item && typeof item === 'object' && Array.isArray((item as { children?: unknown }).children));
+    if (scene.type === 'bullets' && sourceItems.length > 0 && sourceItems.length <= 5 && sourceItems.every(item => typeof item === 'string' || (item.children?.length ?? 0) <= 4) && !flatTexts.some(item => PRODUCTION_CUE.test(item)) && (sourceNested || !modelNested)) {
+      scene.visual = { ...scene.visual, items: sourceItems.map(item => typeof item === 'string' ? boundedNarration(item, 90) : { text: boundedNarration(item.text, 90), ...(item.children?.length ? { children: item.children.map(child => boundedNarration(child, 90)) } : {}) }) };
     }
     scenes.push(generationMode === 'html' ? withSceneHtml(scene, chapter) : scene);
   }
@@ -1483,13 +1518,14 @@ async function ollamaPreservedSlideNarrations(title: string, chapters: Chapter[]
   logOllamaMetricLine({ kind: 'storyboard-preserve', model, metrics: result.metrics, firstTokenMs: result.first_token_ms, doneReason: result.done_reason, wallMs: result.wall_ms, batch: telemetry.batch, chapters: chapters.length, promptChars: [...prompt].length });
   if (!result.message?.content) throw new Error('Ollama 返回内容为空');
   const parsedScenes = parseOllamaStoryboardScenes(result.message.content, result.done_reason);
-  if (parsedScenes.length !== chapters.length) console.warn(`模型应生成 ${chapters.length} 个旁白，实际生成 ${parsedScenes.length} 个；缺少结果使用该页本地回退旁白`);
+  assertSceneCount(parsedScenes, chapters, result.done_reason);
   return chapters.map((chapter, index) => {
     const pageNumber = chapter.page;
     const pageAsset = pageNumber === undefined ? undefined : slideAssets.find(asset => Number(asset.name.match(/\d+/)?.[0]) === pageNumber);
     const assetPath = pageAsset?.path ?? slideAssets[index]?.path;
     if (!assetPath) throw new Error(`找不到第 ${pageNumber ?? index + 1} 页的幻灯片图片`);
     const built = buildPreservedSlideScene(chapter, parsedScenes[index], assetPath);
+    if (built.fallbackUsed && telemetry.requireModel) throw new OllamaStoryboardOutputError('invalid_shape', `模型生成的第 ${pageNumber ?? index + 1} 页旁白未通过校验`);
     if (built.fallbackUsed) telemetry.onFallback?.();
     return built.scene;
   });
@@ -1570,7 +1606,9 @@ async function runProject(projectId: string, startAt: ProjectStage, preferLocalA
     const pptxSlides = pptxSource ? splitPptxSlides(sourceText) : [];
     const preserveSlides = project.importMode === 'preserve' && slideAssets.length > 0 ? pptxSlides : [];
     const preservingSlides = preserveSlides.length > 0;
-    const chapters = limitChapters(pptxSlides.length ? pptxSlides : splitIntoChapters(project.name, sourceText));
+    // #301 / #195: preserve mode keeps one chapter per slide; merging slides of a 100+ page deck
+    // would pair narration with the wrong slide image.
+    const chapters = preservingSlides ? preserveSlides : limitChapters(pptxSlides.length ? pptxSlides : splitIntoChapters(project.name, sourceText));
     const scenes: Scene[] = [];
     const batches = groupChapters(chapters, 3, 1200);
     let completedChapters = 0;
@@ -1613,8 +1651,8 @@ async function runProject(projectId: string, startAt: ProjectStage, preferLocalA
       const recovered = await recoverAndCommitStoryboardBatch({
         batch,
         generate: chapterBatch => preservingSlides
-          ? ollamaPreservedSlideNarrations(project.name, chapterBatch, slideAssets, { summary: ollamaSummary, batch: batchIndex + 1, onFallback: () => { preserveNarrationFallbackUsed = true; ollamaSummary.fallbackScenes += 1; } })
-          : ollamaChapters(project.name, chapterBatch, project.styleId, generationMode, { summary: ollamaSummary, batch: batchIndex + 1, onFallback: () => { ollamaSummary.fallbackScenes += 1; } }),
+          ? ollamaPreservedSlideNarrations(project.name, chapterBatch, slideAssets, { summary: ollamaSummary, batch: batchIndex + 1, requireModel: preferLocalAI, onFallback: () => { preserveNarrationFallbackUsed = true; ollamaSummary.fallbackScenes += 1; } })
+          : ollamaChapters(project.name, chapterBatch, project.styleId, generationMode, { summary: ollamaSummary, batch: batchIndex + 1, requireModel: preferLocalAI, onFallback: () => { ollamaSummary.fallbackScenes += 1; } }),
         fallback: chapter => preservingSlides ? preserveFallback(chapter) : generationMode === 'html' ? htmlFallbackScene(chapter) : fallbackChapter(chapter),
         preferLocalAI,
         onFallback: () => { ollamaSummary.fallbackScenes += 1; },
@@ -1636,8 +1674,12 @@ async function runProject(projectId: string, startAt: ProjectStage, preferLocalA
     }
     let finalScenes = scenes;
     if (preserveSlides.length) {
-      finalScenes = slideAssets.map((asset, index) => {
-        const page = preserveSlides[index] ?? { title: `幻灯片 ${index + 1}`, text: `第 ${index + 1} 页演示文稿。` };
+      // #193: scenes are paired with slide images by page number, not by position, so removing a
+      // slide section during source review cannot shift later narration onto the wrong image.
+      const assetByPage = new Map(slideAssets.map(asset => [Number(asset.name.match(/\d+/)?.[0]), asset] as const));
+      finalScenes = chapters.map((page, index) => {
+        const asset = (page.page !== undefined ? assetByPage.get(page.page) : undefined) ?? slideAssets[index];
+        if (!asset) throw new Error(`找不到第 ${page.page ?? index + 1} 页的幻灯片图片`);
         const scene = scenes[index] ?? fallbackChapter(page);
         return { ...scene, type: 'media' as const, title: scene.title ?? page.title, visual: { src: asset.path, fullBleed: true } };
       });
@@ -1719,6 +1761,25 @@ export async function saveStoryboard(projectId: string, storyboard: unknown, exp
     candidate = copy;
   }
   const parsed = StoryboardSchema.parse(normalizeInvalidVisualPlans(candidate));
+  return (await saveStoryboardWithRevision(projectId, parsed, expectedRevision)).storyboard;
+}
+
+/**
+ * Same as saveStoryboard, plus the revision this save committed, read inside the same transaction
+ * (#180). Reading it afterwards could pair this storyboard with a concurrent save's revision.
+ */
+export async function saveStoryboardWithRevision(projectId: string, storyboard: unknown, expectedRevision?: number) {
+  // The editor keeps the previous snapshot on the board while a user changes
+  // the selected pack. Drop only that stale manifest before validating; the
+  // server below replaces it with the current registry manifest.
+  let candidate = storyboard;
+  if (storyboard && typeof storyboard === 'object' && !Array.isArray(storyboard)) {
+    const copy = { ...(storyboard as Record<string, unknown>) };
+    const provenance = copy.stylePackProvenance as { stylePackId?: unknown } | undefined;
+    if (provenance && provenance.stylePackId !== copy.stylePack) delete copy.stylePackProvenance;
+    candidate = copy;
+  }
+  const parsed = StoryboardSchema.parse(normalizeInvalidVisualPlans(candidate));
   const snapshotLogo = parsed.brand?.logo;
   if (snapshotLogo) {
     snapshotLogo.src = await copyBrandLogoToProject(projectId, snapshotLogo.src);
@@ -1735,7 +1796,12 @@ export async function saveStoryboard(projectId: string, storyboard: unknown, exp
   for (const scene of parsed.scenes) {
     const old = previous?.scenes.find(item => item.id === scene.id);
     const textChanged = old && old.narration !== scene.narration;
-    if (textChanged) scene.pronunciationOverrides = scene.pronunciationOverrides?.filter(rule => rule.occurrence === undefined);
+    // #330: keep occurrence rules created against the narration being saved (the editor already
+    // dropped the old ones when the text changed); only rules bound to other text are stale.
+    if (textChanged) {
+      const current = narrationFingerprint(scene.narration);
+      scene.pronunciationOverrides = scene.pronunciationOverrides?.filter(rule => rule.occurrence === undefined || rule.narrationHash === current);
+    }
     if (textChanged || (old && ((old.speechSpeed ?? 1) !== (scene.speechSpeed ?? 1) || (old.sentencePause ?? 0.12) !== (scene.sentencePause ?? 0.12))) || (old && JSON.stringify(old.pronunciationOverrides ?? []) !== JSON.stringify(scene.pronunciationOverrides ?? [])) || changedPhrases.some(text => scene.narration.includes(text))) {
       scene.audioSrc = undefined;
       scene.audioDuration = undefined; scene.audioKey = undefined;
@@ -1746,14 +1812,15 @@ export async function saveStoryboard(projectId: string, storyboard: unknown, exp
     }
   }
   if (new Set(parsed.scenes.map(scene => scene.id)).size !== parsed.scenes.length) throw new Error('场景 ID 重复');
-  await db.$transaction(async tx => {
+  const revision = await db.$transaction(async tx => {
     const changed = await tx.project.updateMany({ where: { id: projectId, ...(expectedRevision === undefined ? {} : { revision: expectedRevision }) }, data: { revision: { increment: 1 }, styleId: parsed.styleId, aspectRatio: parsed.aspectRatio, storyboardJson: JSON.stringify(parsed), status: 'awaiting_review' } });
     if (!changed.count) throw new Error('保存冲突：项目已在其他窗口更新，请重新加载后合并修改');
     if (await tx.scene.count({ where: { id: { in: parsed.scenes.map(scene => scene.id) }, projectId: { not: projectId } } })) throw new Error('场景不属于此项目');
     await tx.scene.deleteMany({ where: { projectId } });
     for (const [i, s] of parsed.scenes.entries()) await tx.scene.create({ data: { id: s.id, projectId, orderIndex: i, type: s.type, title: s.title, narration: s.narration, duration: s.duration, visualJson: JSON.stringify(s.visual), animationJson: s.animation, styleOverrideJson: s.styleOverride ? JSON.stringify(s.styleOverride) : null, audioPath: s.audioSrc } });
+    return (await tx.project.findUniqueOrThrow({ where: { id: projectId }, select: { revision: true } })).revision;
   });
-  return parsed;
+  return { storyboard: parsed, revision };
 }
 
 export async function regenerateScene(projectId: string, sceneId: string) {
@@ -1771,13 +1838,16 @@ export async function regenerateScene(projectId: string, sceneId: string) {
   });
   logSceneSourceResolution(old.id, sourceContext);
   const htmlMode = typeof old.visual.html === 'string' || old.type === 'html';
-  const chapter: Chapter = { title: old.title ?? project.name, text: sourceContext.text, page: sourceContext.page, codeBlocks: sourceContext.codeBlocks };
   const existingTable = old.type === 'table' && Array.isArray(old.visual.headers) && Array.isArray(old.visual.rows)
     ? { headers: old.visual.headers as string[], rows: old.visual.rows as string[][] }
     : null;
   const chapterIndex = sourceContext.sourceRef?.chapterIndex;
   const source = chapterIndex === undefined ? undefined : sourceChapters(project.sourceText, project.name, project.sourcePath);
   const originalChapter = chapterIndex === undefined ? undefined : source?.[chapterIndex];
+  // #156: regenerated scenes pass the same source-fidelity and narration gates as initial generation
+  // (inside buildStoryboardSceneOrFallback), checked against the original, unmodified code blocks
+  // rather than the excerpt sent to the model.
+  const chapter: Chapter = { title: old.title ?? project.name, text: sourceContext.text, page: sourceContext.page, codeBlocks: originalChapter?.codeBlocks?.length ? originalChapter.codeBlocks : sourceContext.codeBlocks };
   const table = old.type === 'media' ? null : existingTable ?? markdownTableData(originalChapter?.text ?? chapter.text);
   // A user-locked plan owns its visual content. Regeneration may still improve narration,
   // but must not replace the selected template or any hand-edited visual data.
@@ -1811,7 +1881,7 @@ export async function regenerateScene(projectId: string, sceneId: string) {
     try {
       const record = JSON.parse(result.message?.content ?? '') as Record<string, unknown>;
       const narration = boundedNarration(typeof record?.narration === 'string' ? record.narration : '');
-      const problem = table ? tableNarrationIssue(narration, table) : narrationIssue(narration, `${chapter.title}\n${chapter.text}`);
+      const problem = table ? tableNarrationIssue(narration, table) : narrationIssue(narration, chapterEvidence(chapter));
       if (keepManualVisual) {
         if (problem) throw new Error(problem);
         next = { ...old, narration };
@@ -1842,6 +1912,8 @@ export async function regenerateScene(projectId: string, sceneId: string) {
   if (!next) throw new Error(`模型连续两次未生成有效分镜：${lastIssue}`);
   if (next.narration !== old.narration) next.duration = Math.max(12, [...next.narration].length / 5);
   if (sourceContext.sourceRef) next.sourceRef = sourceContext.sourceRef;
+  // #207: a page-resolved scene without a matching chapter keeps resolving by page next time.
+  else if (sourceContext.strategy === 'page') delete next.sourceRef;
   if (sourceContext.page) next.sourcePage = sourceContext.page;
   if (htmlMode && next.type !== 'media' && !keepManualVisual) next = withSceneHtml(next, chapter);
   next = preserveLockedSceneVisual(old, next);

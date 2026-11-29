@@ -9,6 +9,7 @@ import { getProjectLock, projectLockedResponse } from '@/lib/project-lock';
 import { StoryboardSchema } from '@m2v/schema';
 import { readPronunciationRules } from '@/lib/pronunciation';
 import { readLocalLlmConfig } from '@/lib/local-llm-config';
+import { voiceDirectoryName } from '@/lib/voice-id';
 export const runtime = 'nodejs';
 
 type SynthesisResult = { ok: boolean; audioPath?: string; duration?: number; error?: string; detail?: string; warnings?: string[] };
@@ -41,6 +42,33 @@ function requestSynthesis(service: string, text: string, voiceId: string, speed:
   });
 }
 
+/**
+ * #304: synthesis may take 30 minutes per scene and alignment 20, but the job used to be written
+ * only between scenes. After 15 silent minutes recovery failed the job and unlocked the project
+ * while this handler kept writing audio, racing with edits or a new run. A heartbeat now keeps a
+ * live job fresh, and every write checks that recovery has not ended this run.
+ */
+class RunEndedError extends Error {
+  constructor() {
+    super('语音生成任务已被恢复流程结束（长时间没有进展），本次结果未写入；请重新生成语音');
+    this.name = 'RunEndedError';
+  }
+}
+
+async function assertRunActive(jobId: string) {
+  const job = await db.job.findUnique({ where: { id: jobId }, select: { status: true } });
+  if (job?.status !== 'running') throw new RunEndedError();
+}
+
+function startJobHeartbeat(jobId: string) {
+  const timer = setInterval(() => {
+    void db.job.updateMany({ where: { id: jobId, status: 'running' }, data: { updatedAt: new Date() } })
+      .catch(error => console.warn('[voice] job heartbeat failed:', error));
+  }, 60_000);
+  timer.unref?.();
+  return () => clearInterval(timer);
+}
+
 type AudioPatch = {
   /** Narration this audio was synthesized from; skip if the scene text changed meanwhile. */
   narration: string;
@@ -65,7 +93,7 @@ type AudioPatch = {
  * (caption colours, title tweaks) even though the client had already saved them.
  * Compare-and-swap on `revision` keeps a concurrent editor save intact.
  */
-async function mergeSceneAudio(projectId: string, patches: Map<string, AudioPatch>, options: { status?: string } = {}) {
+async function mergeSceneAudio(projectId: string, patches: Map<string, AudioPatch>, options: { status?: string; jobId?: string } = {}) {
   for (let attempt = 0; attempt < 6; attempt += 1) {
     const current = await db.project.findUnique({ where: { id: projectId }, select: { storyboardJson: true, revision: true } });
     if (!current?.storyboardJson) return null;
@@ -79,9 +107,14 @@ async function mergeSceneAudio(projectId: string, patches: Map<string, AudioPatc
       appliedPatch = true;
     }
     if (patches.size > 0 && !appliedPatch) return null;
-    const updated = await db.project.updateMany({
-      where: { id: projectId, revision: current.revision },
-      data: { revision: { increment: 1 }, storyboardJson: JSON.stringify(board), ...(options.status ? { status: options.status } : {}) },
+    // The run check and the storyboard write share one SQLite transaction, so recovery cannot
+    // end the job between them.
+    const updated = await db.$transaction(async tx => {
+      if (options.jobId && !(await tx.job.count({ where: { id: options.jobId, status: 'running' } }))) throw new RunEndedError();
+      return tx.project.updateMany({
+        where: { id: projectId, revision: current.revision },
+        data: { revision: { increment: 1 }, storyboardJson: JSON.stringify(board), ...(options.status ? { status: options.status } : {}) },
+      });
     });
     if (updated.count) return board;
   }
@@ -103,6 +136,18 @@ async function alignNarration(service: string, audioPath: string, text: string):
   return result.words;
 }
 
+/** Aligns scenes that were synthesized before a run failed; never touches the job or project status. */
+async function alignAfterFailure(projectId: string, service: string, pending: PendingAlignment[]) {
+  for (const item of pending) {
+    try {
+      const wordTimings = await alignNarration(service, item.audioPath, item.narration);
+      await mergeSceneAudio(projectId, new Map([[item.sceneId, { narration: item.narration, audioSrc: item.audioSrc, audio: { wordTimings } }]]));
+    } catch (error) {
+      console.warn(`[caption-align] after failure ${item.sceneId}: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+}
+
 async function finishCaptionAlignment(input: {
   projectId: string;
   jobId: string;
@@ -118,8 +163,8 @@ async function finishCaptionAlignment(input: {
   const updateProgress = async () => {
     const done = alignedScenes + failedScenes + skippedScenes;
     const percent = 90 + Math.floor((done / input.pending.length) * 9);
-    await db.job.update({
-      where: { id: input.jobId },
+    await db.job.updateMany({
+      where: { id: input.jobId, status: 'running' },
       data: {
         stage: 'aligning_captions',
         sceneId: current?.sceneId ?? null,
@@ -161,10 +206,11 @@ async function finishCaptionAlignment(input: {
         const merged = await mergeSceneAudio(input.projectId, new Map([[
           pending.sceneId,
           { narration: pending.narration, audioSrc: pending.audioSrc, audio: { wordTimings } },
-        ]]));
+        ]]), { jobId: input.jobId });
         if (merged) alignedScenes += 1;
         else skippedScenes += 1;
       } catch (error) {
+        if (error instanceof RunEndedError) throw error;
         failedScenes += 1;
         console.warn(`[caption-align] ${pending.sceneId}: ${error instanceof Error ? error.message : String(error)}`);
       }
@@ -174,14 +220,14 @@ async function finishCaptionAlignment(input: {
 
     clearInterval(heartbeat);
     await heartbeatPromise;
-    await mergeSceneAudio(input.projectId, new Map(), { status: 'awaiting_review' });
+    await mergeSceneAudio(input.projectId, new Map(), { status: 'awaiting_review', jobId: input.jobId });
     const message = [
       `语音已生成；${alignedScenes} 个场景完成逐词对齐`,
       failedScenes ? `${failedScenes} 个场景对齐失败并保留估算字幕时间` : '',
       skippedScenes ? `${skippedScenes} 个场景内容已变化，舍弃过期对齐结果` : '',
     ].filter(Boolean).join('；');
-    await db.job.update({
-      where: { id: input.jobId },
+    await db.job.updateMany({
+      where: { id: input.jobId, status: 'running' },
       data: {
         status: 'completed',
         stage: 'awaiting_review',
@@ -203,6 +249,8 @@ async function finishCaptionAlignment(input: {
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error);
     console.error('[caption-align] background task failed:', detail);
+    // Recovery already closed this run and released the project; another run may own it now.
+    if (error instanceof RunEndedError) return;
     await db.project.update({ where: { id: input.projectId }, data: { status: 'awaiting_review' } }).catch(() => undefined);
     await db.job.update({
       where: { id: input.jobId },
@@ -216,14 +264,19 @@ async function finishCaptionAlignment(input: {
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params; const lock = await getProjectLock(id); if (!lock.exists) return NextResponse.json({ error: '项目不存在' }, { status: 404 }); if (lock.locked) return projectLockedResponse(lock.reason); const project = await db.project.findUnique({ where: { id } });
   let speed = 1;
+  // #302: a retry without an explicit speed reuses the speed saved for this project below.
+  let speedFromSettings = false;
   let forceRegenerate = false;
   let sceneId: string | undefined;
   try {
     const body = await request.json() as { speed?: unknown; force?: unknown; sceneId?: unknown };
-    if (typeof body.speed === 'number' && Number.isFinite(body.speed) && body.speed >= 0.5 && body.speed <= 3) speed = body.speed;
+    if (body.speed === undefined) speedFromSettings = true;
+    else if (typeof body.speed === 'number' && Number.isFinite(body.speed) && body.speed >= 0.5 && body.speed <= 3) speed = body.speed;
     else return NextResponse.json({ error: '语速需在 0.5× 到 3× 之间' }, { status: 400 });
-    forceRegenerate = body.force === true;
     if (typeof body.sceneId === 'string' && body.sceneId.trim()) sceneId = body.sceneId.trim();
+    // #310: an explicit single-scene regeneration always synthesizes; the audio-key cache only
+    // serves bulk generation, where unchanged scenes should be skipped.
+    forceRegenerate = body.force === true || sceneId !== undefined;
   } catch { /* Older clients may omit the optional speed body. */ }
   if (!project?.storyboardJson) return NextResponse.json({ error: '请先生成并保存故事板' }, { status: 400 });
   let voiceId = project.voiceId;
@@ -240,6 +293,10 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const settingsPath = resolve(process.cwd(), '../..', 'data', 'projects', id, 'voice-settings.json');
   let voiceSettings: { speed?: number; generatedSpeed?: number } = {};
   try { voiceSettings = JSON.parse(await readFile(settingsPath, 'utf8')); } catch { /* First synthesis uses the selected speed. */ }
+  if (speedFromSettings) {
+    const saved = voiceSettings.generatedSpeed ?? voiceSettings.speed;
+    if (typeof saved === 'number' && Number.isFinite(saved) && saved >= 0.5 && saved <= 3) speed = saved;
+  }
   const job = await db.job.create({ data: { projectId: id, kind: 'tts', status: 'running', stage: 'generating_audio' } });
   await db.project.update({ where: { id }, data: { status: 'generating_audio' } });
   const batchSize = 3;
@@ -249,14 +306,15 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const message = currentScene
       ? `第 ${batchIndex}/${batchCount} 批：正在生成「${currentScene}」(${completedScenes}/${targetScenes.length})`
       : `第 ${batchIndex}/${batchCount} 批已完成 (${completedScenes}/${targetScenes.length} 个场景)`;
-    await db.job.update({ where: { id: job.id }, data: { progress: JSON.stringify({ message, batchIndex, batchCount, completedScenes, totalScenes: targetScenes.length, ...(currentScene ? { currentScene } : {}) }) } });
+    await db.job.updateMany({ where: { id: job.id, status: 'running' }, data: { progress: JSON.stringify({ message, batchIndex, batchCount, completedScenes, totalScenes: targetScenes.length, ...(currentScene ? { currentScene } : {}) }) } });
   };
   // Windows Node may resolve localhost to ::1 while FastAPI listens on IPv4.
   const service = process.env.PYTHON_SERVICE_URL ?? 'http://127.0.0.1:8000';
   const pendingAlignments: PendingAlignment[] = [];
+  const stopHeartbeat = startJobHeartbeat(job.id);
   try {
     const globalRules = await readPronunciationRules();
-    const voiceDir = resolve(process.cwd(), '../../data/voices', voiceId);
+    const voiceDir = resolve(process.cwd(), '../../data/voices', voiceDirectoryName(voiceId));
     const voiceHash = createHash('sha256');
     for (const name of (await readdir(voiceDir)).sort()) voiceHash.update(await readFile(join(voiceDir, name)));
     const referenceKey = voiceHash.digest('hex');
@@ -265,6 +323,12 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       const batch = targetScenes.slice(batchStart, batchStart + batchSize);
       for (const scene of batch) {
         await reportProgress(batchIndex, scene.title ?? '未命名场景');
+        // #267: a scene whose narration was cleared is deliberately silent; there is nothing to synthesize.
+        if (!scene.narration.trim()) {
+          completedScenes += 1;
+          await reportProgress(batchIndex);
+          continue;
+        }
         const effectiveSpeed = scene.speechSpeed ?? speed;
         const scopes = [globalRules.filter(rule => scene.narration.includes(rule.text)), (storyboard.pronunciationRules ?? []).filter(rule => scene.narration.includes(rule.text)), scene.pronunciationOverrides ?? []];
         const key = createHash('sha256').update(JSON.stringify({ pronunciationVersion: 2, text: scene.narration, voiceId, referenceKey, speed: effectiveSpeed, pause: scene.sentencePause ?? .12, scopes })).digest('hex');
@@ -274,7 +338,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
             await access(existing);
             if (!scene.wordTimings?.length || scene.wordTimings.some(word => /<\s*unk\s*>/i.test(word.text))) {
               scene.wordTimings = undefined;
-              await mergeSceneAudio(id, new Map([[scene.id, { narration: scene.narration, audioSrc: scene.audioSrc!, audio: { wordTimings: undefined } }]]));
+              await mergeSceneAudio(id, new Map([[scene.id, { narration: scene.narration, audioSrc: scene.audioSrc!, audio: { wordTimings: undefined } }]]), { jobId: job.id });
               pendingAlignments.push({ sceneId: scene.id, narration: scene.narration, audioPath: existing, audioSrc: scene.audioSrc!, title: scene.title ?? '未命名场景' });
             }
             completedScenes += 1;
@@ -282,15 +346,16 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
             continue;
           } catch { /* Regenerate missing audio assets. */ }
         }
-        await db.job.update({ where: { id: job.id }, data: { sceneId: scene.id } });
+        await db.job.updateMany({ where: { id: job.id, status: 'running' }, data: { sceneId: scene.id } });
         const result = await requestSynthesis(service, scene.narration, voiceId, effectiveSpeed, scopes, scene.sentencePause ?? .12);
+        await assertRunActive(job.id);
         if (!result.ok || !result.audioPath) throw new Error(result.detail ?? result.error ?? `场景 ${scene.id} 语音生成失败`);
         scene.pronunciationWarnings = result.warnings ?? [];
         const filename = `${id}-${scene.id}-${Date.now()}.wav`; const publicPath = join(publicAudio, filename); await copyFile(result.audioPath, publicPath);
         scene.audioSrc = `audio/${filename}`; scene.audioKey = key; if (result.duration && result.duration > 0) { scene.audioDuration = result.duration; scene.duration = Math.max(3, result.duration + 0.5); }
         scene.wordTimings = undefined;
         await db.scene.update({ where: { id: scene.id }, data: { audioPath: `audio/${filename}`, duration: scene.duration } });
-        await mergeSceneAudio(id, new Map([[scene.id, { narration: scene.narration, resetCaptions: true, audio: { audioSrc: scene.audioSrc, audioKey: scene.audioKey, audioDuration: scene.audioDuration, duration: scene.duration, wordTimings: scene.wordTimings, pronunciationWarnings: scene.pronunciationWarnings } }]]));
+        await mergeSceneAudio(id, new Map([[scene.id, { narration: scene.narration, resetCaptions: true, audio: { audioSrc: scene.audioSrc, audioKey: scene.audioKey, audioDuration: scene.audioDuration, duration: scene.duration, wordTimings: scene.wordTimings, pronunciationWarnings: scene.pronunciationWarnings } }]]), { jobId: job.id });
         pendingAlignments.push({ sceneId: scene.id, narration: scene.narration, audioPath: publicPath, audioSrc: scene.audioSrc!, title: scene.title ?? '未命名场景' });
         completedScenes += 1;
         await reportProgress(batchIndex);
@@ -301,13 +366,13 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const pronunciationNote = [...new Set(targetScenes.flatMap(scene => scene.pronunciationWarnings ?? []))].join('；');
     const generatedMessage = generatedScene ? `场景「${generatedScene.title ?? '未命名'}」语音已生成` : '逐场景语音已生成';
     if (pendingAlignments.length === 0) {
-      const persisted = await mergeSceneAudio(id, new Map(), { status: 'awaiting_review' });
-      await db.job.update({ where: { id: job.id }, data: { status: 'completed', stage: 'awaiting_review', sceneId: null, progress: JSON.stringify({ message: `${batchCount} 批语音已生成 (${targetScenes.length}/${targetScenes.length} 个场景)`, batchIndex: batchCount, batchCount, completedScenes: targetScenes.length, totalScenes: targetScenes.length, percent: 100 }) } });
+      const persisted = await mergeSceneAudio(id, new Map(), { status: 'awaiting_review', jobId: job.id });
+      await db.job.updateMany({ where: { id: job.id, status: 'running' }, data: { status: 'completed', stage: 'awaiting_review', sceneId: null, progress: JSON.stringify({ message: `${batchCount} 批语音已生成 (${targetScenes.length}/${targetScenes.length} 个场景)`, batchIndex: batchCount, batchCount, completedScenes: targetScenes.length, totalScenes: targetScenes.length, percent: 100 }) } });
       return NextResponse.json({ storyboard: persisted ?? storyboard, message: `${generatedMessage}${pronunciationNote ? `；${pronunciationNote}` : ''}` });
     }
 
-    await db.job.update({
-      where: { id: job.id },
+    await db.job.updateMany({
+      where: { id: job.id, status: 'running' },
       data: {
         stage: 'aligning_captions',
         sceneId: null,
@@ -324,10 +389,14 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         }),
       },
     });
-    const persisted = await mergeSceneAudio(id, new Map(), { status: 'generating_audio' });
+    const persisted = await mergeSceneAudio(id, new Map(), { status: 'generating_audio', jobId: job.id });
     after(() => finishCaptionAlignment({ projectId: id, jobId: job.id, service, pending: pendingAlignments, sceneCount: targetScenes.length, batchCount }));
     return NextResponse.json({ storyboard: persisted ?? storyboard, message: `${generatedMessage}；逐词字幕正在后台补齐${pronunciationNote ? `；${pronunciationNote}` : ''}` });
   } catch (error) {
+    if (error instanceof RunEndedError) return NextResponse.json({ error: error.message }, { status: 409 });
+    // #191: scenes synthesized before the failure were saved with their word timings cleared. Align
+    // them in the background anyway; the synthesis job keeps its failed status.
+    if (pendingAlignments.length) after(() => alignAfterFailure(id, service, [...pendingAlignments]));
     const rawMessage = error instanceof Error ? error.message : '语音生成失败';
     // FileNotFoundError contains the substring "NotFound"; don't mistake a
     // Python inference error for a network/DNS failure.
@@ -335,6 +404,11 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const message = isConnectionError
       ? `无法连接本地 Python 语音服务（${service}）：${rawMessage}。请确认 http://127.0.0.1:8000/health 可正常返回。`
       : rawMessage;
-    await db.job.update({ where: { id: job.id }, data: { status: 'failed', stage: 'generating_audio', error: message } }); await db.project.update({ where: { id }, data: { status: sceneId ? 'awaiting_review' : 'failed' } }); return NextResponse.json({ error: message, completedScenes: storyboard.scenes.filter(s => s.audioSrc).length }, { status: 503 });
+    // Only the run that still owns the job may fail it and release the project.
+    const closed = await db.job.updateMany({ where: { id: job.id, status: 'running' }, data: { status: 'failed', stage: 'generating_audio', error: message } });
+    if (closed.count) await db.project.update({ where: { id }, data: { status: sceneId ? 'awaiting_review' : 'failed' } });
+    return NextResponse.json({ error: message, completedScenes: storyboard.scenes.filter(s => s.audioSrc).length }, { status: 503 });
+  } finally {
+    stopHeartbeat();
   }
 }
