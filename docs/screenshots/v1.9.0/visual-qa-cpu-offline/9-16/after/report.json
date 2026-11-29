@@ -1,0 +1,2143 @@
+{
+  "version": 1,
+  "phase": "post-render",
+  "checkedScenes": 2,
+  "evidenceFrames": 40,
+  "findings": [],
+  "autoFixRounds": 0,
+  "staticFallbacks": [],
+  "audioWarnings": [],
+  "completed": true,
+  "qualityPassed": true,
+  "captureWarnings": [],
+  "preflight": {
+    "version": 1,
+    "phase": "preflight",
+    "checkedScenes": 2,
+    "evidenceFrames": 0,
+    "findings": [],
+    "autoFixRounds": 0,
+    "staticFallbacks": []
+  },
+  "evidence": {
+    "layout": [
+      {
+        "sceneId": "qa-dense-flow",
+        "beatId": "density-1",
+        "targetId": "scene-title",
+        "frame": 0,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000000.png",
+        "elementType": "text",
+        "bounds": {
+          "x": 0.06999421296296296,
+          "y": 0.3844482421875,
+          "width": 0.860011574074074,
+          "height": 0.027408854166666666
+        },
+        "fontSizePx": 47,
+        "contrastRatio": 18.08,
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-dense-flow",
+        "beatId": "density-1",
+        "targetId": "timeline-1",
+        "frame": 0,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000000.png",
+        "elementType": "text",
+        "bounds": {
+          "x": 0.09036458333333333,
+          "y": 0.4550862630208333,
+          "width": 0.8183449074074074,
+          "height": 0.014583333333333334
+        },
+        "fontSizePx": 20,
+        "contrastRatio": 12.12,
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-dense-flow",
+        "beatId": "density-1",
+        "targetId": "timeline-1",
+        "frame": 0,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000000.png",
+        "elementType": "text",
+        "bounds": {
+          "x": 0.09036458333333333,
+          "y": 0.47591959635416664,
+          "width": 0.8183449074074074,
+          "height": 0.016609700520833333
+        },
+        "fontSizePx": 22,
+        "contrastRatio": 18.08,
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-dense-flow",
+        "beatId": "density-1",
+        "targetId": "scene-title",
+        "frame": 1,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000001.png",
+        "elementType": "text",
+        "bounds": {
+          "x": 0.06999421296296296,
+          "y": 0.3844482421875,
+          "width": 0.860011574074074,
+          "height": 0.027408854166666666
+        },
+        "fontSizePx": 47,
+        "contrastRatio": 18.08,
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-dense-flow",
+        "beatId": "density-1",
+        "targetId": "timeline-1",
+        "frame": 1,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000001.png",
+        "elementType": "text",
+        "bounds": {
+          "x": 0.09036458333333333,
+          "y": 0.4550862630208333,
+          "width": 0.8183449074074074,
+          "height": 0.014583333333333334
+        },
+        "fontSizePx": 20,
+        "contrastRatio": 12.12,
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-dense-flow",
+        "beatId": "density-1",
+        "targetId": "timeline-1",
+        "frame": 1,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000001.png",
+        "elementType": "text",
+        "bounds": {
+          "x": 0.09036458333333333,
+          "y": 0.47591959635416664,
+          "width": 0.8183449074074074,
+          "height": 0.016609700520833333
+        },
+        "fontSizePx": 22,
+        "contrastRatio": 18.08,
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-dense-flow",
+        "beatId": "density-1",
+        "targetId": "scene-title",
+        "frame": 37,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000037.png",
+        "elementType": "text",
+        "bounds": {
+          "x": 0.06999421296296296,
+          "y": 0.3844482421875,
+          "width": 0.860011574074074,
+          "height": 0.027408854166666666
+        },
+        "fontSizePx": 47,
+        "contrastRatio": 18.08,
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-dense-flow",
+        "beatId": "density-1",
+        "targetId": "timeline-1",
+        "frame": 37,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000037.png",
+        "elementType": "text",
+        "bounds": {
+          "x": 0.09036458333333333,
+          "y": 0.4550862630208333,
+          "width": 0.8183449074074074,
+          "height": 0.014583333333333334
+        },
+        "fontSizePx": 20,
+        "contrastRatio": 12.12,
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-dense-flow",
+        "beatId": "density-1",
+        "targetId": "timeline-1",
+        "frame": 37,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000037.png",
+        "elementType": "text",
+        "bounds": {
+          "x": 0.09036458333333333,
+          "y": 0.47591959635416664,
+          "width": 0.8183449074074074,
+          "height": 0.016609700520833333
+        },
+        "fontSizePx": 22,
+        "contrastRatio": 18.08,
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-dense-flow",
+        "beatId": "density-2",
+        "targetId": "scene-title",
+        "frame": 38,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000038.png",
+        "elementType": "text",
+        "bounds": {
+          "x": 0.06999421296296296,
+          "y": 0.3844482421875,
+          "width": 0.860011574074074,
+          "height": 0.027408854166666666
+        },
+        "fontSizePx": 47,
+        "contrastRatio": 18.08,
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-dense-flow",
+        "beatId": "density-2",
+        "targetId": "timeline-2",
+        "frame": 38,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000038.png",
+        "elementType": "text",
+        "bounds": {
+          "x": 0.09036458333333333,
+          "y": 0.4550862630208333,
+          "width": 0.8183449074074074,
+          "height": 0.014583333333333334
+        },
+        "fontSizePx": 20,
+        "contrastRatio": 12.12,
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-dense-flow",
+        "beatId": "density-2",
+        "targetId": "timeline-2",
+        "frame": 38,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000038.png",
+        "elementType": "text",
+        "bounds": {
+          "x": 0.09036458333333333,
+          "y": 0.47591959635416664,
+          "width": 0.8183449074074074,
+          "height": 0.016609700520833333
+        },
+        "fontSizePx": 22,
+        "contrastRatio": 18.08,
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-dense-flow",
+        "beatId": "density-2",
+        "targetId": "scene-title",
+        "frame": 74,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000074.png",
+        "elementType": "text",
+        "bounds": {
+          "x": 0.06999421296296296,
+          "y": 0.3844482421875,
+          "width": 0.860011574074074,
+          "height": 0.027408854166666666
+        },
+        "fontSizePx": 47,
+        "contrastRatio": 18.08,
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-dense-flow",
+        "beatId": "density-2",
+        "targetId": "timeline-2",
+        "frame": 74,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000074.png",
+        "elementType": "text",
+        "bounds": {
+          "x": 0.09036458333333333,
+          "y": 0.4550862630208333,
+          "width": 0.8183449074074074,
+          "height": 0.014583333333333334
+        },
+        "fontSizePx": 20,
+        "contrastRatio": 12.12,
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-dense-flow",
+        "beatId": "density-2",
+        "targetId": "timeline-2",
+        "frame": 74,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000074.png",
+        "elementType": "text",
+        "bounds": {
+          "x": 0.09036458333333333,
+          "y": 0.47591959635416664,
+          "width": 0.8183449074074074,
+          "height": 0.016609700520833333
+        },
+        "fontSizePx": 22,
+        "contrastRatio": 18.08,
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-dense-flow",
+        "beatId": "density-3",
+        "targetId": "scene-title",
+        "frame": 75,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000075.png",
+        "elementType": "text",
+        "bounds": {
+          "x": 0.06999421296296296,
+          "y": 0.3844482421875,
+          "width": 0.860011574074074,
+          "height": 0.027408854166666666
+        },
+        "fontSizePx": 47,
+        "contrastRatio": 18.08,
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-dense-flow",
+        "beatId": "density-3",
+        "targetId": "timeline-3",
+        "frame": 75,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000075.png",
+        "elementType": "text",
+        "bounds": {
+          "x": 0.09036458333333333,
+          "y": 0.4550862630208333,
+          "width": 0.8183449074074074,
+          "height": 0.014583333333333334
+        },
+        "fontSizePx": 20,
+        "contrastRatio": 12.12,
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-dense-flow",
+        "beatId": "density-3",
+        "targetId": "timeline-3",
+        "frame": 75,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000075.png",
+        "elementType": "text",
+        "bounds": {
+          "x": 0.09036458333333333,
+          "y": 0.47591959635416664,
+          "width": 0.8183449074074074,
+          "height": 0.016609700520833333
+        },
+        "fontSizePx": 22,
+        "contrastRatio": 18.08,
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-dense-flow",
+        "beatId": "density-3",
+        "targetId": "scene-title",
+        "frame": 112,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000112.png",
+        "elementType": "text",
+        "bounds": {
+          "x": 0.06999421296296296,
+          "y": 0.3844482421875,
+          "width": 0.860011574074074,
+          "height": 0.027408854166666666
+        },
+        "fontSizePx": 47,
+        "contrastRatio": 18.08,
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-dense-flow",
+        "beatId": "density-3",
+        "targetId": "timeline-3",
+        "frame": 112,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000112.png",
+        "elementType": "text",
+        "bounds": {
+          "x": 0.09036458333333333,
+          "y": 0.4550862630208333,
+          "width": 0.8183449074074074,
+          "height": 0.014583333333333334
+        },
+        "fontSizePx": 20,
+        "contrastRatio": 12.12,
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-dense-flow",
+        "beatId": "density-3",
+        "targetId": "timeline-3",
+        "frame": 112,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000112.png",
+        "elementType": "text",
+        "bounds": {
+          "x": 0.09036458333333333,
+          "y": 0.47591959635416664,
+          "width": 0.8183449074074074,
+          "height": 0.016609700520833333
+        },
+        "fontSizePx": 22,
+        "contrastRatio": 18.08,
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-dense-flow",
+        "beatId": "density-4",
+        "targetId": "scene-title",
+        "frame": 113,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000113.png",
+        "elementType": "text",
+        "bounds": {
+          "x": 0.06999421296296296,
+          "y": 0.3844482421875,
+          "width": 0.860011574074074,
+          "height": 0.027408854166666666
+        },
+        "fontSizePx": 47,
+        "contrastRatio": 18.08,
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-dense-flow",
+        "beatId": "density-4",
+        "targetId": "timeline-4",
+        "frame": 113,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000113.png",
+        "elementType": "text",
+        "bounds": {
+          "x": 0.09036458333333333,
+          "y": 0.4550862630208333,
+          "width": 0.8183449074074074,
+          "height": 0.014583333333333334
+        },
+        "fontSizePx": 20,
+        "contrastRatio": 12.12,
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-dense-flow",
+        "beatId": "density-4",
+        "targetId": "timeline-4",
+        "frame": 113,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000113.png",
+        "elementType": "text",
+        "bounds": {
+          "x": 0.09036458333333333,
+          "y": 0.47591959635416664,
+          "width": 0.8183449074074074,
+          "height": 0.016609700520833333
+        },
+        "fontSizePx": 22,
+        "contrastRatio": 18.08,
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-dense-flow",
+        "beatId": "density-4",
+        "targetId": "scene-title",
+        "frame": 149,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000149.png",
+        "elementType": "text",
+        "bounds": {
+          "x": 0.06999421296296296,
+          "y": 0.3844482421875,
+          "width": 0.860011574074074,
+          "height": 0.027408854166666666
+        },
+        "fontSizePx": 47,
+        "contrastRatio": 18.08,
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-dense-flow",
+        "beatId": "density-4",
+        "targetId": "timeline-4",
+        "frame": 149,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000149.png",
+        "elementType": "text",
+        "bounds": {
+          "x": 0.09036458333333333,
+          "y": 0.4550862630208333,
+          "width": 0.8183449074074074,
+          "height": 0.014583333333333334
+        },
+        "fontSizePx": 20,
+        "contrastRatio": 12.12,
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-dense-flow",
+        "beatId": "density-4",
+        "targetId": "timeline-4",
+        "frame": 149,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000149.png",
+        "elementType": "text",
+        "bounds": {
+          "x": 0.09036458333333333,
+          "y": 0.47591959635416664,
+          "width": 0.8183449074074074,
+          "height": 0.016609700520833333
+        },
+        "fontSizePx": 22,
+        "contrastRatio": 18.08,
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-dense-flow",
+        "beatId": "density-5",
+        "targetId": "scene-title",
+        "frame": 150,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000150.png",
+        "elementType": "text",
+        "bounds": {
+          "x": 0.06999421296296296,
+          "y": 0.3844482421875,
+          "width": 0.860011574074074,
+          "height": 0.027408854166666666
+        },
+        "fontSizePx": 47,
+        "contrastRatio": 18.08,
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-dense-flow",
+        "beatId": "density-5",
+        "targetId": "timeline-5",
+        "frame": 150,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000150.png",
+        "elementType": "text",
+        "bounds": {
+          "x": 0.09036458333333333,
+          "y": 0.4550862630208333,
+          "width": 0.8183449074074074,
+          "height": 0.014583333333333334
+        },
+        "fontSizePx": 20,
+        "contrastRatio": 12.12,
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-dense-flow",
+        "beatId": "density-5",
+        "targetId": "timeline-5",
+        "frame": 150,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000150.png",
+        "elementType": "text",
+        "bounds": {
+          "x": 0.09036458333333333,
+          "y": 0.47591959635416664,
+          "width": 0.8183449074074074,
+          "height": 0.016609700520833333
+        },
+        "fontSizePx": 22,
+        "contrastRatio": 18.08,
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-dense-flow",
+        "beatId": "density-5",
+        "targetId": "scene-title",
+        "frame": 187,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000187.png",
+        "elementType": "text",
+        "bounds": {
+          "x": 0.06999421296296296,
+          "y": 0.3844482421875,
+          "width": 0.860011574074074,
+          "height": 0.027408854166666666
+        },
+        "fontSizePx": 47,
+        "contrastRatio": 18.08,
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-dense-flow",
+        "beatId": "density-5",
+        "targetId": "timeline-5",
+        "frame": 187,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000187.png",
+        "elementType": "text",
+        "bounds": {
+          "x": 0.09036458333333333,
+          "y": 0.4550862630208333,
+          "width": 0.8183449074074074,
+          "height": 0.014583333333333334
+        },
+        "fontSizePx": 20,
+        "contrastRatio": 12.12,
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-dense-flow",
+        "beatId": "density-5",
+        "targetId": "timeline-5",
+        "frame": 187,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000187.png",
+        "elementType": "text",
+        "bounds": {
+          "x": 0.09036458333333333,
+          "y": 0.47591959635416664,
+          "width": 0.8183449074074074,
+          "height": 0.016609700520833333
+        },
+        "fontSizePx": 22,
+        "contrastRatio": 18.08,
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-dense-flow",
+        "beatId": "density-6",
+        "targetId": "scene-title",
+        "frame": 188,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000188.png",
+        "elementType": "text",
+        "bounds": {
+          "x": 0.06999421296296296,
+          "y": 0.3844482421875,
+          "width": 0.860011574074074,
+          "height": 0.027408854166666666
+        },
+        "fontSizePx": 47,
+        "contrastRatio": 18.08,
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-dense-flow",
+        "beatId": "density-6",
+        "targetId": "timeline-6",
+        "frame": 188,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000188.png",
+        "elementType": "text",
+        "bounds": {
+          "x": 0.09036458333333333,
+          "y": 0.4550862630208333,
+          "width": 0.8183449074074074,
+          "height": 0.014583333333333334
+        },
+        "fontSizePx": 20,
+        "contrastRatio": 12.12,
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-dense-flow",
+        "beatId": "density-6",
+        "targetId": "timeline-6",
+        "frame": 188,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000188.png",
+        "elementType": "text",
+        "bounds": {
+          "x": 0.09036458333333333,
+          "y": 0.47591959635416664,
+          "width": 0.8183449074074074,
+          "height": 0.016609700520833333
+        },
+        "fontSizePx": 22,
+        "contrastRatio": 18.08,
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-dense-flow",
+        "beatId": "density-6",
+        "targetId": "scene-title",
+        "frame": 224,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000224.png",
+        "elementType": "text",
+        "bounds": {
+          "x": 0.06999421296296296,
+          "y": 0.3844482421875,
+          "width": 0.860011574074074,
+          "height": 0.027408854166666666
+        },
+        "fontSizePx": 47,
+        "contrastRatio": 18.08,
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-dense-flow",
+        "beatId": "density-6",
+        "targetId": "timeline-6",
+        "frame": 224,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000224.png",
+        "elementType": "text",
+        "bounds": {
+          "x": 0.09036458333333333,
+          "y": 0.4550862630208333,
+          "width": 0.8183449074074074,
+          "height": 0.014583333333333334
+        },
+        "fontSizePx": 20,
+        "contrastRatio": 12.12,
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-dense-flow",
+        "beatId": "density-6",
+        "targetId": "timeline-6",
+        "frame": 224,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000224.png",
+        "elementType": "text",
+        "bounds": {
+          "x": 0.09036458333333333,
+          "y": 0.47591959635416664,
+          "width": 0.8183449074074074,
+          "height": 0.016609700520833333
+        },
+        "fontSizePx": 22,
+        "contrastRatio": 18.08,
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-dense-flow",
+        "beatId": "density-7",
+        "targetId": "scene-title",
+        "frame": 225,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000225.png",
+        "elementType": "text",
+        "bounds": {
+          "x": 0.06999421296296296,
+          "y": 0.3844482421875,
+          "width": 0.860011574074074,
+          "height": 0.027408854166666666
+        },
+        "fontSizePx": 47,
+        "contrastRatio": 18.08,
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-dense-flow",
+        "beatId": "density-7",
+        "targetId": "timeline-7",
+        "frame": 225,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000225.png",
+        "elementType": "text",
+        "bounds": {
+          "x": 0.09036458333333333,
+          "y": 0.4550862630208333,
+          "width": 0.8183449074074074,
+          "height": 0.014583333333333334
+        },
+        "fontSizePx": 20,
+        "contrastRatio": 12.12,
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-dense-flow",
+        "beatId": "density-7",
+        "targetId": "timeline-7",
+        "frame": 225,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000225.png",
+        "elementType": "text",
+        "bounds": {
+          "x": 0.09036458333333333,
+          "y": 0.47591959635416664,
+          "width": 0.8183449074074074,
+          "height": 0.016609700520833333
+        },
+        "fontSizePx": 22,
+        "contrastRatio": 18.08,
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-dense-flow",
+        "beatId": "density-7",
+        "targetId": "scene-title",
+        "frame": 262,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000262.png",
+        "elementType": "text",
+        "bounds": {
+          "x": 0.06999421296296296,
+          "y": 0.3844482421875,
+          "width": 0.860011574074074,
+          "height": 0.027408854166666666
+        },
+        "fontSizePx": 47,
+        "contrastRatio": 18.08,
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-dense-flow",
+        "beatId": "density-7",
+        "targetId": "timeline-7",
+        "frame": 262,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000262.png",
+        "elementType": "text",
+        "bounds": {
+          "x": 0.09036458333333333,
+          "y": 0.4550862630208333,
+          "width": 0.8183449074074074,
+          "height": 0.014583333333333334
+        },
+        "fontSizePx": 20,
+        "contrastRatio": 12.12,
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-dense-flow",
+        "beatId": "density-7",
+        "targetId": "timeline-7",
+        "frame": 262,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000262.png",
+        "elementType": "text",
+        "bounds": {
+          "x": 0.09036458333333333,
+          "y": 0.47591959635416664,
+          "width": 0.8183449074074074,
+          "height": 0.016609700520833333
+        },
+        "fontSizePx": 22,
+        "contrastRatio": 18.08,
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-dense-flow",
+        "beatId": "density-8",
+        "targetId": "scene-title",
+        "frame": 263,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000263.png",
+        "elementType": "text",
+        "bounds": {
+          "x": 0.06999421296296296,
+          "y": 0.3844482421875,
+          "width": 0.860011574074074,
+          "height": 0.027408854166666666
+        },
+        "fontSizePx": 47,
+        "contrastRatio": 18.08,
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-dense-flow",
+        "beatId": "density-8",
+        "targetId": "timeline-8",
+        "frame": 263,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000263.png",
+        "elementType": "text",
+        "bounds": {
+          "x": 0.09036458333333333,
+          "y": 0.4550862630208333,
+          "width": 0.8183449074074074,
+          "height": 0.014583333333333334
+        },
+        "fontSizePx": 20,
+        "contrastRatio": 12.12,
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-dense-flow",
+        "beatId": "density-8",
+        "targetId": "timeline-8",
+        "frame": 263,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000263.png",
+        "elementType": "text",
+        "bounds": {
+          "x": 0.09036458333333333,
+          "y": 0.47591959635416664,
+          "width": 0.8183449074074074,
+          "height": 0.016609700520833333
+        },
+        "fontSizePx": 22,
+        "contrastRatio": 18.08,
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-dense-flow",
+        "beatId": "density-8",
+        "targetId": "scene-title",
+        "frame": 299,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000299.png",
+        "elementType": "text",
+        "bounds": {
+          "x": 0.06999421296296296,
+          "y": 0.3844482421875,
+          "width": 0.860011574074074,
+          "height": 0.027408854166666666
+        },
+        "fontSizePx": 47,
+        "contrastRatio": 18.08,
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-dense-flow",
+        "beatId": "density-8",
+        "targetId": "timeline-8",
+        "frame": 299,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000299.png",
+        "elementType": "text",
+        "bounds": {
+          "x": 0.09036458333333333,
+          "y": 0.4550862630208333,
+          "width": 0.8183449074074074,
+          "height": 0.014583333333333334
+        },
+        "fontSizePx": 20,
+        "contrastRatio": 12.12,
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-dense-flow",
+        "beatId": "density-8",
+        "targetId": "timeline-8",
+        "frame": 299,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000299.png",
+        "elementType": "text",
+        "bounds": {
+          "x": 0.09036458333333333,
+          "y": 0.47591959635416664,
+          "width": 0.8183449074074074,
+          "height": 0.016609700520833333
+        },
+        "fontSizePx": 22,
+        "contrastRatio": 18.08,
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-dense-flow",
+        "beatId": "density-9",
+        "targetId": "scene-title",
+        "frame": 300,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000300.png",
+        "elementType": "text",
+        "bounds": {
+          "x": 0.06999421296296296,
+          "y": 0.3844482421875,
+          "width": 0.860011574074074,
+          "height": 0.027408854166666666
+        },
+        "fontSizePx": 47,
+        "contrastRatio": 18.08,
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-dense-flow",
+        "beatId": "density-9",
+        "targetId": "timeline-9",
+        "frame": 300,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000300.png",
+        "elementType": "text",
+        "bounds": {
+          "x": 0.09036458333333333,
+          "y": 0.4550862630208333,
+          "width": 0.8183449074074074,
+          "height": 0.014583333333333334
+        },
+        "fontSizePx": 20,
+        "contrastRatio": 12.12,
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-dense-flow",
+        "beatId": "density-9",
+        "targetId": "timeline-9",
+        "frame": 300,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000300.png",
+        "elementType": "text",
+        "bounds": {
+          "x": 0.09036458333333333,
+          "y": 0.47591959635416664,
+          "width": 0.8183449074074074,
+          "height": 0.016609700520833333
+        },
+        "fontSizePx": 22,
+        "contrastRatio": 18.08,
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-dense-flow",
+        "beatId": "density-9",
+        "targetId": "scene-title",
+        "frame": 337,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000337.png",
+        "elementType": "text",
+        "bounds": {
+          "x": 0.06999421296296296,
+          "y": 0.3844482421875,
+          "width": 0.860011574074074,
+          "height": 0.027408854166666666
+        },
+        "fontSizePx": 47,
+        "contrastRatio": 18.08,
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-dense-flow",
+        "beatId": "density-9",
+        "targetId": "timeline-9",
+        "frame": 337,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000337.png",
+        "elementType": "text",
+        "bounds": {
+          "x": 0.09036458333333333,
+          "y": 0.4550862630208333,
+          "width": 0.8183449074074074,
+          "height": 0.014583333333333334
+        },
+        "fontSizePx": 20,
+        "contrastRatio": 12.12,
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-dense-flow",
+        "beatId": "density-9",
+        "targetId": "timeline-9",
+        "frame": 337,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000337.png",
+        "elementType": "text",
+        "bounds": {
+          "x": 0.09036458333333333,
+          "y": 0.47591959635416664,
+          "width": 0.8183449074074074,
+          "height": 0.016609700520833333
+        },
+        "fontSizePx": 22,
+        "contrastRatio": 18.08,
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-dense-flow",
+        "beatId": "density-10",
+        "targetId": "scene-title",
+        "frame": 338,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000338.png",
+        "elementType": "text",
+        "bounds": {
+          "x": 0.06999421296296296,
+          "y": 0.3844482421875,
+          "width": 0.860011574074074,
+          "height": 0.027408854166666666
+        },
+        "fontSizePx": 47,
+        "contrastRatio": 18.08,
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-dense-flow",
+        "beatId": "density-10",
+        "targetId": "timeline-10",
+        "frame": 338,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000338.png",
+        "elementType": "text",
+        "bounds": {
+          "x": 0.09036458333333333,
+          "y": 0.4550862630208333,
+          "width": 0.8183449074074074,
+          "height": 0.014583333333333334
+        },
+        "fontSizePx": 20,
+        "contrastRatio": 12.12,
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-dense-flow",
+        "beatId": "density-10",
+        "targetId": "timeline-10",
+        "frame": 338,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000338.png",
+        "elementType": "text",
+        "bounds": {
+          "x": 0.09036458333333333,
+          "y": 0.47591959635416664,
+          "width": 0.8183449074074074,
+          "height": 0.016609700520833333
+        },
+        "fontSizePx": 22,
+        "contrastRatio": 18.08,
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-dense-flow",
+        "beatId": "density-10",
+        "targetId": "scene-title",
+        "frame": 374,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000374.png",
+        "elementType": "text",
+        "bounds": {
+          "x": 0.06999421296296296,
+          "y": 0.3844482421875,
+          "width": 0.860011574074074,
+          "height": 0.027408854166666666
+        },
+        "fontSizePx": 47,
+        "contrastRatio": 18.08,
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-dense-flow",
+        "beatId": "density-10",
+        "targetId": "timeline-10",
+        "frame": 374,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000374.png",
+        "elementType": "text",
+        "bounds": {
+          "x": 0.09036458333333333,
+          "y": 0.4550862630208333,
+          "width": 0.8183449074074074,
+          "height": 0.014583333333333334
+        },
+        "fontSizePx": 20,
+        "contrastRatio": 12.12,
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-dense-flow",
+        "beatId": "density-10",
+        "targetId": "timeline-10",
+        "frame": 374,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000374.png",
+        "elementType": "text",
+        "bounds": {
+          "x": 0.09036458333333333,
+          "y": 0.47591959635416664,
+          "width": 0.8183449074074074,
+          "height": 0.016609700520833333
+        },
+        "fontSizePx": 22,
+        "contrastRatio": 18.08,
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-dense-flow",
+        "beatId": "density-11",
+        "targetId": "scene-title",
+        "frame": 375,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000375.png",
+        "elementType": "text",
+        "bounds": {
+          "x": 0.06999421296296296,
+          "y": 0.3844482421875,
+          "width": 0.860011574074074,
+          "height": 0.027408854166666666
+        },
+        "fontSizePx": 47,
+        "contrastRatio": 18.08,
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-dense-flow",
+        "beatId": "density-11",
+        "targetId": "timeline-11",
+        "frame": 375,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000375.png",
+        "elementType": "text",
+        "bounds": {
+          "x": 0.09036458333333333,
+          "y": 0.4550862630208333,
+          "width": 0.8183449074074074,
+          "height": 0.014583333333333334
+        },
+        "fontSizePx": 20,
+        "contrastRatio": 12.12,
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-dense-flow",
+        "beatId": "density-11",
+        "targetId": "timeline-11",
+        "frame": 375,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000375.png",
+        "elementType": "text",
+        "bounds": {
+          "x": 0.09036458333333333,
+          "y": 0.47591959635416664,
+          "width": 0.8183449074074074,
+          "height": 0.016609700520833333
+        },
+        "fontSizePx": 22,
+        "contrastRatio": 18.08,
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-dense-flow",
+        "beatId": "density-11",
+        "targetId": "scene-title",
+        "frame": 412,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000412.png",
+        "elementType": "text",
+        "bounds": {
+          "x": 0.06999421296296296,
+          "y": 0.3844482421875,
+          "width": 0.860011574074074,
+          "height": 0.027408854166666666
+        },
+        "fontSizePx": 47,
+        "contrastRatio": 18.08,
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-dense-flow",
+        "beatId": "density-11",
+        "targetId": "timeline-11",
+        "frame": 412,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000412.png",
+        "elementType": "text",
+        "bounds": {
+          "x": 0.09036458333333333,
+          "y": 0.4550862630208333,
+          "width": 0.8183449074074074,
+          "height": 0.014583333333333334
+        },
+        "fontSizePx": 20,
+        "contrastRatio": 12.12,
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-dense-flow",
+        "beatId": "density-11",
+        "targetId": "timeline-11",
+        "frame": 412,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000412.png",
+        "elementType": "text",
+        "bounds": {
+          "x": 0.09036458333333333,
+          "y": 0.47591959635416664,
+          "width": 0.8183449074074074,
+          "height": 0.016609700520833333
+        },
+        "fontSizePx": 22,
+        "contrastRatio": 18.08,
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-dense-flow",
+        "beatId": "density-12",
+        "targetId": "scene-title",
+        "frame": 413,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000413.png",
+        "elementType": "text",
+        "bounds": {
+          "x": 0.06999421296296296,
+          "y": 0.3844482421875,
+          "width": 0.860011574074074,
+          "height": 0.027408854166666666
+        },
+        "fontSizePx": 47,
+        "contrastRatio": 18.08,
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-dense-flow",
+        "beatId": "density-12",
+        "targetId": "timeline-12",
+        "frame": 413,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000413.png",
+        "elementType": "text",
+        "bounds": {
+          "x": 0.09036458333333333,
+          "y": 0.4550862630208333,
+          "width": 0.8183449074074074,
+          "height": 0.014583333333333334
+        },
+        "fontSizePx": 20,
+        "contrastRatio": 12.12,
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-dense-flow",
+        "beatId": "density-12",
+        "targetId": "timeline-12",
+        "frame": 413,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000413.png",
+        "elementType": "text",
+        "bounds": {
+          "x": 0.09036458333333333,
+          "y": 0.47591959635416664,
+          "width": 0.8183449074074074,
+          "height": 0.016609700520833333
+        },
+        "fontSizePx": 22,
+        "contrastRatio": 18.08,
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-dense-flow",
+        "beatId": "density-12",
+        "targetId": "scene-title",
+        "frame": 434,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000434.png",
+        "elementType": "text",
+        "bounds": {
+          "x": 0.06999421296296296,
+          "y": 0.3844482421875,
+          "width": 0.860011574074074,
+          "height": 0.027408854166666666
+        },
+        "fontSizePx": 47,
+        "contrastRatio": 18.08,
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-dense-flow",
+        "beatId": "density-12",
+        "targetId": "timeline-12",
+        "frame": 434,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000434.png",
+        "elementType": "text",
+        "bounds": {
+          "x": 0.09036458333333333,
+          "y": 0.4550862630208333,
+          "width": 0.8183449074074074,
+          "height": 0.014583333333333334
+        },
+        "fontSizePx": 20,
+        "contrastRatio": 12.12,
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-dense-flow",
+        "beatId": "density-12",
+        "targetId": "timeline-12",
+        "frame": 434,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000434.png",
+        "elementType": "text",
+        "bounds": {
+          "x": 0.09036458333333333,
+          "y": 0.47591959635416664,
+          "width": 0.8183449074074074,
+          "height": 0.016609700520833333
+        },
+        "fontSizePx": 22,
+        "contrastRatio": 18.08,
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-dense-flow",
+        "beatId": "density-12",
+        "targetId": "scene-title",
+        "frame": 435,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000435.png",
+        "elementType": "text",
+        "bounds": {
+          "x": 0.06999421296296296,
+          "y": 0.3844482421875,
+          "width": 0.860011574074074,
+          "height": 0.027408854166666666
+        },
+        "fontSizePx": 47,
+        "contrastRatio": 18.08,
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-dense-flow",
+        "beatId": "density-12",
+        "targetId": "timeline-12",
+        "frame": 435,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000435.png",
+        "elementType": "text",
+        "bounds": {
+          "x": 0.09036458333333333,
+          "y": 0.4550862630208333,
+          "width": 0.8183449074074074,
+          "height": 0.014583333333333334
+        },
+        "fontSizePx": 20,
+        "contrastRatio": 12.12,
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-dense-flow",
+        "beatId": "density-12",
+        "targetId": "timeline-12",
+        "frame": 435,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000435.png",
+        "elementType": "text",
+        "bounds": {
+          "x": 0.09036458333333333,
+          "y": 0.47591959635416664,
+          "width": 0.8183449074074074,
+          "height": 0.016609700520833333
+        },
+        "fontSizePx": 22,
+        "contrastRatio": 18.08,
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-dense-flow",
+        "beatId": "density-12",
+        "targetId": "scene-title",
+        "frame": 441,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000441.png",
+        "elementType": "text",
+        "bounds": {
+          "x": 0.06999421296296296,
+          "y": 0.3844482421875,
+          "width": 0.860011574074074,
+          "height": 0.027408854166666666
+        },
+        "fontSizePx": 47,
+        "contrastRatio": 18.08,
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-dense-flow",
+        "beatId": "density-12",
+        "targetId": "timeline-12",
+        "frame": 441,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000441.png",
+        "elementType": "text",
+        "bounds": {
+          "x": 0.09036458333333333,
+          "y": 0.4550862630208333,
+          "width": 0.8183449074074074,
+          "height": 0.014583333333333334
+        },
+        "fontSizePx": 20,
+        "contrastRatio": 12.12,
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-dense-flow",
+        "beatId": "density-12",
+        "targetId": "timeline-12",
+        "frame": 441,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000441.png",
+        "elementType": "text",
+        "bounds": {
+          "x": 0.09036458333333333,
+          "y": 0.47591959635416664,
+          "width": 0.8183449074074074,
+          "height": 0.016609700520833333
+        },
+        "fontSizePx": 22,
+        "contrastRatio": 18.08,
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-dense-flow",
+        "beatId": "density-12",
+        "targetId": "scene-title",
+        "frame": 442,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000442.png",
+        "elementType": "text",
+        "bounds": {
+          "x": 0.06999421296296296,
+          "y": 0.3844482421875,
+          "width": 0.860011574074074,
+          "height": 0.027408854166666666
+        },
+        "fontSizePx": 47,
+        "contrastRatio": 18.08,
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-dense-flow",
+        "beatId": "density-12",
+        "targetId": "timeline-12",
+        "frame": 442,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000442.png",
+        "elementType": "text",
+        "bounds": {
+          "x": 0.09036458333333333,
+          "y": 0.4550862630208333,
+          "width": 0.8183449074074074,
+          "height": 0.014583333333333334
+        },
+        "fontSizePx": 20,
+        "contrastRatio": 12.12,
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-dense-flow",
+        "beatId": "density-12",
+        "targetId": "timeline-12",
+        "frame": 442,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000442.png",
+        "elementType": "text",
+        "bounds": {
+          "x": 0.09036458333333333,
+          "y": 0.47591959635416664,
+          "width": 0.8183449074074074,
+          "height": 0.016609700520833333
+        },
+        "fontSizePx": 22,
+        "contrastRatio": 18.08,
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-dense-flow",
+        "beatId": "density-12",
+        "targetId": "scene-title",
+        "frame": 448,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000448.png",
+        "elementType": "text",
+        "bounds": {
+          "x": 0.06999421296296296,
+          "y": 0.3844482421875,
+          "width": 0.860011574074074,
+          "height": 0.027408854166666666
+        },
+        "fontSizePx": 47,
+        "contrastRatio": 18.08,
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-dense-flow",
+        "beatId": "density-12",
+        "targetId": "timeline-12",
+        "frame": 448,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000448.png",
+        "elementType": "text",
+        "bounds": {
+          "x": 0.09036458333333333,
+          "y": 0.4550862630208333,
+          "width": 0.8183449074074074,
+          "height": 0.014583333333333334
+        },
+        "fontSizePx": 20,
+        "contrastRatio": 12.12,
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-dense-flow",
+        "beatId": "density-12",
+        "targetId": "timeline-12",
+        "frame": 448,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000448.png",
+        "elementType": "text",
+        "bounds": {
+          "x": 0.09036458333333333,
+          "y": 0.47591959635416664,
+          "width": 0.8183449074074074,
+          "height": 0.016609700520833333
+        },
+        "fontSizePx": 22,
+        "contrastRatio": 18.08,
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-dense-flow",
+        "beatId": "density-12",
+        "targetId": "scene-title",
+        "frame": 449,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000449.png",
+        "elementType": "text",
+        "bounds": {
+          "x": 0.06999421296296296,
+          "y": 0.3844482421875,
+          "width": 0.860011574074074,
+          "height": 0.027408854166666666
+        },
+        "fontSizePx": 47,
+        "contrastRatio": 18.08,
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-dense-flow",
+        "beatId": "density-12",
+        "targetId": "timeline-12",
+        "frame": 449,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000449.png",
+        "elementType": "text",
+        "bounds": {
+          "x": 0.09036458333333333,
+          "y": 0.4550862630208333,
+          "width": 0.8183449074074074,
+          "height": 0.014583333333333334
+        },
+        "fontSizePx": 20,
+        "contrastRatio": 12.12,
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-dense-flow",
+        "beatId": "density-12",
+        "targetId": "timeline-12",
+        "frame": 449,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000449.png",
+        "elementType": "text",
+        "bounds": {
+          "x": 0.09036458333333333,
+          "y": 0.47591959635416664,
+          "width": 0.8183449074074074,
+          "height": 0.016609700520833333
+        },
+        "fontSizePx": 22,
+        "contrastRatio": 18.08,
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-clean-summary",
+        "frame": 450,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000450.png",
+        "elementType": "visual",
+        "bounds": {
+          "x": 0.05,
+          "y": 0.15,
+          "width": 0.9,
+          "height": 0.65
+        },
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-clean-summary",
+        "frame": 450,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000450.png",
+        "elementType": "text",
+        "bounds": {
+          "x": 0.08055555555555556,
+          "y": 0.42605794270833336,
+          "width": 0.8388888888888889,
+          "height": 0.03402506510416667
+        },
+        "fontSizePx": 60.5,
+        "contrastRatio": 18.08,
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-clean-summary",
+        "frame": 450,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000450.png",
+        "elementType": "text",
+        "bounds": {
+          "x": 0.08055555555555556,
+          "y": 0.479248046875,
+          "width": 0.8388888888888889,
+          "height": 0.025520833333333333
+        },
+        "fontSizePx": 36.8,
+        "contrastRatio": 8.23,
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-clean-summary",
+        "frame": 451,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000451.png",
+        "elementType": "visual",
+        "bounds": {
+          "x": 0.05,
+          "y": 0.15,
+          "width": 0.9,
+          "height": 0.65
+        },
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-clean-summary",
+        "frame": 451,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000451.png",
+        "elementType": "text",
+        "bounds": {
+          "x": 0.08055555555555556,
+          "y": 0.42605794270833336,
+          "width": 0.8388888888888889,
+          "height": 0.03402506510416667
+        },
+        "fontSizePx": 60.5,
+        "contrastRatio": 18.08,
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-clean-summary",
+        "frame": 451,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000451.png",
+        "elementType": "text",
+        "bounds": {
+          "x": 0.08055555555555556,
+          "y": 0.479248046875,
+          "width": 0.8388888888888889,
+          "height": 0.025520833333333333
+        },
+        "fontSizePx": 36.8,
+        "contrastRatio": 8.23,
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-clean-summary",
+        "frame": 509,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000509.png",
+        "elementType": "visual",
+        "bounds": {
+          "x": 0.05,
+          "y": 0.15,
+          "width": 0.9,
+          "height": 0.65
+        },
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-clean-summary",
+        "frame": 509,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000509.png",
+        "elementType": "text",
+        "bounds": {
+          "x": 0.08055555555555556,
+          "y": 0.42605794270833336,
+          "width": 0.8388888888888889,
+          "height": 0.03402506510416667
+        },
+        "fontSizePx": 60.5,
+        "contrastRatio": 18.08,
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-clean-summary",
+        "frame": 509,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000509.png",
+        "elementType": "text",
+        "bounds": {
+          "x": 0.08055555555555556,
+          "y": 0.479248046875,
+          "width": 0.8388888888888889,
+          "height": 0.025520833333333333
+        },
+        "fontSizePx": 36.8,
+        "contrastRatio": 8.23,
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-clean-summary",
+        "frame": 568,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000568.png",
+        "elementType": "visual",
+        "bounds": {
+          "x": 0.05,
+          "y": 0.15,
+          "width": 0.9,
+          "height": 0.65
+        },
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-clean-summary",
+        "frame": 568,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000568.png",
+        "elementType": "text",
+        "bounds": {
+          "x": 0.08055555555555556,
+          "y": 0.42605794270833336,
+          "width": 0.8388888888888889,
+          "height": 0.03402506510416667
+        },
+        "fontSizePx": 60.5,
+        "contrastRatio": 18.08,
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-clean-summary",
+        "frame": 568,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000568.png",
+        "elementType": "text",
+        "bounds": {
+          "x": 0.08055555555555556,
+          "y": 0.479248046875,
+          "width": 0.8388888888888889,
+          "height": 0.025520833333333333
+        },
+        "fontSizePx": 36.8,
+        "contrastRatio": 8.23,
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-clean-summary",
+        "frame": 569,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000569.png",
+        "elementType": "visual",
+        "bounds": {
+          "x": 0.05,
+          "y": 0.15,
+          "width": 0.9,
+          "height": 0.65
+        },
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-clean-summary",
+        "frame": 569,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000569.png",
+        "elementType": "text",
+        "bounds": {
+          "x": 0.08055555555555556,
+          "y": 0.42605794270833336,
+          "width": 0.8388888888888889,
+          "height": 0.03402506510416667
+        },
+        "fontSizePx": 60.5,
+        "contrastRatio": 18.08,
+        "overflow": false
+      },
+      {
+        "sceneId": "qa-clean-summary",
+        "frame": 569,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000569.png",
+        "elementType": "text",
+        "bounds": {
+          "x": 0.08055555555555556,
+          "y": 0.479248046875,
+          "width": 0.8388888888888889,
+          "height": 0.025520833333333333
+        },
+        "fontSizePx": 36.8,
+        "contrastRatio": 8.23,
+        "overflow": false
+      }
+    ],
+    "frames": [
+      {
+        "sceneId": "qa-dense-flow",
+        "frame": 0,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000000.png",
+        "meanLuminance": 0.08019514637920465,
+        "blankPixelRatio": 0.5140644290123457,
+        "backgroundMatched": false,
+        "blackFrame": false
+      },
+      {
+        "sceneId": "qa-dense-flow",
+        "frame": 1,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000001.png",
+        "meanLuminance": 0.08059651882532483,
+        "blankPixelRatio": 0.514116512345679,
+        "backgroundMatched": false,
+        "blackFrame": false
+      },
+      {
+        "sceneId": "qa-dense-flow",
+        "frame": 37,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000037.png",
+        "meanLuminance": 0.08691542224909529,
+        "blankPixelRatio": 0.49225308641975307,
+        "backgroundMatched": false,
+        "blackFrame": false
+      },
+      {
+        "sceneId": "qa-dense-flow",
+        "frame": 38,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000038.png",
+        "meanLuminance": 0.08577384830361989,
+        "blankPixelRatio": 0.49238618827160496,
+        "backgroundMatched": false,
+        "blackFrame": false
+      },
+      {
+        "sceneId": "qa-dense-flow",
+        "frame": 74,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000074.png",
+        "meanLuminance": 0.08577391451640128,
+        "blankPixelRatio": 0.49238618827160496,
+        "backgroundMatched": false,
+        "blackFrame": false
+      },
+      {
+        "sceneId": "qa-dense-flow",
+        "frame": 75,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000075.png",
+        "meanLuminance": 0.08673392390879993,
+        "blankPixelRatio": 0.4924035493827161,
+        "backgroundMatched": false,
+        "blackFrame": false
+      },
+      {
+        "sceneId": "qa-dense-flow",
+        "frame": 112,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000112.png",
+        "meanLuminance": 0.08673421678582778,
+        "blankPixelRatio": 0.4924035493827161,
+        "backgroundMatched": false,
+        "blackFrame": false
+      },
+      {
+        "sceneId": "qa-dense-flow",
+        "frame": 113,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000113.png",
+        "meanLuminance": 0.08544140678673283,
+        "blankPixelRatio": 0.49238425925925927,
+        "backgroundMatched": false,
+        "blackFrame": false
+      },
+      {
+        "sceneId": "qa-dense-flow",
+        "frame": 149,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000149.png",
+        "meanLuminance": 0.08544145852965238,
+        "blankPixelRatio": 0.49238425925925927,
+        "backgroundMatched": false,
+        "blackFrame": false
+      },
+      {
+        "sceneId": "qa-dense-flow",
+        "frame": 150,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000150.png",
+        "meanLuminance": 0.08673484113677145,
+        "blankPixelRatio": 0.4924151234567901,
+        "backgroundMatched": false,
+        "blackFrame": false
+      },
+      {
+        "sceneId": "qa-dense-flow",
+        "frame": 187,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000187.png",
+        "meanLuminance": 0.08673534338804254,
+        "blankPixelRatio": 0.4924151234567901,
+        "backgroundMatched": false,
+        "blackFrame": false
+      },
+      {
+        "sceneId": "qa-dense-flow",
+        "frame": 188,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000188.png",
+        "meanLuminance": 0.08550167190565121,
+        "blankPixelRatio": 0.4923881172839506,
+        "backgroundMatched": false,
+        "blackFrame": false
+      },
+      {
+        "sceneId": "qa-dense-flow",
+        "frame": 224,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000224.png",
+        "meanLuminance": 0.08550152695890713,
+        "blankPixelRatio": 0.4923900462962963,
+        "backgroundMatched": false,
+        "blackFrame": false
+      },
+      {
+        "sceneId": "qa-dense-flow",
+        "frame": 225,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000225.png",
+        "meanLuminance": 0.0867100108444688,
+        "blankPixelRatio": 0.4924131944444444,
+        "backgroundMatched": false,
+        "blackFrame": false
+      },
+      {
+        "sceneId": "qa-dense-flow",
+        "frame": 262,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000262.png",
+        "meanLuminance": 0.0867083039317958,
+        "blankPixelRatio": 0.49233989197530864,
+        "backgroundMatched": false,
+        "blackFrame": false
+      },
+      {
+        "sceneId": "qa-dense-flow",
+        "frame": 263,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000263.png",
+        "meanLuminance": 0.08545446787817705,
+        "blankPixelRatio": 0.49234182098765433,
+        "backgroundMatched": false,
+        "blackFrame": false
+      },
+      {
+        "sceneId": "qa-dense-flow",
+        "frame": 299,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000299.png",
+        "meanLuminance": 0.08545455464893484,
+        "blankPixelRatio": 0.49234182098765433,
+        "backgroundMatched": false,
+        "blackFrame": false
+      },
+      {
+        "sceneId": "qa-dense-flow",
+        "frame": 300,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000300.png",
+        "meanLuminance": 0.08667365047621706,
+        "blankPixelRatio": 0.49235339506172837,
+        "backgroundMatched": false,
+        "blackFrame": false
+      },
+      {
+        "sceneId": "qa-dense-flow",
+        "frame": 337,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000337.png",
+        "meanLuminance": 0.0866745530482335,
+        "blankPixelRatio": 0.49235339506172837,
+        "backgroundMatched": false,
+        "blackFrame": false
+      },
+      {
+        "sceneId": "qa-dense-flow",
+        "frame": 338,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000338.png",
+        "meanLuminance": 0.08561335701972934,
+        "blankPixelRatio": 0.49235146604938274,
+        "backgroundMatched": false,
+        "blackFrame": false
+      },
+      {
+        "sceneId": "qa-dense-flow",
+        "frame": 374,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000374.png",
+        "meanLuminance": 0.0856144419749464,
+        "blankPixelRatio": 0.49235146604938274,
+        "backgroundMatched": false,
+        "blackFrame": false
+      },
+      {
+        "sceneId": "qa-dense-flow",
+        "frame": 375,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000375.png",
+        "meanLuminance": 0.08672864524292055,
+        "blankPixelRatio": 0.49237654320987656,
+        "backgroundMatched": false,
+        "blackFrame": false
+      },
+      {
+        "sceneId": "qa-dense-flow",
+        "frame": 412,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000412.png",
+        "meanLuminance": 0.08672938194559575,
+        "blankPixelRatio": 0.4923804012345679,
+        "backgroundMatched": false,
+        "blackFrame": false
+      },
+      {
+        "sceneId": "qa-dense-flow",
+        "frame": 413,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000413.png",
+        "meanLuminance": 0.08577055823614492,
+        "blankPixelRatio": 0.4923823302469136,
+        "backgroundMatched": false,
+        "blackFrame": false
+      },
+      {
+        "sceneId": "qa-dense-flow",
+        "frame": 434,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000434.png",
+        "meanLuminance": 0.08576964846853369,
+        "blankPixelRatio": 0.4923823302469136,
+        "backgroundMatched": false,
+        "blackFrame": false
+      },
+      {
+        "sceneId": "qa-dense-flow",
+        "frame": 435,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000435.png",
+        "meanLuminance": 0.08576956016061767,
+        "blankPixelRatio": 0.4923823302469136,
+        "backgroundMatched": false,
+        "blackFrame": false
+      },
+      {
+        "sceneId": "qa-dense-flow",
+        "frame": 441,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000441.png",
+        "meanLuminance": 0.08378195835113661,
+        "blankPixelRatio": 0.48508873456790125,
+        "backgroundMatched": false,
+        "blackFrame": false
+      },
+      {
+        "sceneId": "qa-dense-flow",
+        "frame": 442,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000442.png",
+        "meanLuminance": 0.08326339518092593,
+        "blankPixelRatio": 0.48353395061728394,
+        "backgroundMatched": false,
+        "blackFrame": false
+      },
+      {
+        "sceneId": "qa-dense-flow",
+        "frame": 448,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000448.png",
+        "meanLuminance": 0.08556173910487573,
+        "blankPixelRatio": 0.4832947530864197,
+        "backgroundMatched": false,
+        "blackFrame": false
+      },
+      {
+        "sceneId": "qa-dense-flow",
+        "frame": 449,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000449.png",
+        "meanLuminance": 0.08581297866703053,
+        "blankPixelRatio": 0.48690586419753085,
+        "backgroundMatched": false,
+        "blackFrame": false
+      },
+      {
+        "sceneId": "qa-clean-summary",
+        "frame": 450,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000450.png",
+        "meanLuminance": 0.08138780127212995,
+        "blankPixelRatio": 0.49494020061728394,
+        "backgroundMatched": false,
+        "blackFrame": false
+      },
+      {
+        "sceneId": "qa-clean-summary",
+        "frame": 451,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000451.png",
+        "meanLuminance": 0.08176878553137848,
+        "blankPixelRatio": 0.49485725308641976,
+        "backgroundMatched": false,
+        "blackFrame": false
+      },
+      {
+        "sceneId": "qa-clean-summary",
+        "frame": 509,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000509.png",
+        "meanLuminance": 0.08822945286514242,
+        "blankPixelRatio": 0.47369984567901235,
+        "backgroundMatched": false,
+        "blackFrame": false
+      },
+      {
+        "sceneId": "qa-clean-summary",
+        "frame": 568,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000568.png",
+        "meanLuminance": 0.08822954180244613,
+        "blankPixelRatio": 0.47369984567901235,
+        "backgroundMatched": false,
+        "blackFrame": false
+      },
+      {
+        "sceneId": "qa-clean-summary",
+        "frame": 569,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000569.png",
+        "meanLuminance": 0.08822954180244613,
+        "blankPixelRatio": 0.47369984567901235,
+        "backgroundMatched": false,
+        "blackFrame": false
+      }
+    ],
+    "subtitleTiming": [],
+    "transitions": [
+      {
+        "fromSceneId": "qa-dense-flow",
+        "toSceneId": "qa-clean-summary",
+        "frame": 435,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000435.png",
+        "unmatchedPixelRatio": 0,
+        "blackFrame": false,
+        "sharedElementDetected": false
+      },
+      {
+        "fromSceneId": "qa-dense-flow",
+        "toSceneId": "qa-clean-summary",
+        "frame": 442,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000442.png",
+        "unmatchedPixelRatio": 0.0019270833333333334,
+        "blackFrame": false,
+        "sharedElementDetected": false
+      },
+      {
+        "fromSceneId": "qa-dense-flow",
+        "toSceneId": "qa-clean-summary",
+        "frame": 449,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000449.png",
+        "unmatchedPixelRatio": 0.0008159722222222223,
+        "blackFrame": false,
+        "sharedElementDetected": false
+      },
+      {
+        "fromSceneId": "qa-dense-flow",
+        "toSceneId": "qa-clean-summary",
+        "frame": 450,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000450.png",
+        "unmatchedPixelRatio": 0.0051736111111111115,
+        "blackFrame": false,
+        "sharedElementDetected": false
+      },
+      {
+        "fromSceneId": "qa-dense-flow",
+        "toSceneId": "qa-clean-summary",
+        "frame": 451,
+        "screenshotPath": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\after\\frame-000451.png",
+        "unmatchedPixelRatio": 0,
+        "blackFrame": false,
+        "sharedElementDetected": false
+      }
+    ]
+  },
+  "artifacts": {
+    "contactSheet": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\contact-sheet.html",
+    "motionStrip": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\motion-strip.html",
+    "preflightReport": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\visual-qa-cpu-offline\\9-16\\after\\preflight-report.json",
+    "evidenceFrames": 35,
+    "transitionFrames": 5
+  }
+}

@@ -1,0 +1,510 @@
+{
+  "limiter": "alimiter=limit=0.95:attack=5:release=60:level=false:latency=true",
+  "actionMap": [
+    {
+      "cueId": "soft-transition",
+      "targetId": "chart-bar-1",
+      "beatRef": "beat-1",
+      "action": "bar-grow"
+    },
+    {
+      "cueId": "emphasis-tick",
+      "targetId": "chart-bar-2",
+      "beatRef": "beat-2",
+      "action": "focus-dim"
+    },
+    {
+      "cueId": "data-pop",
+      "targetId": "chart-bar-3",
+      "beatRef": "beat-3",
+      "action": "highlight"
+    },
+    {
+      "cueId": "flow-pulse",
+      "targetId": "chart-bar-4",
+      "beatRef": "beat-4",
+      "action": "reveal"
+    },
+    {
+      "cueId": "success-chime",
+      "targetId": "chart-bar-5",
+      "beatRef": "beat-5",
+      "action": "group-expand"
+    },
+    {
+      "cueId": "paper-tap",
+      "targetId": "chart-bar-6",
+      "beatRef": "beat-6",
+      "action": "line-draw"
+    }
+  ],
+  "failures": [],
+  "results": [
+    {
+      "aspect": "16:9",
+      "resolution": {
+        "width": 960,
+        "height": 540
+      },
+      "durationSeconds": 18,
+      "scale": 0.5,
+      "profile": {
+        "bgmVolume": 0,
+        "sfxVolume": 0.2,
+        "bgmDuck": 0.35,
+        "voiceDuck": 0.15
+      },
+      "sequential": {
+        "path": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\outputs\\V1.9.0\\sfx-six-actions\\16-9-six-cues-sequential.mp4",
+        "sha256": "581249de42bd146980e55cae6b565012352b47fcfb86021b5c7bced85d647533",
+        "peak": 0.07726310938596725
+      },
+      "sfxOff": {
+        "path": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\outputs\\V1.9.0\\sfx-six-actions\\16-9-six-cues-off.mp4",
+        "sha256": "b0916ec58f3a5b95cf8436a26261cdf79e505aebf913a97c09bdbeeb380d8bdd"
+      },
+      "overlapStress": {
+        "path": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\outputs\\V1.9.0\\sfx-six-actions\\16-9-six-cues-overlap-stress.mp4",
+        "sha256": "0a1ef72e1375c859757ff4ee99145ace011f74b4f855db02368e07d6eb1403bc",
+        "peak": 0.05160641670227051,
+        "cueWindowMetrics": [
+          {
+            "cueId": "soft-transition",
+            "beatRef": "beat-1",
+            "sharedCueFrame": 7,
+            "overlapWindowRms": 0.012233874583379944,
+            "overlapPeak": 0.03921310603618622,
+            "sequentialSingleCueWindowRms": 0.034743928052641156,
+            "rmsRatioToSequential": 0.3521154707908725
+          },
+          {
+            "cueId": "emphasis-tick",
+            "beatRef": "beat-1",
+            "sharedCueFrame": 7,
+            "overlapWindowRms": 0.010033901260043209,
+            "overlapPeak": 0.0391840860247612,
+            "sequentialSingleCueWindowRms": 0.004436977174727431,
+            "rmsRatioToSequential": 2.2614272881986603
+          },
+          {
+            "cueId": "data-pop",
+            "beatRef": "beat-1",
+            "sharedCueFrame": 7,
+            "overlapWindowRms": 0.012233874583379944,
+            "overlapPeak": 0.03921310603618622,
+            "sequentialSingleCueWindowRms": 0.03518694464677845,
+            "rmsRatioToSequential": 0.3476822073126494
+          },
+          {
+            "cueId": "flow-pulse",
+            "beatRef": "beat-1",
+            "sharedCueFrame": 7,
+            "overlapWindowRms": 0.012233874583379944,
+            "overlapPeak": 0.03921310603618622,
+            "sequentialSingleCueWindowRms": 0.034838800554965924,
+            "rmsRatioToSequential": 0.35115659518984577
+          },
+          {
+            "cueId": "success-chime",
+            "beatRef": "beat-1",
+            "sharedCueFrame": 7,
+            "overlapWindowRms": 0.012233874583379944,
+            "overlapPeak": 0.03921310603618622,
+            "sequentialSingleCueWindowRms": 0.024610628132448287,
+            "rmsRatioToSequential": 0.49709721009720964
+          },
+          {
+            "cueId": "paper-tap",
+            "beatRef": "beat-1",
+            "sharedCueFrame": 7,
+            "overlapWindowRms": 0.01169704940142025,
+            "overlapPeak": 0.03921310603618622,
+            "sequentialSingleCueWindowRms": 0.006080448473335646,
+            "rmsRatioToSequential": 1.923714912265907
+          }
+        ]
+      },
+      "cues": [
+        {
+          "cueId": "soft-transition",
+          "targetId": "chart-bar-1",
+          "beatRef": "beat-1",
+          "action": "bar-grow",
+          "beatStartFrame": 0,
+          "cueFrame": 7,
+          "cueSeconds": 0.23333333333333334,
+          "onWindowRms": 0.034743928052641156,
+          "offWindowRms": 0,
+          "mixVsSfxOffRmsDelta": 0.034743928052641156
+        },
+        {
+          "cueId": "emphasis-tick",
+          "targetId": "chart-bar-2",
+          "beatRef": "beat-2",
+          "action": "focus-dim",
+          "beatStartFrame": 90,
+          "cueFrame": 97,
+          "cueSeconds": 3.2333333333333334,
+          "onWindowRms": 0.004436977174727431,
+          "offWindowRms": 0,
+          "mixVsSfxOffRmsDelta": 0.004436977174727431
+        },
+        {
+          "cueId": "data-pop",
+          "targetId": "chart-bar-3",
+          "beatRef": "beat-3",
+          "action": "highlight",
+          "beatStartFrame": 180,
+          "cueFrame": 187,
+          "cueSeconds": 6.233333333333333,
+          "onWindowRms": 0.03518694464677845,
+          "offWindowRms": 0,
+          "mixVsSfxOffRmsDelta": 0.03518694464677845
+        },
+        {
+          "cueId": "flow-pulse",
+          "targetId": "chart-bar-4",
+          "beatRef": "beat-4",
+          "action": "reveal",
+          "beatStartFrame": 270,
+          "cueFrame": 277,
+          "cueSeconds": 9.233333333333333,
+          "onWindowRms": 0.034838800554965924,
+          "offWindowRms": 0,
+          "mixVsSfxOffRmsDelta": 0.034838800554965924
+        },
+        {
+          "cueId": "success-chime",
+          "targetId": "chart-bar-5",
+          "beatRef": "beat-5",
+          "action": "group-expand",
+          "beatStartFrame": 360,
+          "cueFrame": 367,
+          "cueSeconds": 12.233333333333333,
+          "onWindowRms": 0.024610628132448287,
+          "offWindowRms": 0,
+          "mixVsSfxOffRmsDelta": 0.024610628132448287
+        },
+        {
+          "cueId": "paper-tap",
+          "targetId": "chart-bar-6",
+          "beatRef": "beat-6",
+          "action": "line-draw",
+          "beatStartFrame": 450,
+          "cueFrame": 457,
+          "cueSeconds": 15.233333333333333,
+          "onWindowRms": 0.006080448473335646,
+          "offWindowRms": 0,
+          "mixVsSfxOffRmsDelta": 0.006080448473335646
+        }
+      ],
+      "actionFrames": [
+        {
+          "cueId": "soft-transition",
+          "targetId": "chart-bar-1",
+          "beatRef": "beat-1",
+          "action": "bar-grow",
+          "beatStartFrame": 0,
+          "cueFrame": 7,
+          "actionEvidenceFrame": 15,
+          "targetCropRgbMae": 25.215748230535894,
+          "beforeStill": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\sfx-six-actions\\16-9_six-actions_beat-1-start.png",
+          "activeStill": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\sfx-six-actions\\16-9_six-actions_beat-1-active.png"
+        },
+        {
+          "cueId": "emphasis-tick",
+          "targetId": "chart-bar-2",
+          "beatRef": "beat-2",
+          "action": "focus-dim",
+          "beatStartFrame": 90,
+          "cueFrame": 97,
+          "actionEvidenceFrame": 105,
+          "targetCropRgbMae": 1.729082406471183,
+          "beforeStill": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\sfx-six-actions\\16-9_six-actions_beat-2-start.png",
+          "activeStill": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\sfx-six-actions\\16-9_six-actions_beat-2-active.png"
+        },
+        {
+          "cueId": "data-pop",
+          "targetId": "chart-bar-3",
+          "beatRef": "beat-3",
+          "action": "highlight",
+          "beatStartFrame": 180,
+          "cueFrame": 187,
+          "actionEvidenceFrame": 195,
+          "targetCropRgbMae": 11.689016683518705,
+          "beforeStill": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\sfx-six-actions\\16-9_six-actions_beat-3-start.png",
+          "activeStill": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\sfx-six-actions\\16-9_six-actions_beat-3-active.png"
+        },
+        {
+          "cueId": "flow-pulse",
+          "targetId": "chart-bar-4",
+          "beatRef": "beat-4",
+          "action": "reveal",
+          "beatStartFrame": 270,
+          "cueFrame": 277,
+          "actionEvidenceFrame": 285,
+          "targetCropRgbMae": 1.4144337714863497,
+          "beforeStill": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\sfx-six-actions\\16-9_six-actions_beat-4-start.png",
+          "activeStill": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\sfx-six-actions\\16-9_six-actions_beat-4-active.png"
+        },
+        {
+          "cueId": "success-chime",
+          "targetId": "chart-bar-5",
+          "beatRef": "beat-5",
+          "action": "group-expand",
+          "beatStartFrame": 360,
+          "cueFrame": 367,
+          "actionEvidenceFrame": 375,
+          "targetCropRgbMae": 8.05535894843276,
+          "beforeStill": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\sfx-six-actions\\16-9_six-actions_beat-5-start.png",
+          "activeStill": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\sfx-six-actions\\16-9_six-actions_beat-5-active.png"
+        },
+        {
+          "cueId": "paper-tap",
+          "targetId": "chart-bar-6",
+          "beatRef": "beat-6",
+          "action": "line-draw",
+          "beatStartFrame": 450,
+          "cueFrame": 457,
+          "actionEvidenceFrame": 465,
+          "targetCropRgbMae": 1.171953993933266,
+          "beforeStill": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\sfx-six-actions\\16-9_six-actions_beat-6-start.png",
+          "activeStill": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\sfx-six-actions\\16-9_six-actions_beat-6-active.png"
+        }
+      ]
+    },
+    {
+      "aspect": "9:16",
+      "resolution": {
+        "width": 540,
+        "height": 960
+      },
+      "durationSeconds": 18,
+      "scale": 0.5,
+      "profile": {
+        "bgmVolume": 0,
+        "sfxVolume": 0.2,
+        "bgmDuck": 0.35,
+        "voiceDuck": 0.15
+      },
+      "sequential": {
+        "path": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\outputs\\V1.9.0\\sfx-six-actions\\9-16-six-cues-sequential.mp4",
+        "sha256": "e230c42c19da2b3a525749f95701a0144f24cb26c49480e5bc6b81566dbcebfc",
+        "peak": 0.07726310938596725
+      },
+      "sfxOff": {
+        "path": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\outputs\\V1.9.0\\sfx-six-actions\\9-16-six-cues-off.mp4",
+        "sha256": "55ee5bc29914dda5f7079cafa49f6014c619462a41ff0b862f9ccb974a52191f"
+      },
+      "overlapStress": {
+        "path": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\outputs\\V1.9.0\\sfx-six-actions\\9-16-six-cues-overlap-stress.mp4",
+        "sha256": "30ee248d7e1156256f43654657044bfcdd4b71f67d57d560a91a6397ac37a227",
+        "peak": 0.05160641670227051,
+        "cueWindowMetrics": [
+          {
+            "cueId": "soft-transition",
+            "beatRef": "beat-1",
+            "sharedCueFrame": 7,
+            "overlapWindowRms": 0.012233874583379944,
+            "overlapPeak": 0.03921310603618622,
+            "sequentialSingleCueWindowRms": 0.034743928052641156,
+            "rmsRatioToSequential": 0.3521154707908725
+          },
+          {
+            "cueId": "emphasis-tick",
+            "beatRef": "beat-1",
+            "sharedCueFrame": 7,
+            "overlapWindowRms": 0.010033901260043209,
+            "overlapPeak": 0.0391840860247612,
+            "sequentialSingleCueWindowRms": 0.004436977174727431,
+            "rmsRatioToSequential": 2.2614272881986603
+          },
+          {
+            "cueId": "data-pop",
+            "beatRef": "beat-1",
+            "sharedCueFrame": 7,
+            "overlapWindowRms": 0.012233874583379944,
+            "overlapPeak": 0.03921310603618622,
+            "sequentialSingleCueWindowRms": 0.03518694464677845,
+            "rmsRatioToSequential": 0.3476822073126494
+          },
+          {
+            "cueId": "flow-pulse",
+            "beatRef": "beat-1",
+            "sharedCueFrame": 7,
+            "overlapWindowRms": 0.012233874583379944,
+            "overlapPeak": 0.03921310603618622,
+            "sequentialSingleCueWindowRms": 0.034838800554965924,
+            "rmsRatioToSequential": 0.35115659518984577
+          },
+          {
+            "cueId": "success-chime",
+            "beatRef": "beat-1",
+            "sharedCueFrame": 7,
+            "overlapWindowRms": 0.012233874583379944,
+            "overlapPeak": 0.03921310603618622,
+            "sequentialSingleCueWindowRms": 0.024610628132448287,
+            "rmsRatioToSequential": 0.49709721009720964
+          },
+          {
+            "cueId": "paper-tap",
+            "beatRef": "beat-1",
+            "sharedCueFrame": 7,
+            "overlapWindowRms": 0.01169704940142025,
+            "overlapPeak": 0.03921310603618622,
+            "sequentialSingleCueWindowRms": 0.006080448473335646,
+            "rmsRatioToSequential": 1.923714912265907
+          }
+        ]
+      },
+      "cues": [
+        {
+          "cueId": "soft-transition",
+          "targetId": "chart-bar-1",
+          "beatRef": "beat-1",
+          "action": "bar-grow",
+          "beatStartFrame": 0,
+          "cueFrame": 7,
+          "cueSeconds": 0.23333333333333334,
+          "onWindowRms": 0.034743928052641156,
+          "offWindowRms": 0,
+          "mixVsSfxOffRmsDelta": 0.034743928052641156
+        },
+        {
+          "cueId": "emphasis-tick",
+          "targetId": "chart-bar-2",
+          "beatRef": "beat-2",
+          "action": "focus-dim",
+          "beatStartFrame": 90,
+          "cueFrame": 97,
+          "cueSeconds": 3.2333333333333334,
+          "onWindowRms": 0.004436977174727431,
+          "offWindowRms": 0,
+          "mixVsSfxOffRmsDelta": 0.004436977174727431
+        },
+        {
+          "cueId": "data-pop",
+          "targetId": "chart-bar-3",
+          "beatRef": "beat-3",
+          "action": "highlight",
+          "beatStartFrame": 180,
+          "cueFrame": 187,
+          "cueSeconds": 6.233333333333333,
+          "onWindowRms": 0.03518694464677845,
+          "offWindowRms": 0,
+          "mixVsSfxOffRmsDelta": 0.03518694464677845
+        },
+        {
+          "cueId": "flow-pulse",
+          "targetId": "chart-bar-4",
+          "beatRef": "beat-4",
+          "action": "reveal",
+          "beatStartFrame": 270,
+          "cueFrame": 277,
+          "cueSeconds": 9.233333333333333,
+          "onWindowRms": 0.034838800554965924,
+          "offWindowRms": 0,
+          "mixVsSfxOffRmsDelta": 0.034838800554965924
+        },
+        {
+          "cueId": "success-chime",
+          "targetId": "chart-bar-5",
+          "beatRef": "beat-5",
+          "action": "group-expand",
+          "beatStartFrame": 360,
+          "cueFrame": 367,
+          "cueSeconds": 12.233333333333333,
+          "onWindowRms": 0.024610628132448287,
+          "offWindowRms": 0,
+          "mixVsSfxOffRmsDelta": 0.024610628132448287
+        },
+        {
+          "cueId": "paper-tap",
+          "targetId": "chart-bar-6",
+          "beatRef": "beat-6",
+          "action": "line-draw",
+          "beatStartFrame": 450,
+          "cueFrame": 457,
+          "cueSeconds": 15.233333333333333,
+          "onWindowRms": 0.006080448473335646,
+          "offWindowRms": 0,
+          "mixVsSfxOffRmsDelta": 0.006080448473335646
+        }
+      ],
+      "actionFrames": [
+        {
+          "cueId": "soft-transition",
+          "targetId": "chart-bar-1",
+          "beatRef": "beat-1",
+          "action": "bar-grow",
+          "beatStartFrame": 0,
+          "cueFrame": 7,
+          "actionEvidenceFrame": 15,
+          "targetCropRgbMae": 10.833819241982507,
+          "beforeStill": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\sfx-six-actions\\9-16_six-actions_beat-1-start.png",
+          "activeStill": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\sfx-six-actions\\9-16_six-actions_beat-1-active.png"
+        },
+        {
+          "cueId": "emphasis-tick",
+          "targetId": "chart-bar-2",
+          "beatRef": "beat-2",
+          "action": "focus-dim",
+          "beatStartFrame": 90,
+          "cueFrame": 97,
+          "actionEvidenceFrame": 105,
+          "targetCropRgbMae": 1.1595649248710473,
+          "beforeStill": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\sfx-six-actions\\9-16_six-actions_beat-2-start.png",
+          "activeStill": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\sfx-six-actions\\9-16_six-actions_beat-2-active.png"
+        },
+        {
+          "cueId": "data-pop",
+          "targetId": "chart-bar-3",
+          "beatRef": "beat-3",
+          "action": "highlight",
+          "beatStartFrame": 180,
+          "cueFrame": 187,
+          "actionEvidenceFrame": 195,
+          "targetCropRgbMae": 11.99368318756074,
+          "beforeStill": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\sfx-six-actions\\9-16_six-actions_beat-3-start.png",
+          "activeStill": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\sfx-six-actions\\9-16_six-actions_beat-3-active.png"
+        },
+        {
+          "cueId": "flow-pulse",
+          "targetId": "chart-bar-4",
+          "beatRef": "beat-4",
+          "action": "reveal",
+          "beatStartFrame": 270,
+          "cueFrame": 277,
+          "actionEvidenceFrame": 285,
+          "targetCropRgbMae": 1.3788966135904912,
+          "beforeStill": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\sfx-six-actions\\9-16_six-actions_beat-4-start.png",
+          "activeStill": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\sfx-six-actions\\9-16_six-actions_beat-4-active.png"
+        },
+        {
+          "cueId": "success-chime",
+          "targetId": "chart-bar-5",
+          "beatRef": "beat-5",
+          "action": "group-expand",
+          "beatStartFrame": 360,
+          "cueFrame": 367,
+          "actionEvidenceFrame": 375,
+          "targetCropRgbMae": 4.847237796217388,
+          "beforeStill": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\sfx-six-actions\\9-16_six-actions_beat-5-start.png",
+          "activeStill": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\sfx-six-actions\\9-16_six-actions_beat-5-active.png"
+        },
+        {
+          "cueId": "paper-tap",
+          "targetId": "chart-bar-6",
+          "beatRef": "beat-6",
+          "action": "line-draw",
+          "beatStartFrame": 450,
+          "cueFrame": 457,
+          "actionEvidenceFrame": 465,
+          "targetCropRgbMae": 1.2209015474321596,
+          "beforeStill": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\sfx-six-actions\\9-16_six-actions_beat-6-start.png",
+          "activeStill": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\screenshots\\v1.9.0\\sfx-six-actions\\9-16_six-actions_beat-6-active.png"
+        }
+      ]
+    }
+  ]
+}

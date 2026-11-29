@@ -1,0 +1,33 @@
+{
+  "title": "离线 VisualPlan 全流程验证",
+  "aspectRatio": "16:9",
+  "styleId": "minimal-tech",
+  "bgmEnabled": true,
+  "bgmVolume": 0.12,
+  "bgmFadeIn": 1,
+  "bgmFadeOut": 1,
+  "transition": "none",
+  "visualDensity": {
+    "autoSplit": true,
+    "strategy": "balanced"
+  },
+  "scenes": [
+    {
+      "id": "849856ad-a4c8-4f11-8f96-bb1f76b7b7cb",
+      "type": "bullets",
+      "title": "缓存规则",
+      "narration": "HTTP 缓存保存可复用结果。缓存失效时客户端重新读取服务器数据，平均响应时间从 240 毫秒降至 160 毫秒。",
+      "duration": 12,
+      "sourceRef": {
+        "chapterIndex": 0,
+        "contentHash": "46b0d815558868ba42a0fb305d62b503b8a1fd2c7fb249d24249d2d2d7ea7e92"
+      },
+      "visual": {
+        "items": [
+          "HTTP 缓存保存可复用结果。",
+          "缓存失效时客户端重新读取服务器数据，平均响应时间从 240 毫秒降至 160 毫秒。"
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,543 @@
+{
+  "limiter": "alimiter=limit=0.95:attack=5:release=60:level=false:latency=true",
+  "results": [
+    {
+      "aspect": "16:9",
+      "rate": -4,
+      "voice": "Microsoft Huihui Desktop",
+      "engine": "Windows System.Speech / SAPI",
+      "timingKind": "SpeakProgress character spans",
+      "wavDurationSeconds": 14.585079,
+      "beatFrames": [
+        {
+          "id": "beat-a",
+          "startFrame": 5,
+          "endFrame": 259
+        },
+        {
+          "id": "beat-b",
+          "startFrame": 259,
+          "endFrame": 438
+        }
+      ],
+      "cues": [
+        {
+          "cueId": "data-pop",
+          "beatRef": "beat-a",
+          "targetId": "chart-bar-1",
+          "beatStartFrame": 5,
+          "cueStartFrame": 8,
+          "cueStartSeconds": 0.26666666666666666,
+          "activeRms": 0.023794215544065658,
+          "preRms": 0,
+          "postRms": 0.0006338704903982292,
+          "strongDuckRms": 0.006560135932634917
+        },
+        {
+          "cueId": "success-chime",
+          "beatRef": "beat-b",
+          "targetId": "chart-bar-2",
+          "beatStartFrame": 259,
+          "cueStartFrame": 262,
+          "cueStartSeconds": 8.733333333333333,
+          "activeRms": 0.013652341978309798,
+          "preRms": 0,
+          "postRms": 0.00016892463986707478,
+          "strongDuckRms": 0.0031662971127891333
+        }
+      ],
+      "matrix": {
+        "representativeControls": true,
+        "defaultLevels": {
+          "bgmVolume": 0.12,
+          "sfxVolume": 0.2,
+          "voiceDuck": 0.15,
+          "bgmDuck": 0.35
+        },
+        "modes": [
+          "mix",
+          "sfx-off",
+          "bgm-off",
+          "voice-only",
+          "strong-duck",
+          "strong-duck-control"
+        ]
+      },
+      "mixControlDeltaRms": {
+        "sfxToggle": 0.011313298109630547,
+        "bgmToggle": 0.009072430365742104
+      },
+      "speechClarityProxy": [
+        {
+          "beatId": "beat-a",
+          "startSeconds": 0.4866666666666667,
+          "durationSeconds": 0.8,
+          "referenceScale": "per-frame global audio headroom matching",
+          "speechOnlyRms": 0.06285217113203512,
+          "residualMixRms": 0.01031165636910198,
+          "speechOverResidualMixDbProxy": 15.699837047670929
+        },
+        {
+          "beatId": "beat-b",
+          "startSeconds": 8.953333333333333,
+          "durationSeconds": 0.8,
+          "referenceScale": "per-frame global audio headroom matching",
+          "speechOnlyRms": 0.03856090507276716,
+          "residualMixRms": 0.011938431732862381,
+          "speechOverResidualMixDbProxy": 10.183998768662255
+        }
+      ],
+      "audioEdgeSamples": {
+        "first5msPeak": 2.220607768776972E-07,
+        "last5msPeak": 0,
+        "first20msRms": 9.938212612387515E-07,
+        "last20msRms": 0,
+        "firstAdjacentSampleJump": 2.9479056529169156E-08,
+        "lastAdjacentSampleJump": 0
+      },
+      "limiterPeak": 0.831824004650116,
+      "highDuckPeak": 0.8318217992782593,
+      "previewExportRgbMae": [
+        1.2066512345679012,
+        1.240714859825103
+      ],
+      "actionTargetEvidence": {
+        "targetId": "chart-bar-2",
+        "beatId": "beat-b",
+        "beatStartFrame": 259,
+        "activeFrame": 274,
+        "activeOffsetFrames": 15,
+        "croppedTargetRegionRgbMae": 0.6995587871942395
+      },
+      "outputs": [
+        {
+          "mode": "mix",
+          "path": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\outputs\\V1.9.0\\sfx-voice-sync\\V1.9.0_16-9_rate--4_mix.mp4",
+          "sha256": "cd59290dbfe3ad2b6aed5b64acccf89ede8568cb859c268f59a31f983a142ee0",
+          "duration": 14.613,
+          "peak": 0.831824004650116
+        },
+        {
+          "mode": "sfx-off",
+          "path": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\outputs\\V1.9.0\\sfx-voice-sync\\V1.9.0_16-9_rate--4_sfx-off.mp4",
+          "sha256": "4b2cbf8850a627577bbc91446208910c71aa867fd5afa1f24e0aad640c51df02",
+          "duration": 14.613,
+          "peak": 0.8318217992782593
+        },
+        {
+          "mode": "bgm-off",
+          "path": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\outputs\\V1.9.0\\sfx-voice-sync\\V1.9.0_16-9_rate--4_bgm-off.mp4",
+          "sha256": "4947a1c8c19036beabfb737fec4dbd4256ea5412cc2824edad6ff6a255bc732f",
+          "duration": 14.613,
+          "peak": 0.898566722869873
+        },
+        {
+          "mode": "voice-only",
+          "path": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\outputs\\V1.9.0\\sfx-voice-sync\\V1.9.0_16-9_rate--4_voice-only.mp4",
+          "sha256": "6bf4aa38bab6964c83a9315a53a51893d39c81d3c136fcfa7ad4869176b8ecb3",
+          "duration": 14.613,
+          "peak": 0.9050378203392029
+        },
+        {
+          "mode": "strong-duck",
+          "path": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\outputs\\V1.9.0\\sfx-voice-sync\\V1.9.0_16-9_rate--4_strong-duck.mp4",
+          "sha256": "03a37fa3c1d36e645ee7a7165d2f161d5290792fb25a4b6b9adac8a12f1b2573",
+          "duration": 14.613,
+          "peak": 0.8318217992782593
+        },
+        {
+          "mode": "strong-duck-control",
+          "path": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\outputs\\V1.9.0\\sfx-voice-sync\\V1.9.0_16-9_rate--4_strong-duck-control.mp4",
+          "sha256": "4b2cbf8850a627577bbc91446208910c71aa867fd5afa1f24e0aad640c51df02",
+          "duration": 14.613,
+          "peak": 0.8318217992782593
+        }
+      ]
+    },
+    {
+      "aspect": "16:9",
+      "rate": 4,
+      "voice": "Microsoft Huihui Desktop",
+      "engine": "Windows System.Speech / SAPI",
+      "timingKind": "SpeakProgress character spans",
+      "wavDurationSeconds": 6.08254,
+      "beatFrames": [
+        {
+          "id": "beat-a",
+          "startFrame": 2,
+          "endFrame": 108
+        },
+        {
+          "id": "beat-b",
+          "startFrame": 108,
+          "endFrame": 182
+        }
+      ],
+      "cues": [
+        {
+          "cueId": "data-pop",
+          "beatRef": "beat-a",
+          "targetId": "chart-bar-1",
+          "beatStartFrame": 2,
+          "cueStartFrame": 5,
+          "cueStartSeconds": 0.16666666666666666,
+          "activeRms": 0.023929695216798785,
+          "preRms": 0,
+          "postRms": 0,
+          "strongDuckRms": null
+        },
+        {
+          "cueId": "success-chime",
+          "beatRef": "beat-b",
+          "targetId": "chart-bar-2",
+          "beatStartFrame": 108,
+          "cueStartFrame": 111,
+          "cueStartSeconds": 3.7,
+          "activeRms": 0.013639391970558865,
+          "preRms": 0,
+          "postRms": 1.1926620580485533E-05,
+          "strongDuckRms": null
+        }
+      ],
+      "matrix": {
+        "representativeControls": false,
+        "defaultLevels": {
+          "bgmVolume": 0.12,
+          "sfxVolume": 0.2,
+          "voiceDuck": 0.15,
+          "bgmDuck": 0.35
+        },
+        "modes": [
+          "mix",
+          "sfx-off",
+          "voice-only"
+        ]
+      },
+      "mixControlDeltaRms": {
+        "sfxToggle": 0.011232529144871323
+      },
+      "speechClarityProxy": [
+        {
+          "beatId": "beat-a",
+          "startSeconds": 0.38666666666666666,
+          "durationSeconds": 0.8,
+          "referenceScale": "per-frame global audio headroom matching",
+          "speechOnlyRms": 0.07367412328448955,
+          "residualMixRms": 0.010470674243570266,
+          "speechOverResidualMixDbProxy": 16.94680656314755
+        },
+        {
+          "beatId": "beat-b",
+          "startSeconds": 3.92,
+          "durationSeconds": 0.8,
+          "referenceScale": "per-frame global audio headroom matching",
+          "speechOnlyRms": 0.048017297085170434,
+          "residualMixRms": 0.01153495417689908,
+          "speechOverResidualMixDbProxy": 12.387636723481263
+        }
+      ],
+      "audioEdgeSamples": {
+        "first5msPeak": 6.731985280339359E-08,
+        "last5msPeak": 0,
+        "first20msRms": 9.92590576269708E-07,
+        "last20msRms": 0,
+        "firstAdjacentSampleJump": 1.620694800585909E-08,
+        "lastAdjacentSampleJump": 0
+      },
+      "limiterPeak": 0.8082554936408997,
+      "highDuckPeak": null,
+      "previewExportRgbMae": [
+        1.2104086291152263,
+        1.2409826710390945
+      ],
+      "actionTargetEvidence": {
+        "targetId": "chart-bar-2",
+        "beatId": "beat-b",
+        "beatStartFrame": 108,
+        "activeFrame": 123,
+        "activeOffsetFrames": 15,
+        "croppedTargetRegionRgbMae": 1.5866412528090548
+      },
+      "outputs": [
+        {
+          "mode": "mix",
+          "path": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\outputs\\V1.9.0\\sfx-voice-sync\\V1.9.0_16-9_rate-4_mix.mp4",
+          "sha256": "627fd5c4cf573fadf754d9cd769a2049a3415468bb2366f1c07cdae0a7932ef5",
+          "duration": 6.08,
+          "peak": 0.8082554936408997
+        },
+        {
+          "mode": "sfx-off",
+          "path": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\outputs\\V1.9.0\\sfx-voice-sync\\V1.9.0_16-9_rate-4_sfx-off.mp4",
+          "sha256": "e9e0597a40662a795156d31b83c5854201c5d7fcd60ec75950682df09429db4e",
+          "duration": 6.08,
+          "peak": 0.8081523776054382
+        },
+        {
+          "mode": "voice-only",
+          "path": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\outputs\\V1.9.0\\sfx-voice-sync\\V1.9.0_16-9_rate-4_voice-only.mp4",
+          "sha256": "9854621b5b8b43148ffe8f385b0bc284e6698ff2b7eb362a5d62cebb52e1fd53",
+          "duration": 6.08,
+          "peak": 0.8600654602050781
+        }
+      ]
+    },
+    {
+      "aspect": "9:16",
+      "rate": -4,
+      "voice": "Microsoft Huihui Desktop",
+      "engine": "Windows System.Speech / SAPI",
+      "timingKind": "SpeakProgress character spans",
+      "wavDurationSeconds": 14.585079,
+      "beatFrames": [
+        {
+          "id": "beat-a",
+          "startFrame": 5,
+          "endFrame": 259
+        },
+        {
+          "id": "beat-b",
+          "startFrame": 259,
+          "endFrame": 438
+        }
+      ],
+      "cues": [
+        {
+          "cueId": "data-pop",
+          "beatRef": "beat-a",
+          "targetId": "chart-bar-1",
+          "beatStartFrame": 5,
+          "cueStartFrame": 8,
+          "cueStartSeconds": 0.26666666666666666,
+          "activeRms": 0.023794215544065658,
+          "preRms": 0,
+          "postRms": 0.0006338704903982292,
+          "strongDuckRms": null
+        },
+        {
+          "cueId": "success-chime",
+          "beatRef": "beat-b",
+          "targetId": "chart-bar-2",
+          "beatStartFrame": 259,
+          "cueStartFrame": 262,
+          "cueStartSeconds": 8.733333333333333,
+          "activeRms": 0.013652341978309798,
+          "preRms": 0,
+          "postRms": 0.00016892463986707478,
+          "strongDuckRms": null
+        }
+      ],
+      "matrix": {
+        "representativeControls": false,
+        "defaultLevels": {
+          "bgmVolume": 0.12,
+          "sfxVolume": 0.2,
+          "voiceDuck": 0.15,
+          "bgmDuck": 0.35
+        },
+        "modes": [
+          "mix",
+          "sfx-off",
+          "voice-only"
+        ]
+      },
+      "mixControlDeltaRms": {
+        "sfxToggle": 0.011313298109630547
+      },
+      "speechClarityProxy": [
+        {
+          "beatId": "beat-a",
+          "startSeconds": 0.4866666666666667,
+          "durationSeconds": 0.8,
+          "referenceScale": "per-frame global audio headroom matching",
+          "speechOnlyRms": 0.06285217113203512,
+          "residualMixRms": 0.01031165636910198,
+          "speechOverResidualMixDbProxy": 15.699837047670929
+        },
+        {
+          "beatId": "beat-b",
+          "startSeconds": 8.953333333333333,
+          "durationSeconds": 0.8,
+          "referenceScale": "per-frame global audio headroom matching",
+          "speechOnlyRms": 0.03856090507276716,
+          "residualMixRms": 0.011938431732862381,
+          "speechOverResidualMixDbProxy": 10.183998768662255
+        }
+      ],
+      "audioEdgeSamples": {
+        "first5msPeak": 2.220607768776972E-07,
+        "last5msPeak": 0,
+        "first20msRms": 9.938212612387515E-07,
+        "last20msRms": 0,
+        "firstAdjacentSampleJump": 2.9479056529169156E-08,
+        "lastAdjacentSampleJump": 0
+      },
+      "limiterPeak": 0.831824004650116,
+      "highDuckPeak": null,
+      "previewExportRgbMae": [
+        1.2522911844135802,
+        1.2660593492798353
+      ],
+      "actionTargetEvidence": {
+        "targetId": "chart-bar-2",
+        "beatId": "beat-b",
+        "beatStartFrame": 259,
+        "activeFrame": 274,
+        "activeOffsetFrames": 15,
+        "croppedTargetRegionRgbMae": 0.9342681311832983
+      },
+      "outputs": [
+        {
+          "mode": "mix",
+          "path": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\outputs\\V1.9.0\\sfx-voice-sync\\V1.9.0_9-16_rate--4_mix.mp4",
+          "sha256": "b9667b879d16b095ca0160e9e9da7a67ccfef5b45a703d5320b3a0ea93e43355",
+          "duration": 14.613,
+          "peak": 0.831824004650116
+        },
+        {
+          "mode": "sfx-off",
+          "path": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\outputs\\V1.9.0\\sfx-voice-sync\\V1.9.0_9-16_rate--4_sfx-off.mp4",
+          "sha256": "8e724edfa4f3e7c9cc2832afc04dbad6bb60d6c456bf12c34499cf2027a93396",
+          "duration": 14.613,
+          "peak": 0.8318217992782593
+        },
+        {
+          "mode": "voice-only",
+          "path": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\outputs\\V1.9.0\\sfx-voice-sync\\V1.9.0_9-16_rate--4_voice-only.mp4",
+          "sha256": "25233964969732acbbcd85fc6789b30c0ad800b2a57220bdfc8bd6e711307227",
+          "duration": 14.613,
+          "peak": 0.9050378203392029
+        }
+      ]
+    },
+    {
+      "aspect": "9:16",
+      "rate": 4,
+      "voice": "Microsoft Huihui Desktop",
+      "engine": "Windows System.Speech / SAPI",
+      "timingKind": "SpeakProgress character spans",
+      "wavDurationSeconds": 6.08254,
+      "beatFrames": [
+        {
+          "id": "beat-a",
+          "startFrame": 2,
+          "endFrame": 108
+        },
+        {
+          "id": "beat-b",
+          "startFrame": 108,
+          "endFrame": 182
+        }
+      ],
+      "cues": [
+        {
+          "cueId": "data-pop",
+          "beatRef": "beat-a",
+          "targetId": "chart-bar-1",
+          "beatStartFrame": 2,
+          "cueStartFrame": 5,
+          "cueStartSeconds": 0.16666666666666666,
+          "activeRms": 0.023929695216798785,
+          "preRms": 0,
+          "postRms": 0,
+          "strongDuckRms": null
+        },
+        {
+          "cueId": "success-chime",
+          "beatRef": "beat-b",
+          "targetId": "chart-bar-2",
+          "beatStartFrame": 108,
+          "cueStartFrame": 111,
+          "cueStartSeconds": 3.7,
+          "activeRms": 0.013639391970558865,
+          "preRms": 0,
+          "postRms": 1.1926620580485533E-05,
+          "strongDuckRms": null
+        }
+      ],
+      "matrix": {
+        "representativeControls": false,
+        "defaultLevels": {
+          "bgmVolume": 0.12,
+          "sfxVolume": 0.2,
+          "voiceDuck": 0.15,
+          "bgmDuck": 0.35
+        },
+        "modes": [
+          "mix",
+          "sfx-off",
+          "voice-only"
+        ]
+      },
+      "mixControlDeltaRms": {
+        "sfxToggle": 0.011232529144871323
+      },
+      "speechClarityProxy": [
+        {
+          "beatId": "beat-a",
+          "startSeconds": 0.38666666666666666,
+          "durationSeconds": 0.8,
+          "referenceScale": "per-frame global audio headroom matching",
+          "speechOnlyRms": 0.07367412328448955,
+          "residualMixRms": 0.010470674243570266,
+          "speechOverResidualMixDbProxy": 16.94680656314755
+        },
+        {
+          "beatId": "beat-b",
+          "startSeconds": 3.92,
+          "durationSeconds": 0.8,
+          "referenceScale": "per-frame global audio headroom matching",
+          "speechOnlyRms": 0.048017297085170434,
+          "residualMixRms": 0.01153495417689908,
+          "speechOverResidualMixDbProxy": 12.387636723481263
+        }
+      ],
+      "audioEdgeSamples": {
+        "first5msPeak": 6.731985280339359E-08,
+        "last5msPeak": 0,
+        "first20msRms": 9.92590576269708E-07,
+        "last20msRms": 0,
+        "firstAdjacentSampleJump": 1.620694800585909E-08,
+        "lastAdjacentSampleJump": 0
+      },
+      "limiterPeak": 0.8082554936408997,
+      "highDuckPeak": null,
+      "previewExportRgbMae": [
+        1.2539991640946502,
+        1.2718557098765433
+      ],
+      "actionTargetEvidence": {
+        "targetId": "chart-bar-2",
+        "beatId": "beat-b",
+        "beatStartFrame": 108,
+        "activeFrame": 123,
+        "activeOffsetFrames": 15,
+        "croppedTargetRegionRgbMae": 2.118807613409156
+      },
+      "outputs": [
+        {
+          "mode": "mix",
+          "path": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\outputs\\V1.9.0\\sfx-voice-sync\\V1.9.0_9-16_rate-4_mix.mp4",
+          "sha256": "12bb88ee6040eca9eb43ac1e21324d05179c8110c6488e88178b7f12059703cf",
+          "duration": 6.08,
+          "peak": 0.8082554936408997
+        },
+        {
+          "mode": "sfx-off",
+          "path": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\outputs\\V1.9.0\\sfx-voice-sync\\V1.9.0_9-16_rate-4_sfx-off.mp4",
+          "sha256": "f2d985c1d45eee95d5ca50ae68c1368450b60a2111bf59a7a377a7741226de8b",
+          "duration": 6.08,
+          "peak": 0.8081523776054382
+        },
+        {
+          "mode": "voice-only",
+          "path": "C:\\Users\\Administrator\\.codex\\worktrees\\3ae9\\M2V\\docs\\outputs\\V1.9.0\\sfx-voice-sync\\V1.9.0_9-16_rate-4_voice-only.mp4",
+          "sha256": "aa07eccee631142d3d281cec76a13db7c810bcaab7c80b693983f0786ae7c737",
+          "duration": 6.08,
+          "peak": 0.8600654602050781
+        }
+      ]
+    }
+  ],
+  "musicFixture": "local synthesized four-chord loop with 220–587 Hz harmonics and slow pulse; product-default BGM level; not licensed production music"
+}

@@ -1,8 +1,9 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, readFile, writeFile, rename } from 'node:fs/promises';
 import { basename, extname, isAbsolute, relative, resolve, sep } from 'node:path';
-import { sanitizeSceneHtml, SceneSchema as SceneSchemaForPipeline, StoryboardSchema, codeLines, codeVisualOf, normalizeCodeVisualInput, resolveCodeSceneMode, type Scene, type Storyboard } from '@m2v/schema';
+import { sanitizeSceneHtml, SceneSchema as SceneSchemaForPipeline, StoryboardSchema, StylePackIdSchema, VisualPlanSchema, applyDensitySettings, selectRuleVisualPlans, defaultVisualDensitySettings, codeLines, codeVisualOf, normalizeCodeVisualInput, resolveCodeSceneMode, visualTemplateSupportsScene, type Scene, type Storyboard, type StylePackId } from '@m2v/schema';
 import { db } from './db';
+import { visualStylePackProvenance } from '@m2v/styles';
 import { copyBrandLogoToProject } from './brand-kit-logo-files';
 import { applyPendingBrandSnapshot, consumePendingBrandKitId, readImportSettings, resolveCreationBrandKitId, writeImportSettings } from './brand-kit-pending';
 import { pageBody } from './extraction';
@@ -1097,14 +1098,12 @@ export async function recoverStoryboardBatch<TChapter, TScene>(input: {
         try {
           scenes.push(...await input.generate([chapter]));
         } catch (chapterError) {
-          if (input.preferLocalAI) throw chapterError;
           scenes.push(useFallback(chapter));
           fallbackUsed = true;
         }
       }
       return { scenes, fallbackUsed };
     }
-    if (input.preferLocalAI) throw error;
     return { scenes: input.batch.map(useFallback), fallbackUsed: true };
   }
 }
@@ -1165,6 +1164,23 @@ export function fallbackChapter(chapter: Chapter): Scene {
   const explicitBullets = chapter.text.match(/^\s*•\s+(.+)$/gm)?.map(item => item.replace(/^\s*•\s+/, '').trim()).filter(item => item && !PRODUCTION_CUE.test(item)) ?? [];
   const items = (explicitBullets.length ? explicitBullets : sentences.length ? sentences : [narration]).slice(0, 5).map(x => x.length > 90 ? `${x.slice(0, 87)}…` : x);
   return { id: randomUUID(), type: 'bullets', title: chapter.title.slice(0, 50), narration, duration: Math.max(12, [...narration].length / 5), visual: { items }, ...(chapter.page ? { sourcePage: chapter.page } : {}) };
+}
+
+/** Apply regeneration output while respecting a user's locked VisualPlan. */
+export function preserveLockedSceneVisual(previous: Scene, regenerated: Scene): Scene {
+  if (previous.visualPlan?.manualOverride) {
+    return {
+      ...regenerated,
+      type: previous.type,
+      visual: previous.visual,
+      visualPlan: previous.visualPlan,
+    };
+  }
+  if (regenerated.visualPlan && !visualTemplateSupportsScene(regenerated.visualPlan.templateId, regenerated.type)) {
+    const { visualPlan: _incompatiblePlan, ...safeScene } = regenerated;
+    return safeScene;
+  }
+  return regenerated;
 }
 
 export function groupChapters(chapters: Chapter[], maxCount = 3, maxCharacters = 6000) {
@@ -1479,7 +1495,7 @@ async function ollamaPreservedSlideNarrations(title: string, chapters: Chapter[]
   });
 }
 
-export async function createProject(input: { name: string; text: string; styleId: string; aspectRatio?: string; importMode?: string; generationMode?: string; file: File | null; preferLocalAI?: boolean; brandKitId?: string }) {
+export async function createProject(input: { name: string; text: string; styleId: string; aspectRatio?: string; importMode?: string; generationMode?: string; stylePack?: string; file: File | null; preferLocalAI?: boolean; brandKitId?: string }) {
   const extension = input.file ? extname(input.file.name).toLowerCase() : '';
   if (input.file && !['.pdf', '.md', '.markdown', '.pptx'].includes(extension)) throw new Error('目前支持 PDF、PPTX、Markdown 文件或直接输入文本');
   if (input.aspectRatio && !['16:9', '9:16'].includes(input.aspectRatio)) throw new Error('不支持的视频画幅');
@@ -1497,7 +1513,8 @@ export async function createProject(input: { name: string; text: string; styleId
   }
   // 项目还没有 Storyboard：先把品牌选择记为 pending，runProject 首次构造时注入快照。
   const pendingBrandKitId = await resolveCreationBrandKitId(input.brandKitId);
-  await writeImportSettings(project.id, { preferLocalAI: input.preferLocalAI === true, generationMode: input.generationMode === 'html' ? 'html' : 'standard', ...(pendingBrandKitId ? { brandKitId: pendingBrandKitId } : {}) });
+  const stylePack = StylePackIdSchema.safeParse(input.stylePack);
+  await writeImportSettings(project.id, { preferLocalAI: input.preferLocalAI === true, generationMode: input.generationMode === 'html' ? 'html' : 'standard', ...(stylePack.success ? { stylePack: stylePack.data } : {}), ...(pendingBrandKitId ? { brandKitId: pendingBrandKitId } : {}) });
   await db.job.create({ data: { projectId: project.id, kind: 'storyboard', status: 'queued', stage: 'extracting', attempt: 1 } });
   return { ...project, sourcePath };
 }
@@ -1509,11 +1526,11 @@ const activeProjectRuns = new Set<string>();
 export async function processProject(projectId: string, startAt: ProjectStage = 'extracting', preferLocalAI = false) {
   if (activeProjectRuns.has(projectId)) return;
   activeProjectRuns.add(projectId);
-  try { let requiredAI = preferLocalAI; let generationMode: 'standard' | 'html' = 'standard'; const settings = await readImportSettings(projectId); requiredAI ||= settings.preferLocalAI === true; generationMode = settings.generationMode === 'html' ? 'html' : 'standard'; await runProject(projectId, startAt, requiredAI, generationMode); }
+  try { let requiredAI = preferLocalAI; let generationMode: 'standard' | 'html' = 'standard'; const settings = await readImportSettings(projectId); requiredAI ||= settings.preferLocalAI === true; generationMode = settings.generationMode === 'html' ? 'html' : 'standard'; await runProject(projectId, startAt, requiredAI, generationMode, settings.stylePack); }
   finally { activeProjectRuns.delete(projectId); }
 }
 
-async function runProject(projectId: string, startAt: ProjectStage, preferLocalAI: boolean, generationMode: 'standard' | 'html') {
+async function runProject(projectId: string, startAt: ProjectStage, preferLocalAI: boolean, generationMode: 'standard' | 'html', stylePack?: StylePackId) {
   const job = await db.job.findFirstOrThrow({ where: { projectId, kind: 'storyboard' }, orderBy: { createdAt: 'desc' } });
   const ollamaSummary = createOllamaTelemetrySummary();
   const heartbeat = setInterval(() => {
@@ -1563,7 +1580,7 @@ async function runProject(projectId: string, startAt: ProjectStage, preferLocalA
     await writeFile(resolve(checkpointDir, 'chapters.json'), JSON.stringify(chapters.map((chapter, position) => ({ index: position + 1, title: chapter.title, ...(chapter.page ? { page: chapter.page } : {}) })))).catch(() => {});
     const checkpointPath = resolve(checkpointDir, 'storyboard-checkpoint.json');
     const localLlm = readLocalLlmConfig();
-    const checkpointKey = createHash('sha256').update(JSON.stringify({ version: 2, chapters, title: project.name, style: project.styleId, mode: project.importMode, generationMode, model: localLlm.model, numCtx: localLlm.numCtx, preferLocalAI })).digest('hex');
+    const checkpointKey = createHash('sha256').update(JSON.stringify({ version: 2, chapters, title: project.name, style: project.styleId, stylePack: stylePack ?? null, mode: project.importMode, generationMode, model: localLlm.model, numCtx: localLlm.numCtx, preferLocalAI })).digest('hex');
     if (startAt === 'storyboarding') {
       try {
         const cached = JSON.parse(await readFile(checkpointPath, 'utf8'));
@@ -1631,7 +1648,8 @@ async function runProject(projectId: string, startAt: ProjectStage, preferLocalA
       return { ...scene, visual: { ...scene.visual, html: sanitizeSceneHtml(designedHtml) } };
     });
     // 首次构造 storyboard 时注入 pending 品牌；已存在分镜的项目不会走到这里。
-    const storyboard: Storyboard = await applyPendingBrandSnapshot(projectId, StoryboardSchema.parse({ title: project.name, styleId: project.styleId, aspectRatio: project.aspectRatio, scenes: finalScenes }));
+    const densityStoryboard = StoryboardSchema.parse({ title: project.name, styleId: project.styleId, ...(stylePack ? { stylePack, stylePackProvenance: visualStylePackProvenance(stylePack) } : {}), aspectRatio: project.aspectRatio, visualDensity: defaultVisualDensitySettings, scenes: finalScenes });
+    const storyboard: Storyboard = await applyPendingBrandSnapshot(projectId, applyDensitySettings(selectRuleVisualPlans(densityStoryboard), defaultVisualDensitySettings));
     await db.project.update({ where: { id: projectId }, data: { status: 'storyboarding' } });
     await db.job.update({ where: { id: job.id }, data: { stage: 'storyboarding' } });
     await db.$transaction([
@@ -1661,21 +1679,57 @@ export function toPublicAudioSrc(audioPath: string | null | undefined) {
   return `audio/${relativeAudioPath.split(sep).join('/')}`;
 }
 
+/** Remove invalid/stale plans while retaining the scene's readable structured content. */
+export function normalizeInvalidVisualPlans(value: unknown): unknown {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return value;
+  const storyboard = value as Record<string, unknown>;
+  if (!Array.isArray(storyboard.scenes)) return value;
+  return {
+    ...storyboard,
+    scenes: storyboard.scenes.map(rawScene => {
+      if (!rawScene || typeof rawScene !== 'object' || Array.isArray(rawScene)) return rawScene;
+      const scene = rawScene as Record<string, unknown>;
+      if (scene.visualPlan === undefined) return scene;
+      const plan = VisualPlanSchema.safeParse(scene.visualPlan);
+      if (!plan.success || !visualTemplateSupportsScene(plan.data.templateId, String(scene.type ?? ''))) {
+        const { visualPlan: _invalidPlan, ...readableScene } = scene;
+        return readableScene;
+      }
+      return { ...scene, visualPlan: plan.data };
+    }),
+  };
+}
+
 export function parseProject<T extends { storyboardJson: string | null; assetsJson?: string; scenes: { id: string; type: string; title: string | null; narration: string; visualJson: string; duration: number | null; animationJson: string | null; styleOverrideJson: string | null; orderIndex: number; audioPath?: string | null }[] }>(project: T) {
-  const storyboard = project.storyboardJson ? JSON.parse(project.storyboardJson) as Storyboard : null;
+  const storyboard = project.storyboardJson ? normalizeInvalidVisualPlans(JSON.parse(project.storyboardJson)) as Storyboard : null;
   const savedScenes = new Map((storyboard?.scenes ?? []).map(scene => [scene.id, scene]));
   const hydratedStoryboard = storyboard ? StoryboardSchema.parse({ ...storyboard, scenes: project.scenes.map(s => ({ ...savedScenes.get(s.id), id: s.id, type: s.type, title: s.title ?? undefined, narration: s.narration, duration: s.duration ?? undefined, audioSrc: toPublicAudioSrc(s.audioPath), visual: JSON.parse(s.visualJson), animation: s.animationJson ?? undefined, styleOverride: s.styleOverrideJson ? JSON.parse(s.styleOverrideJson) : undefined })) }) : null;
   return { ...project, assets: JSON.parse(project.assetsJson || '[]') as { path: string; name: string; kind?: string; attribution?: string; license?: string; licenseUrl?: string; sourceUrl?: string }[], storyboard: hydratedStoryboard };
 }
 
 export async function saveStoryboard(projectId: string, storyboard: unknown, expectedRevision?: number) {
-  const parsed = StoryboardSchema.parse(storyboard);
+  // The editor keeps the previous snapshot on the board while a user changes
+  // the selected pack. Drop only that stale manifest before validating; the
+  // server below replaces it with the current registry manifest.
+  let candidate = storyboard;
+  if (storyboard && typeof storyboard === 'object' && !Array.isArray(storyboard)) {
+    const copy = { ...(storyboard as Record<string, unknown>) };
+    const provenance = copy.stylePackProvenance as { stylePackId?: unknown } | undefined;
+    if (provenance && provenance.stylePackId !== copy.stylePack) delete copy.stylePackProvenance;
+    candidate = copy;
+  }
+  const parsed = StoryboardSchema.parse(normalizeInvalidVisualPlans(candidate));
   const snapshotLogo = parsed.brand?.logo;
   if (snapshotLogo) {
     snapshotLogo.src = await copyBrandLogoToProject(projectId, snapshotLogo.src);
   }
   const previousProject = await db.project.findUniqueOrThrow({ where: { id: projectId }, select: { storyboardJson: true } });
   const previous = previousProject.storyboardJson ? StoryboardSchema.parse(JSON.parse(previousProject.storyboardJson)) : null;
+  if (!parsed.stylePack) {
+    parsed.stylePackProvenance = undefined;
+  } else if (!parsed.stylePackProvenance || previous?.stylePack !== parsed.stylePack) {
+    parsed.stylePackProvenance = visualStylePackProvenance(parsed.stylePack);
+  }
   const changedRules = JSON.stringify(previous?.pronunciationRules ?? []) !== JSON.stringify(parsed.pronunciationRules ?? []);
   const changedPhrases = changedRules ? [...(previous?.pronunciationRules ?? []), ...(parsed.pronunciationRules ?? [])].map(rule => rule.text) : [];
   for (const scene of parsed.scenes) {
@@ -1704,7 +1758,7 @@ export async function saveStoryboard(projectId: string, storyboard: unknown, exp
 
 export async function regenerateScene(projectId: string, sceneId: string) {
   const project = await db.project.findUniqueOrThrow({ where: { id: projectId } });
-  const storyboard = StoryboardSchema.parse(JSON.parse(project.storyboardJson ?? '{}'));
+  const storyboard = StoryboardSchema.parse(normalizeInvalidVisualPlans(JSON.parse(project.storyboardJson ?? '{}')));
   const old = storyboard.scenes.find(s => s.id === sceneId);
   if (!old) throw new Error('场景不存在');
   const sourceContext = resolveSceneSourceContext({
@@ -1725,7 +1779,10 @@ export async function regenerateScene(projectId: string, sceneId: string) {
   const source = chapterIndex === undefined ? undefined : sourceChapters(project.sourceText, project.name, project.sourcePath);
   const originalChapter = chapterIndex === undefined ? undefined : source?.[chapterIndex];
   const table = old.type === 'media' ? null : existingTable ?? markdownTableData(originalChapter?.text ?? chapter.text);
-  const keepVisual = Boolean(table || old.type === 'media');
+  // A user-locked plan owns its visual content. Regeneration may still improve narration,
+  // but must not replace the selected template or any hand-edited visual data.
+  const keepManualVisual = old.visualPlan?.manualOverride === true;
+  const keepVisual = Boolean(keepManualVisual || table || old.type === 'media');
   const chooseType = !keepVisual && (htmlMode || old.type === 'text' || old.type === 'title' || hasProductionCue(old.visual));
   const sceneTypeRule = chooseType
     ? `按内容从 ${MODEL_SCENE_TYPES.join(',')} 选择场景类型。修复旧画面时，有两个明确比较对象和对应部件用 comparison，流程或机制用 diagram。`
@@ -1755,7 +1812,10 @@ export async function regenerateScene(projectId: string, sceneId: string) {
       const record = JSON.parse(result.message?.content ?? '') as Record<string, unknown>;
       const narration = boundedNarration(typeof record?.narration === 'string' ? record.narration : '');
       const problem = table ? tableNarrationIssue(narration, table) : narrationIssue(narration, `${chapter.title}\n${chapter.text}`);
-      if (keepVisual) {
+      if (keepManualVisual) {
+        if (problem) throw new Error(problem);
+        next = { ...old, narration };
+      } else if (keepVisual) {
         if (problem) throw new Error(problem);
         next = { ...old, type: table ? 'table' : 'media', visual: table ?? old.visual, narration };
       } else {
@@ -1783,7 +1843,8 @@ export async function regenerateScene(projectId: string, sceneId: string) {
   if (next.narration !== old.narration) next.duration = Math.max(12, [...next.narration].length / 5);
   if (sourceContext.sourceRef) next.sourceRef = sourceContext.sourceRef;
   if (sourceContext.page) next.sourcePage = sourceContext.page;
-  if (htmlMode && next.type !== 'media') next = withSceneHtml(next, chapter);
+  if (htmlMode && next.type !== 'media' && !keepManualVisual) next = withSceneHtml(next, chapter);
+  next = preserveLockedSceneVisual(old, next);
   const updated = StoryboardSchema.parse({ ...storyboard, scenes: storyboard.scenes.map(scene => scene.id === old.id ? next : scene) });
   return saveStoryboard(projectId, updated, project.revision);
 }

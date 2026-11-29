@@ -4,6 +4,7 @@ import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { DatabaseSync } from 'node:sqlite';
+import type { StylePackProvenance } from '@m2v/schema';
 
 type Entry = { path: string; size: number; sha256: string };
 type ArchiveManifest = {
@@ -81,9 +82,20 @@ async function main() {
     const storyboard = {
       title: '品牌备份项目',
       styleId: 'minimal-tech',
+      stylePack: 'paper-collage-lite',
       aspectRatio: '16:9',
+      soundEffects: { enabled: true, volume: 0.3, voiceDuck: 0.25, bgmDuck: 0.4, fadeIn: 0.05, fadeOut: 0.2 },
       brandKitId: kitId,
-      scenes: [{ id: randomUUID(), type: 'title', title: '开场', narration: '用于测试品牌快照恢复。', duration: 4 }],
+      scenes: [{
+        id: randomUUID(), type: 'title', title: '开场', narration: '用于测试品牌快照恢复。', duration: 4,
+        visualBeats: [{ id: 'opening-beat', narrationText: '用于测试品牌快照恢复。', targetIds: ['hero-copy'] }],
+        visualBeatsProvenance: 'user',
+        sfxCues: [{
+          id: 'opening-soft-transition', cueId: 'soft-transition', targetId: 'hero-copy', beatRef: 'opening-beat',
+          offsetSeconds: 0.2, durationSeconds: 0.7, gain: 0.4,
+          license: { kind: 'CC0', name: 'Backup fixture license', attribution: 'Fixture author attribution', sourceUrl: 'https://example.org/audio-license' },
+        }],
+      }],
       brand,
     };
     const project = await db.project.create({ data: {
@@ -93,13 +105,27 @@ async function main() {
       storyboardJson: JSON.stringify(storyboard),
     } });
 
-    const savedStoryboard = await saveStoryboard(project.id, storyboard);
+    const savedStoryboard = await saveStoryboard(project.id, storyboard) as typeof storyboard & { stylePackProvenance?: StylePackProvenance };
+    assert.equal(savedStoryboard.stylePack, 'paper-collage-lite', 'save preserves the optional style pack');
+    const stylePackProvenance = savedStoryboard.stylePackProvenance;
+    assert.ok(stylePackProvenance, 'save snapshots the selected style pack and its local license metadata');
+    assert.equal(stylePackProvenance.stylePackId, 'paper-collage-lite');
+    assert.equal(stylePackProvenance.source, 'm2v-procedural');
+    assert.equal(stylePackProvenance.license, 'MIT');
+    assert.ok(stylePackProvenance.assets.length > 0 && stylePackProvenance.assets.every(asset => asset.offline && asset.source === 'procedural-css' && asset.license === 'MIT'));
+    assert.ok(stylePackProvenance.fonts.length > 0 && stylePackProvenance.fonts.every(font => font.source === 'system-font' && !font.bundled));
+    assert.equal(savedStoryboard.soundEffects?.enabled, true, 'save preserves the SFX mixer settings');
+    assert.equal(savedStoryboard.scenes[0]?.sfxCues?.[0]?.targetId, 'hero-copy');
+    assert.equal(savedStoryboard.scenes[0]?.sfxCues?.[0]?.beatRef, 'opening-beat');
+    assert.equal(savedStoryboard.scenes[0]?.sfxCues?.[0]?.license.sourceUrl, 'https://example.org/audio-license');
+    assert.equal(savedStoryboard.scenes[0]?.sfxCues?.[0]?.license.attribution, 'Fixture author attribution');
     const projectLogoSrc = savedStoryboard.brand!.logo!.src;
     const logoHash = createHash('sha256').update(logoBytes).digest('hex');
     assert.equal(projectLogoSrc, `projects/${project.id}/assets/brand-logos/${logoHash}.png`);
     assert.deepEqual(await readFile(join(sandbox, 'data', projectLogoSrc)), logoBytes, 'save copies the Logo into project-owned storage');
     assert.deepEqual(await readFile(join(sandbox, 'apps/web/public', projectLogoSrc)), logoBytes, 'save writes a static public mirror');
-    const storedBoard = JSON.parse((await db.project.findUniqueOrThrow({ where: { id: project.id } })).storyboardJson!) as typeof storyboard;
+    const storedBoard = JSON.parse((await db.project.findUniqueOrThrow({ where: { id: project.id } })).storyboardJson!) as typeof storyboard & { stylePackProvenance?: StylePackProvenance };
+    assert.deepEqual(storedBoard.stylePackProvenance, stylePackProvenance, 'reloading the persisted storyboard retains its pinned style manifest');
     const resavedStoryboard = await saveStoryboard(project.id, storedBoard);
     assert.equal(resavedStoryboard.brand!.logo!.src, projectLogoSrc, 'saving an existing snapshot keeps its content-addressed Logo path stable');
     await updateBrandKit(kitId, { colors: { accent: '#123456' } });
@@ -114,6 +140,8 @@ async function main() {
     assert.ok(snapshotId);
     const snapshotDir = join(sandbox, 'data/backups', project.id, snapshotId!);
     const snapshotManifest = JSON.parse(await readFile(join(snapshotDir, 'manifest.json'), 'utf8')) as ArchiveManifest;
+    const snapshotBoard = JSON.parse(snapshotManifest.project.storyboardJson!) as typeof savedStoryboard;
+    assert.deepEqual(snapshotBoard.stylePackProvenance, stylePackProvenance, 'snapshot stores the exact style and license provenance');
     const projectLogoArchivePath = `project/assets/brand-logos/${logoHash}.png`;
     assert.ok(snapshotManifest.files.some(file => file.path === projectLogoArchivePath), 'snapshot includes its project-owned Logo');
     assert.equal(snapshotManifest.files.some(file => file.path === logoSrc), false, 'snapshot no longer depends on the Brand Kit library file');
@@ -122,11 +150,18 @@ async function main() {
 
     const restoredSnapshotId = await restoreSnapshot(project.id, snapshotId!);
     const restoredSnapshot = await db.project.findUniqueOrThrow({ where: { id: restoredSnapshotId } });
-    const restoredSnapshotBoard = JSON.parse(restoredSnapshot.storyboardJson!) as typeof storyboard;
+    const restoredSnapshotBoard = JSON.parse(restoredSnapshot.storyboardJson!) as typeof savedStoryboard;
     const restoredLogoSrc = `projects/${restoredSnapshotId}/assets/brand-logos/${logoHash}.png`;
     assert.equal(restoredSnapshotBoard.brandKitId, kitId, 'restore preserves provenance even when its source kit no longer exists');
     assert.equal(restoredSnapshotBoard.brand.logo.src, restoredLogoSrc);
     assert.equal(restoredSnapshotBoard.brand.colors.accent, '#50e3c2');
+    assert.equal(restoredSnapshotBoard.stylePack, 'paper-collage-lite', 'snapshot restore preserves the optional style pack');
+    assert.deepEqual(restoredSnapshotBoard.stylePackProvenance, stylePackProvenance, 'snapshot restore preserves pinned style/license metadata for deterministic offline rendering');
+    assert.equal(restoredSnapshotBoard.soundEffects.enabled, true, 'snapshot restore preserves SFX settings');
+    assert.equal(restoredSnapshotBoard.scenes[0].sfxCues[0].targetId, 'hero-copy');
+    assert.equal(restoredSnapshotBoard.scenes[0].sfxCues[0].beatRef, 'opening-beat');
+    assert.equal(restoredSnapshotBoard.scenes[0].sfxCues[0].license.sourceUrl, 'https://example.org/audio-license');
+    assert.equal(restoredSnapshotBoard.scenes[0].sfxCues[0].license.attribution, 'Fixture author attribution');
     assert.deepEqual(await readFile(join(sandbox, 'data', restoredLogoSrc)), logoBytes);
     assert.deepEqual(await readFile(join(sandbox, 'apps/web/public', restoredLogoSrc)), logoBytes);
     await assert.rejects(() => readFile(globalData), 'restore does not recreate a deleted global Brand Kit Logo');
@@ -141,8 +176,15 @@ async function main() {
 
     const restoredArchiveId = await importBackup(new Request('http://localhost/import', { method: 'POST', body: archive }));
     const restoredArchive = await db.project.findUniqueOrThrow({ where: { id: restoredArchiveId } });
-    const restoredArchiveBoard = JSON.parse(restoredArchive.storyboardJson!) as typeof storyboard;
+    const restoredArchiveBoard = JSON.parse(restoredArchive.storyboardJson!) as typeof savedStoryboard;
     assert.equal(restoredArchiveBoard.brandKitId, kitId);
+    assert.equal(restoredArchiveBoard.stylePack, 'paper-collage-lite', '.m2v import preserves the optional style pack');
+    assert.deepEqual(restoredArchiveBoard.stylePackProvenance, stylePackProvenance, '.m2v import preserves the exact style/license metadata');
+    assert.equal(restoredArchiveBoard.soundEffects.enabled, true, '.m2v import preserves SFX settings');
+    assert.equal(restoredArchiveBoard.scenes[0].sfxCues[0].targetId, 'hero-copy');
+    assert.equal(restoredArchiveBoard.scenes[0].sfxCues[0].beatRef, 'opening-beat');
+    assert.equal(restoredArchiveBoard.scenes[0].sfxCues[0].license.sourceUrl, 'https://example.org/audio-license');
+    assert.equal(restoredArchiveBoard.scenes[0].sfxCues[0].license.attribution, 'Fixture author attribution');
     assert.equal(restoredArchiveBoard.brand.logo.src, `projects/${restoredArchiveId}/assets/brand-logos/${logoHash}.png`);
     assert.deepEqual(await readFile(join(sandbox, 'apps/web/public', 'projects', restoredArchiveId, 'assets/brand-logos', `${logoHash}.png`)), logoBytes);
     await assert.rejects(() => readFile(globalData), 'archive restore does not recreate a deleted global Logo');
@@ -150,12 +192,26 @@ async function main() {
     const legacyManifest = structuredClone(manifest) as ArchiveManifest;
     const legacyStoryboard = JSON.parse(legacyManifest.project.storyboardJson!) as Record<string, unknown>;
     delete legacyStoryboard.brand;
+    delete legacyStoryboard.stylePack;
+    delete legacyStoryboard.stylePackProvenance;
+    delete legacyStoryboard.soundEffects;
+    const legacyScenes = legacyStoryboard.scenes as Record<string, unknown>[];
+    for (const scene of legacyScenes) {
+      delete scene.visualBeats;
+      delete scene.visualBeatsProvenance;
+      delete scene.sfxCues;
+    }
     legacyManifest.project.storyboardJson = JSON.stringify(legacyStoryboard);
     legacyManifest.files = legacyManifest.files.filter(file => file.path !== projectLogoArchivePath);
     const legacyBodies = new Map([...bodies].filter(([path]) => path !== projectLogoArchivePath));
     const legacyArchive = pack(legacyManifest, legacyBodies);
     const restoredLegacyId = await importBackup(new Request('http://localhost/import', { method: 'POST', body: legacyArchive }));
-    assert.equal((await db.project.findUniqueOrThrow({ where: { id: restoredLegacyId } })).name, '品牌备份项目（恢复 3）', 'old V1 package without a brand asset still restores');
+    const restoredLegacyProject = await db.project.findUniqueOrThrow({ where: { id: restoredLegacyId } });
+    assert.equal(restoredLegacyProject.name, '品牌备份项目（恢复 3）', 'old V1 package without a brand asset still restores');
+    const restoredLegacyBoard = JSON.parse(restoredLegacyProject.storyboardJson!);
+    assert.equal(restoredLegacyBoard.stylePack, undefined, 'old project without stylePack restores unchanged');
+    assert.equal(restoredLegacyBoard.soundEffects, undefined, 'old project without SFX settings restores unchanged');
+    assert.equal(restoredLegacyBoard.scenes[0].sfxCues, undefined, 'old project without SFX cues restores unchanged');
 
     const missingLogoProject = await db.project.create({ data: {
       name: '引用缺失全局 Logo 的旧项目',
