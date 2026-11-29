@@ -69,7 +69,7 @@ test('transport errors do not trigger per-chapter retry', async () => {
   assert.deepEqual(result, { scenes: ['fallback:one', 'fallback:two'], fallbackUsed: true });
 });
 
-test('HTTP 500 is a request error and obeys preferLocalAI without per-chapter retries', async () => {
+test('HTTP 500 falls back locally without retrying or leaving local-only mode', async () => {
   let calls = 0;
   const responseError = await requireOllamaResponseOk(new Response('server failure', { status: 500 })).catch(error => error);
   assert.ok(responseError instanceof OllamaHttpError);
@@ -82,16 +82,17 @@ test('HTTP 500 is a request error and obeys preferLocalAI without per-chapter re
   });
   assert.equal(calls, 1);
   assert.deepEqual(normalMode.scenes, ['fallback:one', 'fallback:two']);
-  await assert.rejects(recoverStoryboardBatch({
+  const localOnly = await recoverStoryboardBatch({
     batch: ['one', 'two'],
     generate: async () => { calls += 1; throw responseError; },
     fallback: value => `fallback:${value}`,
     preferLocalAI: true,
-  }), error => error instanceof OllamaHttpError && error.status === 500);
+  });
+  assert.deepEqual(localOnly, { scenes: ['fallback:one', 'fallback:two'], fallbackUsed: true });
   assert.equal(calls, 2);
 });
 
-test('a single chapter with invalid shape falls back once or throws in required local-AI mode', async () => {
+test('a single chapter with invalid shape falls back once, including local-only mode', async () => {
   let calls = 0;
   const input = {
     batch: ['one'],
@@ -102,12 +103,12 @@ test('a single chapter with invalid shape falls back once or throws in required 
   const result = await recoverStoryboardBatch(input);
   assert.deepEqual(result, { scenes: ['fallback:one'], fallbackUsed: true });
   assert.equal(calls, 1, 'single-chapter errors are not retried indefinitely');
-  await assert.rejects(recoverStoryboardBatch({ ...input, preferLocalAI: true }), error => error instanceof OllamaStoryboardOutputError && error.kind === 'invalid_shape');
+  assert.deepEqual(await recoverStoryboardBatch({ ...input, preferLocalAI: true }), { scenes: ['fallback:one'], fallbackUsed: true });
   assert.equal(calls, 2);
 });
 
-test('required local AI preserves failure behavior on individual retries', async () => {
-  await assert.rejects(recoverStoryboardBatch({
+test('local-only chapter retry uses deterministic local fallback when Ollama is unavailable', async () => {
+  const result = await recoverStoryboardBatch({
     batch: ['one', 'two'],
     generate: async batch => {
       if (batch.length > 1) throw new OllamaStoryboardOutputError('invalid_shape', 'no scenes');
@@ -116,10 +117,11 @@ test('required local AI preserves failure behavior on individual retries', async
     },
     fallback: value => `fallback:${value}`,
     preferLocalAI: true,
-  }), /chapter two failed/);
+  });
+  assert.deepEqual(result, { scenes: ['scene:one', 'fallback:two'], fallbackUsed: true });
 });
 
-test('checkpoint commit runs only after all chapters are recovered', async () => {
+test('checkpoint commit runs after deterministic fallback recovers failed local-only chapters', async () => {
   let commits = 0;
   const base = {
     batch: ['one', 'two', 'three'],
@@ -137,8 +139,8 @@ test('checkpoint commit runs only after all chapters are recovered', async () =>
   };
   await recoverAndCommitStoryboardBatch({ ...base, preferLocalAI: false });
   assert.equal(commits, 1);
-  await assert.rejects(recoverAndCommitStoryboardBatch({ ...base, preferLocalAI: true }), /chapter two failed/);
-  assert.equal(commits, 1, 'failed recovery must not checkpoint an incomplete batch');
+  await recoverAndCommitStoryboardBatch({ ...base, preferLocalAI: true });
+  assert.equal(commits, 2, 'offline fallback completes and commits the local-only batch');
 });
 
 test('source reference resolves the original chapter after storyboard reordering', () => {

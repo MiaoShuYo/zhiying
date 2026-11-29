@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   StoryboardSchema,
+  VisualPlanSchema,
   applyDensitySettings,
   defaultVisualDensitySettings,
   selectRuleVisualPlans,
@@ -9,6 +10,10 @@ import {
 import {
   buildModelStoryboardScene,
   buildStoryboardSceneOrFallback,
+  fallbackChapter,
+  normalizeInvalidVisualPlans,
+  preserveLockedSceneVisual,
+  recoverStoryboardBatch,
   splitIntoChapters,
 } from '../src/lib/pipeline';
 
@@ -55,4 +60,66 @@ test('invalid or unavailable model output degrades to a local readable scene and
   assert.equal(fallback.scene.type, 'bullets', 'unsupported model output uses the local structured static fallback');
   const board = selectRuleVisualPlans(StoryboardSchema.parse({ title: '离线样例', styleId: 'minimal-tech', transition: 'none', scenes: [fallback.scene] }));
   assert.equal(board.scenes[0]!.visualPlan, undefined, 'unmapped fallback content stays readable without an invented template');
+});
+
+test('local-only model failure recovers a readable scene without contacting any cloud model', async () => {
+  const chapter = splitIntoChapters('离线规则回退', '# 离线规则回退\n本地资料中的固定事实是 42。')[0]!;
+  let localCalls = 0;
+  let fallbackCalls = 0;
+  const recovered = await recoverStoryboardBatch({
+    batch: [chapter],
+    generate: async () => { localCalls += 1; throw new Error('Ollama unavailable'); },
+    fallback: value => { fallbackCalls += 1; return fallbackChapter(value); },
+    preferLocalAI: true,
+  });
+  assert.equal(localCalls, 1);
+  assert.equal(fallbackCalls, 1);
+  assert.equal(recovered.fallbackUsed, true);
+  assert.ok(recovered.scenes[0]!.narration.includes('42'));
+  assert.equal(recovered.scenes[0]!.visualPlan, undefined, 'offline fallback does not invent a template or require an asset');
+});
+
+test('regeneration preserves user-locked visuals and drops rule plans made incompatible by a type change', () => {
+  const sourceBoard = StoryboardSchema.parse({
+    title: '锁定视觉回归', styleId: 'minimal-tech', transition: 'none',
+    scenes: [buildModelStoryboardScene(splitIntoChapters('锁定视觉回归', '# 数据图表\n第一季度为 12。')[0]!, generated[2]).data],
+  });
+  const previous = {
+    ...sourceBoard.scenes[0]!,
+    type: 'chart' as const,
+    visualPlan: VisualPlanSchema.parse({ templateId: 'chart', manualOverride: true, provenance: 'user', keyFocus: '保持用户焦点' }),
+    visual: { data: [{ label: '用户编辑值', value: 12 }] },
+  };
+  const regenerated = { ...previous, type: 'diagram' as const, visual: { nodes: [{ id: 'new', label: '模型新结构' }] }, narration: '更新旁白。' };
+  const preserved = preserveLockedSceneVisual(previous, regenerated);
+  assert.equal(preserved.type, 'chart');
+  assert.deepEqual(preserved.visual, previous.visual);
+  assert.deepEqual(preserved.visualPlan, previous.visualPlan);
+  assert.equal(preserved.narration, '更新旁白。');
+
+  const unlocked = { ...previous, visualPlan: VisualPlanSchema.parse({ ...previous.visualPlan, manualOverride: false, provenance: 'rule' }) };
+  const changedType = preserveLockedSceneVisual(unlocked, regenerated);
+  assert.equal(changedType.type, 'diagram');
+  assert.equal(changedType.visualPlan, undefined, 'a stale chart template is removed after switching to diagram');
+});
+
+test('invalid stored or submitted VisualPlans fall back to the readable structured scene', () => {
+  const valid = StoryboardSchema.parse({
+    title: '非法计划回退', styleId: 'minimal-tech', transition: 'none',
+    scenes: [{ id: 'fallback-scene', type: 'chart', title: '缓存命中率', narration: '命中率保持稳定。', visual: { data: [{ label: '缓存', value: 80 }] } }],
+  });
+  const invalidPlans = [
+    { templateId: 'remote-html', css: 'display:none', script: 'alert(1)' },
+    { templateId: 'hero', motionPresets: [{ targetId: '', action: 'run-script' }] },
+    { templateId: 'hero', manualOverride: true },
+  ];
+  for (const visualPlan of invalidPlans) {
+    const recovered = StoryboardSchema.parse(normalizeInvalidVisualPlans({
+      ...valid,
+      scenes: [{ ...valid.scenes[0]!, visualPlan }],
+    }));
+    assert.equal(recovered.scenes[0]!.visualPlan, undefined);
+    assert.deepEqual(recovered.scenes[0]!.visual, valid.scenes[0]!.visual, 'fallback keeps the original data for the static renderer');
+    assert.equal(recovered.scenes[0]!.narration, valid.scenes[0]!.narration);
+  }
 });
