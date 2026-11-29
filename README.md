@@ -78,7 +78,7 @@
 - 新建项目时可独立选择视觉风格和品牌套件（默认品牌自动预选，也可选「无品牌」）；项目编辑器可更换、重新应用或移除品牌，切换前逐项说明影响范围，且只更新品牌快照，不重新生成旁白、不重跑 TTS、不改字幕时间与场景时长。
 - 导出前检查新增品牌 Logo 交付检查：启用但文件缺失、与同侧字幕安全区冲突、竖屏 Logo 宽度超过设计画布 30% 时给出项目级 warning，并提供「打开品牌套件」修复入口；无品牌项目行为不变。
 
-### V1.2–V1.8.0 版本摘要
+### V1.2–V1.9.1 版本摘要
 
 - **V1.2–V1.5：** 可控性、恢复、质检交付、稳定性、制作效率与成片精修，详见下方各版本记录。
 - **V1.6 — 长项目渲染可靠性：** 增加渲染前估算、片段缓存与增量渲染、阶段日志、中断恢复和任务中心集中查看。
@@ -89,6 +89,7 @@
 - **V1.6.9 — HTML 动态代码场景、受控代码样式与主题化语法高亮：** HTML 生成模式的 `code` 场景改为按 frame 动态渲染 active beat、viewport/滚动与真实源码，与 Standard 共用同一份 `CodeVisual`/时间轴/布局；`sanitizeSceneHtml` 增加代码布局所需受控样式与逐属性校验（拒 `url()`/`expression()` 等），长代码分块 sanitize 不截断；新增离线 tokenizer 与 5 套主题 token 调色板（≥3:1 对比度、缓存复用），Standard/HTML 共用 token 数据，支持关闭高亮且不影响行焦点/viewport。
 - **V1.7.0 — 代码讲解四模式：** 为 `code` 场景补齐 `focus/build/diff/trace` 模式选择策略与结构化数据（`buildSteps`/`beforeCode`+`afterCode`+`diffBeats`/`traceSteps`）：模型默认 `focus`，只有资料明确支持时才选择高级模式，结构非法或不完整时稳定回退 `focus`；build 按语义步骤逐段显示最终源码并与旁白/字幕时间轴对齐，diff 由系统对真实 before/after 做确定性 LCS 计算 unified 差异（add/remove/context 双行号、hunk 高亮、主题色），trace 同步展示代码行与可验证的变量/输出状态（`changed` 强调、横竖屏专用布局）；Standard 与 HTML 两种渲染器共享同一份模式数据、步骤顺序与状态，长代码统一复用 viewport 自动滚动。
 - **V1.8.0 — Windows 桌面发行版：** 新增可分发独立运行目录与 `Zhiying.exe` 桌面启动器（受管子进程/健康检查/端口冲突与重复启动防护/退出清理，不杀用户已有 Ollama/Node/Python，默认仅绑定 127.0.0.1）；新增 **Inno Setup 6 标准安装程序** `Zhiying-Setup.exe`（中文图形安装向导、标准卸载器与「应用和功能」入口，默认 per-user 可写目录、路径/权限/空间校验、快捷方式与卸载入口、安装完成“立即下载/稍后下载 AI 模型”）；所有知影管理的模型统一到 `<InstallRoot>\models`（Ollama/Qwen、F5-TTS、Vocos、字幕对齐模型、HF 缓存与临时下载），通过子进程环境注入而不改系统环境变量；新增版本化模型清单与下载管理器（真实进度、暂停/恢复/取消/重试、完整性校验、断点状态恢复、Ollama/HF 源适配、管理器 UI 与“设置 → 模型”入口）；新增首次启动诊断、模型修复、软件升级与安全卸载的数据保留策略；构建脚本产出带版本、SHA-256 的运行目录/安装包与运行时/许可清单。
+- **V1.9.1 — 统一 LLM 接入层：** 把原先散在分镜生成里的 Ollama 调用收敛为统一 `LlmGateway`（Provider/Model/Capability/Task 契约 + Ollama adapter），分镜生成、单场景重生成与 PPT 保留旁白三处全部改走 Gateway；旧的 `OLLAMA_BASE_URL` / `OLLAMA_MODEL` 自动映射为内置 `ollama-local`，无需迁移；配置拒绝明文 API Key（只允许 `credentialRef`），capability 必须显式声明、不按模型名猜测。本版本不接在线 Provider、不新增出网请求、不改 UI；默认本地 Ollama 的使用体验与错误提示保持不变。
 
 ### V1.2 可控性与恢复
 
@@ -197,6 +198,16 @@
 - 项目编辑器新增项目级品牌栏：显示当前品牌，提供「更换 / 重新应用 / 移除」；选择器列出 Logo、名称、简化色板、base Style 和默认标记，确认框逐项列出「将更新：品牌颜色、标题/正文字体、Logo」与「不会修改：旁白、分镜内容、配音、语速/停顿、字幕时间、场景时长、制作方案」。切换/重新应用/移除只改品牌快照，不触发 Ollama/TTS、不创建任务；来源套件删除后显示「来源套件已删除」，项目仍可预览/导出；项目锁定或忙碌时按钮禁用并显示错误。
 - 品牌渲染几何（`rendererScale`、`captionSafeArea`、`brandLogoPlacement` 与字幕安全区常量）迁到 `@m2v/schema`，渲染器改为兼容 re-export，preflight 复用同一纯函数。新增项目级检查：启用但 Logo 文件缺失（warning，不阻断导出，修复入口「打开品牌套件」）、Logo 与同侧字幕安全区冲突（仅当某场景字幕实际超过预留下的 2 行，或按保守高度估计被抬高后超出画面时提示）、竖屏 Logo 宽度超过设计画布 30%。同侧但布局安全不误报，多场景只报一次，无 Brand 项目行为不变。
 - 验证：`pnpm typecheck`、`pnpm test:v16`（133 项）、`pnpm test:v16:integration`、`pnpm test:v15`、`pnpm test:v12`、`pnpm test:v17`（42 项 + 2 段静态渲染）、`pnpm test:v17:integration`（5/5）、`pnpm test:v16:render`（22 帧，含 1080p 像素基线）全部通过。
+
+### V1.9.1 统一 LLM Gateway（Provider/Model/Capability 契约 + Ollama adapter）
+
+- 新增 `apps/web/src/lib/llm/`：`types.ts`（Provider / Model / Capability / Task 与 Gateway 类型）、`config.ts`（统一配置读取与校验）、`gateway.ts`、`ollama-adapter.ts`、`ollama-transport.ts`。
+- 旧配置零迁移：未设置 `LLM_PROVIDERS` 时，`OLLAMA_BASE_URL / OLLAMA_MODEL / OLLAMA_KEEP_ALIVE / OLLAMA_NUM_CTX / OLLAMA_STREAM` 映射为内置 `ollama-local` Provider；非法值继续走原有回退与 warning。
+- 配置安全：`LLM_PROVIDERS` 中任意层级的明文凭据字段（apiKey/token/secret/password/authorization 等）直接报错，只允许 `credentialRef`；capability 未声明即 `[]`，不从模型名推断。
+- 请求收敛：`pipeline.ts` 不再拼 `/api/chat`，分镜生成、PPT 保留旁白、单场景重生成统一调用 `llm.generate({ task, model, messages, schema, maxOutputTokens, ... })`；结构化输出映射为 `format`，`done_reason` 映射为统一 `finishReason`，Ollama metrics 映射为统一 `usage`。
+- 行为保持：错误文案、超时、跨进程 `LLM_MAX_CONCURRENCY` 限流、逐章重试/fallback、regenerate 两次尝试语义不变；旧导出符号保留以兼容既有测试与 benchmark。
+- 范围边界：不连接任何在线 Provider，不新增出网请求，不改 UI/文案，不修改 Python 发音链路。
+- 验证：`pnpm typecheck` exit 0；新增 schema/gateway 测试 14/14；`pnpm test:p0` 9/9、`pnpm test:p1` 22/22、`pipeline-p0/p1` 39/39；前端回归 `pnpm test:p2` 28/28、`pnpm test:v12` 66/66；v19 重生成集成 PASS。QA 逐项 #63 6/6、#64 7/7，issue #63/#64 已验收关闭。
 
 ### V1.8.0 Windows 桌面发行版（独立运行目录 / Setup.exe / 统一模型目录 / 模型下载 / 维护）
 
