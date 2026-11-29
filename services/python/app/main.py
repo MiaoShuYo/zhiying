@@ -845,18 +845,45 @@ def capabilities():
 
 def _render_pptx_pdf(source: Path, output_dir: Path) -> Path:
     available = converters()
+    failures: list[str] = []
     soffice = available['libreoffice']
     if soffice:
-        result = subprocess.run([soffice, "--headless", "--convert-to", "pdf", "--outdir", str(output_dir), str(source)], capture_output=True, text=True, timeout=180)
-        candidate = output_dir / f"{source.stem}.pdf"
-        if result.returncode == 0 and candidate.is_file(): return candidate
+        # 服务进程里 soffice 的默认用户 profile（%APPDATA%\LibreOffice\4）或 %TEMP% 可能不可写，
+        # 表现为“已安装但转换失败”。每次转换用输出目录内的独立 profile 与临时目录，既不依赖
+        # 用户 profile，也避免并发导入互相锁住。
+        profile = output_dir / 'libreoffice-profile'
+        profile.mkdir(parents=True, exist_ok=True)
+        env = {**os.environ, 'TEMP': str(output_dir), 'TMP': str(output_dir)}
+        try:
+            result = subprocess.run(
+                [soffice, f'-env:UserInstallation={profile.resolve().as_uri()}', '--headless', '--convert-to', 'pdf', '--outdir', str(output_dir), str(source)],
+                capture_output=True, text=True, timeout=180, env=env,
+            )
+        except subprocess.TimeoutExpired:
+            failures.append('LibreOffice 转换超时（180 秒）')
+            result = None
+        if result is not None:
+            candidate = output_dir / f"{source.stem}.pdf"
+            if result.returncode == 0 and candidate.is_file(): return candidate
+            detail = ' '.join((result.stderr or result.stdout or '').split())[:500]
+            failures.append(f'LibreOffice 退出码 {result.returncode}{"：" + detail if detail else ""}')
     if available['powerpoint']:
         script = output_dir / "export-pptx.ps1"
         script.write_text("param([string]$InputPath,[string]$OutputPath)\n$app = New-Object -ComObject PowerPoint.Application\n$app.Visible = [Microsoft.Office.Core.MsoTriState]::msoFalse\n$presentation = $app.Presentations.Open($InputPath, $true, $false, $false)\ntry { $presentation.SaveAs($OutputPath, 32) } finally { $presentation.Close(); $app.Quit() }\n", encoding="utf-8")
-        result = subprocess.run(["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(script), "-InputPath", str(source), "-OutputPath", str(output_dir / f"{source.stem}.pdf")], capture_output=True, text=True, timeout=180)
-        candidate = output_dir / f"{source.stem}.pdf"
-        if result.returncode == 0 and candidate.is_file(): return candidate
-    raise RuntimeError("保留原页画面需要安装 PowerPoint 或 LibreOffice；选择“提取内容重建”即可继续。")
+        try:
+            result = subprocess.run(["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(script), "-InputPath", str(source), "-OutputPath", str(output_dir / f"{source.stem}.pdf")], capture_output=True, text=True, timeout=180)
+        except subprocess.TimeoutExpired:
+            failures.append('PowerPoint 转换超时（180 秒）')
+            result = None
+        if result is not None:
+            candidate = output_dir / f"{source.stem}.pdf"
+            if result.returncode == 0 and candidate.is_file(): return candidate
+            detail = ' '.join((result.stderr or result.stdout or '').split())[:500]
+            failures.append(f'PowerPoint 退出码 {result.returncode}{"：" + detail if detail else ""}')
+    if failures:
+        # 已检测到演示软件却转换失败时，给出真实原因，不冒充“未安装”。
+        raise RuntimeError(f"检测到演示软件，但 PPTX 转 PDF 失败（{'；'.join(failures)}）；选择“提取内容重建”即可继续。")
+    raise RuntimeError(MISSING_RENDERER)
 
 @app.post("/extract/pptx")
 async def extract_pptx(file: UploadFile = File(...), projectId: str = Form(...), mode: str = Form("rebuild")):
