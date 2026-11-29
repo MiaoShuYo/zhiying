@@ -6,7 +6,7 @@ import tempfile
 import unittest
 import zipfile
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from fastapi import HTTPException, UploadFile
 from app.main import DATA, WEB_PUBLIC_ASSETS, _ArticleText, _pptx_slide_order, _pptx_slide_text, _validate_public_url, extract_pptx, extract_url, pymupdf
@@ -73,6 +73,52 @@ class ImportTests(unittest.TestCase):
                     patch.dict(os.environ, {'ProgramFiles': empty, 'ProgramFiles(x86)': empty, 'ProgramW6432': empty, 'LOCALAPPDATA': empty}), \
                     patch('app.presentation._windows_registry_values', return_value=[]):
                 self.assertEqual({'libreoffice': None, 'powerpoint': None}, converters())
+
+    def test_pptx_render_uses_isolated_profile_and_reports_real_failure(self):
+        # 回归：检测到 LibreOffice 但转换失败时，不能报成“未安装”；同时每次转换要用独立 profile，
+        # 避免服务进程的 %APPDATA% profile 不可写或并发导入互相锁住。
+        from app.main import _render_pptx_pdf
+        captured = {}
+
+        def run(command, **kwargs):
+            captured['command'] = command
+            captured['env'] = kwargs.get('env')
+            return Mock(returncode=1, stderr='profile is locked', stdout='')
+
+        with tempfile.TemporaryDirectory() as directory, \
+                patch('app.main.converters', return_value={'libreoffice': r'D:\LibreOffice\soffice.exe', 'powerpoint': None}), \
+                patch('app.main.subprocess.run', side_effect=run):
+            with self.assertRaises(RuntimeError) as context:
+                _render_pptx_pdf(Path(directory) / 'sample.pptx', Path(directory))
+        message = str(context.exception)
+        self.assertIn('检测到演示软件', message)
+        self.assertIn('退出码 1', message)
+        self.assertIn('profile is locked', message)
+        self.assertTrue(any(str(arg).startswith('-env:UserInstallation=file:') for arg in captured['command']))
+        self.assertEqual(captured['env']['TEMP'], directory)
+
+    def test_pptx_render_returns_pdf_from_libreoffice(self):
+        from app.main import _render_pptx_pdf
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory)
+
+            def run(command, **kwargs):
+                (output / 'sample.pdf').write_bytes(b'%PDF-1.4')
+                return Mock(returncode=0, stderr='', stdout='')
+
+            with patch('app.main.converters', return_value={'libreoffice': 'soffice.exe', 'powerpoint': None}), \
+                    patch('app.main.subprocess.run', side_effect=run):
+                pdf = _render_pptx_pdf(output / 'sample.pptx', output)
+        self.assertEqual('sample.pdf', pdf.name)
+
+    def test_pptx_render_keeps_missing_renderer_message(self):
+        from app.main import _render_pptx_pdf
+        with tempfile.TemporaryDirectory() as directory, \
+                patch('app.main.converters', return_value={'libreoffice': None, 'powerpoint': None}):
+            with self.assertRaises(RuntimeError) as context:
+                _render_pptx_pdf(Path(directory) / 'sample.pptx', Path(directory))
+        self.assertIn('PowerPoint', str(context.exception))
+        self.assertIn('LibreOffice', str(context.exception))
 
     def test_article_parser_omits_navigation_and_scripts(self):
         parser = _ArticleText()
