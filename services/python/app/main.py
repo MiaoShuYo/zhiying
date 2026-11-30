@@ -22,6 +22,8 @@ import time
 import wave
 import zipfile
 from contextlib import asynccontextmanager
+from dataclasses import dataclass, replace as dataclass_replace
+from functools import lru_cache
 from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any, Protocol
@@ -34,6 +36,7 @@ import xml.etree.ElementTree as ET
 import pymupdf
 from app.presentation import converters, presentation_capabilities, MISSING_RENDERER
 from app.local_llm_config import local_llm_config
+from app.memory import MemorySampler, current_rss_mb, peak_rss_mb
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -62,6 +65,13 @@ _F5_ENGINE_KEY: tuple[str, tuple[tuple[str, str], ...]] | None = None
 _F5_ENGINE_LOCK = threading.Lock()
 _ALIGN_LOCK = asyncio.Lock()
 _ALIGN_MODELS: dict[str, tuple[object, object]] = {}
+# #334：对齐模型按空闲时长卸载。lastUsed 用 monotonic 秒，锁保护跨线程读写。
+_ALIGN_MODEL_LOCK = threading.Lock()
+_ALIGN_LAST_USED: dict[str, float] = {}
+_ALIGN_IDLE_STOP = threading.Event()
+_ALIGN_IDLE_THREAD: threading.Thread | None = None
+ALIGN_IDLE_DEFAULT_SECONDS = 600
+ALIGN_IDLE_MIN_SECONDS = 60
 VOICE_DIR.mkdir(parents=True, exist_ok=True)
 AUDIO_DIR.mkdir(parents=True, exist_ok=True)
 PROJECT_DIR = DATA / "projects"
@@ -76,7 +86,12 @@ async def _service_lifespan(_app: FastAPI):
         reconfigure = getattr(stream, "reconfigure", None)
         if callable(reconfigure):
             reconfigure(encoding="utf-8", errors="backslashreplace")
-    yield
+    watcher = _start_align_idle_watcher()
+    try:
+        yield
+    finally:
+        _ALIGN_IDLE_STOP.set()
+        watcher.join(timeout=2)
 
 
 app = FastAPI(title="M2V Local Services", version="0.1.0", lifespan=_service_lifespan)
@@ -116,6 +131,88 @@ def _ffmpeg_version() -> str | None:
         return match.group(1) if match else None
     except (OSError, subprocess.SubprocessError):
         return None
+
+def _align_idle_seconds() -> int:
+    """M2V_ALIGN_IDLE_SECONDS：默认 600，最小 60，0 表示不卸载；非法值回退默认。"""
+    raw = os.environ.get("M2V_ALIGN_IDLE_SECONDS")
+    if raw is None or not raw.strip():
+        return ALIGN_IDLE_DEFAULT_SECONDS
+    try:
+        value = int(raw)
+    except ValueError:
+        return ALIGN_IDLE_DEFAULT_SECONDS
+    if value < 0:
+        return ALIGN_IDLE_DEFAULT_SECONDS
+    if value == 0:
+        return 0
+    return max(ALIGN_IDLE_MIN_SECONDS, value)
+
+
+def _release_gpu_cache(torch_module: Any | None = None) -> None:
+    """#334：合成/卸载后释放 Python 对象并清空 XPU 缓存；无 XPU 时只 gc。"""
+    gc.collect()
+    module = torch_module
+    if module is None:
+        try:
+            import torch as module  # noqa: PLC0415
+        except Exception:
+            return
+    xpu = getattr(module, "xpu", None)
+    if xpu is None:
+        return
+    try:
+        if xpu.is_available():
+            xpu.empty_cache()
+    except Exception:
+        logging.getLogger(__name__).debug("torch.xpu.empty_cache failed", exc_info=True)
+
+
+def _align_model_loaded() -> bool:
+    with _ALIGN_MODEL_LOCK:
+        return bool(_ALIGN_MODELS)
+
+
+def _unload_idle_align_models(now: float | None = None) -> bool:
+    """卸载超过空闲阈值的对齐模型；返回是否发生卸载。可由后台线程/请求触发。"""
+    idle_seconds = _align_idle_seconds()
+    if idle_seconds <= 0:
+        return False
+    timestamp = time.monotonic() if now is None else now
+    with _ALIGN_MODEL_LOCK:
+        stale = [model_id for model_id, last_used in _ALIGN_LAST_USED.items() if timestamp - last_used >= idle_seconds]
+        for model_id in stale:
+            _ALIGN_MODELS.pop(model_id, None)
+            _ALIGN_LAST_USED.pop(model_id, None)
+    if not stale:
+        return False
+    _release_gpu_cache()
+    logging.getLogger(__name__).info(
+        "align model unloaded after idle_seconds=%s count=%s", idle_seconds, len(stale)
+    )
+    return True
+
+
+def _align_idle_watch_interval() -> float:
+    idle_seconds = _align_idle_seconds()
+    return 30.0 if idle_seconds <= 0 else min(30.0, max(1.0, idle_seconds / 4.0))
+
+
+def _run_align_idle_watcher() -> None:
+    logger = logging.getLogger(__name__)
+    while not _ALIGN_IDLE_STOP.wait(_align_idle_watch_interval()):
+        try:
+            _unload_idle_align_models()
+        except Exception:  # 后台清理失败不能影响服务
+            logger.debug("align idle unload failed", exc_info=True)
+
+
+def _start_align_idle_watcher() -> threading.Thread:
+    global _ALIGN_IDLE_THREAD
+    _ALIGN_IDLE_STOP.clear()
+    _ALIGN_IDLE_THREAD = threading.Thread(target=_run_align_idle_watcher, name="align-idle-watcher", daemon=True)
+    _ALIGN_IDLE_THREAD.start()
+    return _ALIGN_IDLE_THREAD
+
 
 def _prepare_reference_prompt(ref_file: Path, transcript: str):
     from pydub import AudioSegment, silence
@@ -245,8 +342,118 @@ def _get_f5_engine(f5_api, torch, device: str, model_options: dict[str, str]) ->
         )
         return engine
 
+
+def _segment_audio_format(path: Path, index: int) -> tuple[int, int, int, int]:
+    """返回 (channels, sample_width, frame_rate, frames)；空段沿用旧错误文案。"""
+    try:
+        with wave.open(str(path), "rb") as handle:
+            frames = handle.getnframes()
+            if frames <= 0:
+                raise RuntimeError(f"第 {index + 1} 段旁白没有可用语音")
+            return handle.getnchannels(), handle.getsampwidth(), handle.getframerate(), frames
+    except (wave.Error, EOFError) as exc:
+        raise RuntimeError(f"读取第 {index + 1} 段旁白音频失败：{exc}") from exc
+
+
+def _write_silence_wav(path: Path, channels: int, sample_width: int, frame_rate: int, seconds: float) -> None:
+    frames = max(0, round(seconds * frame_rate))
+    silence = b"\x00" * frames * channels * sample_width
+    with wave.open(str(path), "wb") as handle:
+        handle.setnchannels(channels)
+        handle.setsampwidth(sample_width)
+        handle.setframerate(frame_rate)
+        handle.writeframes(silence)
+
+
+def _concat_escape(path: Path) -> str:
+    # ffmpeg concat 列表：单引号包裹，内部单引号用 '\'' 转义。
+    return path.as_posix().replace("'", "'\\''")
+
+
+def _concat_segments_with_ffmpeg(segment_paths: list[Path], output: Path, sentence_pause: float) -> None:
+    """#334：逐段 WAV 用 ffmpeg concat 拼接，不再把所有 AudioSegment 常驻内存。
+
+    保持采样率/声道/句间停顿；时长与预期偏差超过 50ms、或 ffmpeg 失败时抛错，
+    由调用方回退到旧的 pydub 内存拼接。
+    """
+    if not segment_paths:
+        raise RuntimeError("没有可拼接的旁白音频段")
+    executable = shutil.which("ffmpeg")
+    if not executable:
+        raise RuntimeError("未找到 ffmpeg")
+    formats = [_segment_audio_format(path, index) for index, path in enumerate(segment_paths)]
+    channels, sample_width, frame_rate = formats[0][:3]
+    if any(fmt[:3] != (channels, sample_width, frame_rate) for fmt in formats[1:]):
+        raise RuntimeError("分段音频格式不一致，无法直接拼接")
+    expected_frames = sum(fmt[3] for fmt in formats) + max(0, len(segment_paths) - 1) * round(sentence_pause * frame_rate)
+
+    work_dir = segment_paths[0].parent
+    silence_path: Path | None = None
+    if sentence_pause > 0:
+        silence_path = work_dir / "silence.wav"
+        _write_silence_wav(silence_path, channels, sample_width, frame_rate, sentence_pause)
+    entries: list[str] = []
+    for index, path in enumerate(segment_paths):
+        if index and silence_path is not None:
+            entries.append(f"file '{_concat_escape(silence_path)}'")
+        entries.append(f"file '{_concat_escape(path)}'")
+    list_path = work_dir / "concat.txt"
+    list_path.write_text("\n".join(entries) + "\n", encoding="utf-8")
+
+    result = subprocess.run(
+        [
+            executable, "-y", "-hide_banner", "-loglevel", "error",
+            "-f", "concat", "-safe", "0", "-i", str(list_path),
+            "-ar", str(frame_rate), "-ac", str(channels), "-c:a", "pcm_s16le", str(output),
+        ],
+        capture_output=True, timeout=120, check=False,
+    )
+    if result.returncode != 0:
+        detail = result.stderr.decode("utf-8", "replace").strip()[-500:]
+        raise RuntimeError(f"ffmpeg 拼接失败：{detail or result.returncode}")
+    with wave.open(str(output), "rb") as handle:
+        actual_frames = handle.getnframes()
+    if abs(actual_frames - expected_frames) > frame_rate * 0.05:
+        raise RuntimeError(f"ffmpeg 拼接时长异常：期望 {expected_frames} 帧，实际 {actual_frames} 帧")
+
+
+def _concat_segments_with_pydub(segment_paths: list[Path], output: Path, sentence_pause: float) -> None:
+    """ffmpeg 不可用/拼接失败时的回退路径，保持旧行为与错误文案。"""
+    from pydub import AudioSegment
+
+    combined = None
+    for index, path in enumerate(segment_paths):
+        _segment_audio_format(path, index)
+        spoken = AudioSegment.from_wav(str(path))
+        if len(spoken) == 0:
+            raise RuntimeError(f"第 {index + 1} 段旁白没有可用语音")
+        combined = spoken if combined is None else combined + AudioSegment.silent(duration=round(sentence_pause * 1000), frame_rate=spoken.frame_rate) + spoken
+    if combined is None:
+        raise RuntimeError("没有可拼接的旁白音频段")
+    combined.export(str(output), format="wav")
+
+
+@dataclass(frozen=True)
+class SynthesisOutcome:
+    """#336：一次合成的读音信息；warnings 保持旧返回语义。"""
+
+    warnings: list[str]
+    synthesis_text: str
+    replacements: list[Any]
+    readings: list[str]
+
+
 class F5TTSProvider:
-    def synthesize(self, *, ref_file: Path, ref_text: str, text: str, output: Path, speed: float, sentence_pause: float = 0.12, pronunciation_scopes=None, pronunciation_base=None, pronunciation_model=None, pronunciation_runtime=None) -> list[str]:
+    def synthesize(self, *, ref_file: Path, ref_text: str, text: str, output: Path, speed: float, sentence_pause: float = 0.12, pronunciation_scopes=None, pronunciation_base=None, pronunciation_model=None, pronunciation_runtime=None, fallback: bool = False) -> list[str]:
+        """兼容旧调用方（scripts/measure_voice_memory.py）：只返回 warnings。"""
+        return self.synthesize_result(
+            ref_file=ref_file, ref_text=ref_text, text=text, output=output, speed=speed,
+            sentence_pause=sentence_pause, pronunciation_scopes=pronunciation_scopes,
+            pronunciation_base=pronunciation_base, pronunciation_model=pronunciation_model,
+            pronunciation_runtime=pronunciation_runtime, fallback=fallback,
+        ).warnings
+
+    def synthesize_result(self, *, ref_file: Path, ref_text: str, text: str, output: Path, speed: float, sentence_pause: float = 0.12, pronunciation_scopes=None, pronunciation_base=None, pronunciation_model=None, pronunciation_runtime=None, fallback: bool = False) -> SynthesisOutcome:
         missing_tools = [tool for tool in ("ffmpeg", "ffprobe") if shutil.which(tool) is None]
         if missing_tools:
             missing = "、".join(f"{tool}.exe" for tool in missing_tools)
@@ -269,7 +476,6 @@ class F5TTSProvider:
         vocoder_weights = F5TTS_VOCODER_DIR / "pytorch_model.bin"
         if vocoder_config.is_file() and vocoder_weights.is_file():
             model_options["vocoder_local_path"] = str(F5TTS_VOCODER_DIR)
-        from pydub import AudioSegment
         from app.pronunciation import resolve as resolve_pronunciation, f5_pronunciation
 
         prompt_audio, prompt_text = _prepare_reference_prompt(ref_file, ref_text)
@@ -285,25 +491,64 @@ class F5TTSProvider:
             pronunciation_model or local_llm_config()['model'],
             pronunciation_runtime,
         )
-        with tempfile.TemporaryDirectory(dir=AUDIO_DIR) as temp_dir:
-            prompt_path = Path(temp_dir) / "reference.wav"
-            prompt_audio.export(prompt_path, format="wav")
-            engine = _get_f5_engine(f5_api, torch, device, model_options)
-            combined = None
-            offset = 0
-            for index, segment in enumerate(segments):
-                segment_path = Path(temp_dir) / f"segment-{index}.wav"
-                with f5_pronunciation(segment, readings[offset:offset + len(segment)]):
-                    engine.infer(ref_file=str(prompt_path), ref_text=prompt_text, gen_text=segment, file_wave=str(segment_path), speed=speed, seed=42)
-                offset += len(segment) + 1
-                spoken = AudioSegment.from_wav(segment_path)
-                if len(spoken) == 0:
-                    raise RuntimeError(f"第 {index + 1} 段旁白没有可用语音")
-                # Keep the complete output: trimming by estimated text duration
-                # could leave synthetic lead-in words or clip the real opening.
-                combined = spoken if combined is None else combined + AudioSegment.silent(duration=round(sentence_pause * 1000), frame_rate=spoken.frame_rate) + spoken
-            combined.export(output, format="wav")
-        return pronunciation_warnings
+        # #336：同音替字只作用于合成输入。readings 与 normalized 等长，替字是等长单字替换，
+        # 因此逐段施加后 offset 与临时分段的下标关系不变。
+        apply_fallbacks = None
+        if fallback:
+            from app.pronunciation_fallback import apply_fallbacks as fallback_apply
+
+            apply_fallbacks = fallback_apply
+        replacements: list[Any] = []
+        synthetic_segments: list[str] = []
+        try:
+            with tempfile.TemporaryDirectory(dir=AUDIO_DIR) as temp_dir:
+                workspace = Path(temp_dir)
+                prompt_path = workspace / "reference.wav"
+                prompt_audio.export(prompt_path, format="wav")
+                engine = _get_f5_engine(f5_api, torch, device, model_options)
+                segment_paths: list[Path] = []
+                offset = 0
+                for index, segment in enumerate(segments):
+                    segment_readings = readings[offset:offset + len(segment)]
+                    segment_text = segment
+                    if apply_fallbacks is not None:
+                        segment_text, planned = apply_fallbacks(segment, segment_readings)
+                        replacements.extend(
+                            dataclass_replace(item, index=item.index + offset) for item in planned
+                        )
+                    synthetic_segments.append(segment_text)
+                    segment_path = workspace / f"segment-{index}.wav"
+                    with f5_pronunciation(segment_text, segment_readings, warnings=pronunciation_warnings):
+                        engine.infer(ref_file=str(prompt_path), ref_text=prompt_text, gen_text=segment_text, file_wave=str(segment_path), speed=speed, seed=42)
+                    _segment_audio_format(segment_path, index)
+                    segment_paths.append(segment_path)
+                    offset += len(segment) + 1
+                # #334：逐段落盘后由 ffmpeg 拼接，避免全部 AudioSegment 常驻内存；
+                # 拼接失败时回退旧的 pydub 内存拼接，保证功能不退化。
+                try:
+                    _concat_segments_with_ffmpeg(segment_paths, output, sentence_pause)
+                except Exception as exc:
+                    logging.getLogger(__name__).warning("F5 audio concat via ffmpeg failed, falling back to pydub: %s", exc)
+                    _concat_segments_with_pydub(segment_paths, output, sentence_pause)
+        finally:
+            # 成功或失败都释放本次合成的临时对象，并清空显卡缓存。
+            prompt_audio = None
+            _release_gpu_cache(torch)
+        # #336：合成文本是句间加空格/补句号的归一化文本；对外产物必须映射回原文坐标，
+        # 否则 Web 的等长校验会整段丢弃替字映射与声调目标（见 doc §2.4.5）。
+        synthesis_text = ' '.join(synthetic_segments)
+        mapped = _source_coordinate_artifacts(text, synthesis_text, readings, replacements)
+        if mapped is None:
+            pronunciation_warnings.append('合成文本与旁白无法逐字对应，已跳过替字映射与声调复核')
+            outcome_text, outcome_replacements, outcome_readings = synthesis_text, [], list(readings)
+        else:
+            outcome_text, outcome_replacements, outcome_readings = mapped
+        return SynthesisOutcome(
+            warnings=pronunciation_warnings,
+            synthesis_text=outcome_text,
+            replacements=outcome_replacements,
+            readings=_high_risk_readings(outcome_text, outcome_readings, outcome_replacements),
+        )
 
 def _tesseract_executable():
     executable = shutil.which("tesseract")
@@ -328,10 +573,12 @@ def _ocr_data_dir():
 
 @app.get("/health")
 def health():
+    # #334：健康检查也顺手触发一次空闲卸载，便于观察对齐模型是否已释放。
+    _unload_idle_align_models()
     codec_available, codec_error = _torchcodec_status()
     ffmpeg_version = _ffmpeg_version()
     ffmpeg_major = int(ffmpeg_version.split(".", 1)[0]) if ffmpeg_version else None
-    return {"ok": True, "python": platform.python_version(), "pdf": True, "ocr": bool(_ocr_data_dir()), "ttsModels": all(path.is_file() for path in [F5TTS_MODEL_DIR / "model_1250000.safetensors", F5TTS_MODEL_DIR / "vocab.txt", F5TTS_VOCODER_DIR / "config.yaml", F5TTS_VOCODER_DIR / "pytorch_model.bin"]), "tts": _tts_available(), "torchcodec": codec_available, "torchcodecError": codec_error, "ffmpeg": shutil.which("ffmpeg") is not None, "ffmpegVersion": ffmpeg_version, "ffmpegCompatible": ffmpeg_major in range(4, 9) if ffmpeg_major is not None else False, "ffprobe": shutil.which("ffprobe") is not None, "modelsRoot": str(MODELS_ROOT), "f5ttsModelDir": str(F5TTS_MODEL_DIR), "vocoderDir": str(F5TTS_VOCODER_DIR), "hfCache": str(HF_HUB_CACHE)}
+    return {"ok": True, "python": platform.python_version(), "pdf": True, "ocr": bool(_ocr_data_dir()), "ttsModels": all(path.is_file() for path in [F5TTS_MODEL_DIR / "model_1250000.safetensors", F5TTS_MODEL_DIR / "vocab.txt", F5TTS_VOCODER_DIR / "config.yaml", F5TTS_VOCODER_DIR / "pytorch_model.bin"]), "tts": _tts_available(), "torchcodec": codec_available, "torchcodecError": codec_error, "ffmpeg": shutil.which("ffmpeg") is not None, "ffmpegVersion": ffmpeg_version, "ffmpegCompatible": ffmpeg_major in range(4, 9) if ffmpeg_major is not None else False, "ffprobe": shutil.which("ffprobe") is not None, "modelsRoot": str(MODELS_ROOT), "f5ttsModelDir": str(F5TTS_MODEL_DIR), "vocoderDir": str(F5TTS_VOCODER_DIR), "hfCache": str(HF_HUB_CACHE), "alignModelLoaded": _align_model_loaded(), "memory": {"rssMb": current_rss_mb(), "peakRssMb": peak_rss_mb()}}
 
 def _tts_available() -> bool:
     try:
@@ -971,13 +1218,13 @@ async def validate_pronunciation(payload: dict):
 
 
 @app.post("/synthesize")
-async def synthesize(text: str = Form(...), voice_id: str = Form(...), speed: float = Form(1.0), sentence_pause: float = Form(0.12), pronunciation_scopes: str = Form('[]'), pronunciation_base: str | None = Form(None), pronunciation_model: str | None = Form(None), pronunciation_keep_alive: str | None = Form(None), pronunciation_num_ctx: int | None = Form(None), pronunciation_stream: bool | None = Form(None), pronunciation_concurrency: int | None = Form(None), pronunciation_lock_dir: str | None = Form(None)):
+async def synthesize(text: str = Form(...), voice_id: str = Form(...), speed: float = Form(1.0), sentence_pause: float = Form(0.12), pronunciation_scopes: str = Form('[]'), pronunciation_base: str | None = Form(None), pronunciation_model: str | None = Form(None), pronunciation_keep_alive: str | None = Form(None), pronunciation_num_ctx: int | None = Form(None), pronunciation_stream: bool | None = Form(None), pronunciation_concurrency: int | None = Form(None), pronunciation_lock_dir: str | None = Form(None), fallback: str | None = Form(None)):
     if not 0.5 <= speed <= 3 or not 0 <= sentence_pause <= 3:
         raise HTTPException(400, "语速或停顿超出范围")
     if not await run_in_threadpool(_tts_available):
         raise HTTPException(503, "未安装 F5-TTS，请使用 uv sync --extra tts，并安装受支持的 PyTorch/XPU 运行环境")
     try:
-        from app.pronunciation import validate_rules
+        from app.pronunciation import strategy_version, validate_rules
         scopes = json.loads(pronunciation_scopes)
         if not isinstance(scopes, list) or len(scopes) > 3:
             raise ValueError('纠音作用域格式错误')
@@ -992,25 +1239,30 @@ async def synthesize(text: str = Form(...), voice_id: str = Form(...), speed: fl
     if not refs or not transcript_file.exists():
         raise HTTPException(404, "声音档案不存在")
     output = AUDIO_DIR / f"{uuid4()}.wav"
+    sampler = MemorySampler()
+    # #336：fallback=1 强制走同音替字路径；每个场景每次生成最多调用 1 次。
+    fallback_enabled = (fallback or "").strip().lower() in {"1", "true", "yes", "on"}
     try:
         async with _TTS_LOCK:
-            pronunciation_warnings = await run_in_threadpool(
-                F5TTSProvider().synthesize,
-                ref_file=refs[0],
-                ref_text=transcript_file.read_text(encoding="utf-8"),
-                text=text,
-                output=output,
-                speed=speed,
-                sentence_pause=sentence_pause,
-                pronunciation_scopes=scopes,
-                pronunciation_base=pronunciation_base,
-                pronunciation_model=pronunciation_model,
-                pronunciation_runtime={
-                    'keep_alive': pronunciation_keep_alive, 'num_ctx': pronunciation_num_ctx,
-                    'stream': pronunciation_stream, 'max_concurrency': pronunciation_concurrency,
-                    'lock_dir': pronunciation_lock_dir,
-                },
-            )
+            with sampler:
+                outcome = await run_in_threadpool(
+                    F5TTSProvider().synthesize_result,
+                    ref_file=refs[0],
+                    ref_text=transcript_file.read_text(encoding="utf-8"),
+                    text=text,
+                    output=output,
+                    speed=speed,
+                    sentence_pause=sentence_pause,
+                    pronunciation_scopes=scopes,
+                    pronunciation_base=pronunciation_base,
+                    pronunciation_model=pronunciation_model,
+                    pronunciation_runtime={
+                        'keep_alive': pronunciation_keep_alive, 'num_ctx': pronunciation_num_ctx,
+                        'stream': pronunciation_stream, 'max_concurrency': pronunciation_concurrency,
+                        'lock_dir': pronunciation_lock_dir,
+                    },
+                    fallback=fallback_enabled,
+                )
     except Exception as exc:
         raise HTTPException(500, f"F5-TTS 生成失败：{exc}") from exc
     try:
@@ -1018,13 +1270,185 @@ async def synthesize(text: str = Form(...), voice_id: str = Form(...), speed: fl
             duration = audio_file.getnframes() / audio_file.getframerate()
     except (wave.Error, ZeroDivisionError):
         duration = 0
-    return {"audioPath": str(output), "filename": output.name, "duration": duration, "warnings": pronunciation_warnings}
+    return {"audioPath": str(output), "filename": output.name, "duration": duration, "warnings": outcome.warnings, "memory": sampler.result, "alignModelLoaded": _align_model_loaded(), "synthesisText": outcome.synthesis_text, "replacements": [{"index": item.index, "original": item.original, "replacement": item.replacement, "reading": item.reading} for item in outcome.replacements], "readings": _readings_for_response(outcome.synthesis_text, outcome.readings), "strategyVersion": strategy_version(), "toneChecks": []}
+
+def _source_coordinate_artifacts(
+    text: str,
+    synthesis_text: str,
+    readings: list[str],
+    replacements: list[Any],
+) -> tuple[str, list[Any], list[str]] | None:
+    """#336：把归一化合成文本上的替字/读音映射回原始旁白坐标（逐字等长）。
+
+    ``synthesis_text`` 来自 ``_narration_segments`` 拼接：句间加空格、补句号、去 Markdown
+    标记，但**汉字顺序与原文一致**。按汉字序号映射后，返回的 synthesisText 与旁白等长，
+    Web 才能按位置还原原字；``replacements`` 与 ``readings`` 也改到原文下标。
+    对不齐时返回 None，由调用方降级（不让合成失败）。
+    """
+    from app.pronunciation import chinese
+
+    source_positions = [index for index, char in enumerate(text) if chinese(char)]
+    normalized_positions = [index for index, char in enumerate(synthesis_text) if chinese(char)]
+    if len(source_positions) != len(normalized_positions):
+        return None
+
+    source_chars = list(text)
+    source_readings = [''] * len(text)
+    for source_index, normalized_index in zip(source_positions, normalized_positions):
+        if normalized_index < len(readings):
+            source_readings[source_index] = readings[normalized_index]
+
+    rank_by_position = {position: rank for rank, position in enumerate(normalized_positions)}
+    replaced_ranks: set[int] = set()
+    mapped: list[Any] = []
+    for item in replacements:
+        rank = rank_by_position.get(item.index)
+        if rank is None:
+            return None
+        replaced_ranks.add(rank)
+        source_index = source_positions[rank]
+        source_chars[source_index] = item.replacement
+        mapped.append(dataclass_replace(item, index=source_index))
+    # 非替字位置必须逐字一致，否则说明文本与合成输入对不上，宁可降级也不写错字幕。
+    for rank, (source_index, normalized_index) in enumerate(zip(source_positions, normalized_positions)):
+        if rank not in replaced_ranks and text[source_index] != synthesis_text[normalized_index]:
+            return None
+    return ''.join(source_chars), mapped, source_readings
+
+
+@lru_cache(maxsize=4096)
+def _default_reading(char: str) -> str:
+    """pypinyin 对单字的默认读音（tone3），用于判断多音字是否被上下文/模型改写。"""
+    from pypinyin import Style, pinyin
+
+    return pinyin(char, style=Style.TONE3, neutral_tone_with_five=True)[0][0]
+
+
+def _reading_base(reading: str) -> str:
+    """去掉声调数字后的音节（如 hang2 → hang）。"""
+    return reading[:-1] if reading and reading[-1].isdigit() else reading
+
+
+def _high_risk_readings(text: str, readings: list[str], replacements: list[Any]) -> list[str]:
+    """#336：只把需要声学复核的目标读音交给 Web，其余位置为空串（不检测）。
+
+    高风险 = 同音替字位置，或多音字的**音节**被上下文/模型改写（如 行 hang2、长 chang2）。
+    纯声调变化（一 yi2、载 zai4 等连读变调）与轻声音节不做 F0 复核：这类音节极其常见、
+    轻声本身无法用 1–4 声分类，逐字检测只会淹没在 unknown 告警里。
+    """
+    from app.pronunciation import candidates, chinese
+
+    risky = [''] * len(text)
+    replaced = {item.index for item in replacements}
+    for index, char in enumerate(text):
+        if index >= len(readings) or not chinese(char):
+            continue
+        reading = readings[index]
+        if not isinstance(reading, str) or not reading.strip():
+            continue
+        normalized = reading.strip().lower()
+        if index in replaced:
+            risky[index] = normalized
+            continue
+        if normalized.endswith('5'):
+            continue
+        if len(candidates(char)) > 1 and _reading_base(normalized) != _reading_base(_default_reading(char)):
+            risky[index] = normalized
+    return risky
+
+
+def _readings_for_response(synthesis_text: str, readings: list[str]) -> list[str]:
+    """#336 契约：readings 与 synthesisText 等长，非中文/未知位置用空串。"""
+    if len(readings) != len(synthesis_text):
+        return list(readings)
+    from app.pronunciation import chinese
+
+    return [reading if chinese(char) else "" for reading, char in zip(readings, synthesis_text)]
+
+
+def _tone_mismatch_warning(tone_checks: list[dict]) -> str | None:
+    """#336：只汇总可疑处数，不宣称正确率（F0 启发式，仅供参考）。"""
+    mismatched = sum(1 for item in tone_checks if item.get("verdict") == "mismatch")
+    if not mismatched:
+        return None
+    return f"声调检测发现 {mismatched} 处可疑读音（F0 启发式，仅供参考）"
+
+
+def _syllable_windows(words: list[dict]) -> list[dict]:
+    """#336：CTC 字符 span 常只有 1~2 帧（~20ms），直接用会永远测不出声调。
+
+    对短于 120ms 的 span，按相邻字符中心点的中点扩展成音节级窗口；已经够长的 span
+    原样保留。窗口只用于 F0 复核，不改变 wordTimings 的结构与时间。
+    """
+    if not words:
+        return []
+    centers = [(float(item.get('start') or 0.0) + float(item.get('end') or 0.0)) / 2 for item in words]
+    windows: list[dict] = []
+    for index, item in enumerate(words):
+        start = float(item.get('start') or 0.0)
+        end = float(item.get('end') or 0.0)
+        if end - start >= 0.12:
+            windows.append({**item, 'start': start, 'end': end})
+            continue
+        center = centers[index]
+        previous = centers[index - 1] if index > 0 else None
+        following = centers[index + 1] if index + 1 < len(centers) else None
+        if previous is not None and following is not None:
+            start, end = (previous + center) / 2, (center + following) / 2
+        elif following is not None:
+            gap = following - center
+            start, end = max(0.0, center - gap / 2), center + gap / 2
+        elif previous is not None:
+            gap = center - previous
+            start, end = max(0.0, center - gap / 2), center + gap / 2
+        else:
+            start, end = max(0.0, center - 0.15), center + 0.15
+        windows.append({**item, 'start': start, 'end': end})
+    return windows
+
+
+def _alignment_tone_spans(align_text: str, words: list[dict], tone_targets: list[str]) -> tuple[list[dict], list[str]] | None:
+    """#336：把字符级目标读音映射到 /align 的词条 span。
+
+    ``verify_spans`` 的 ``readings`` 必须与传入的 spans 一一对齐，所以这里只保留
+    clean_text 会保留的字符（非空白、非标点），并带上 ``srcIndex`` 以便把检测结果的
+    列表下标映射回 synthesisText 的字符下标。对不齐时返回 None，由调用方记 warning。
+    """
+    kept_positions = [
+        char_index for char_index, char in enumerate(align_text)
+        if not char.isspace() and not re.match(r"[^\w\s\u3400-\u9fff']", char)
+    ]
+    if len(kept_positions) != len(words):
+        return None
+    windows = _syllable_windows(words)
+    spans = [
+        {"text": windows[k]["text"], "start": windows[k]["start"], "end": windows[k]["end"], "srcIndex": kept_positions[k]}
+        for k in range(len(kept_positions))
+    ]
+    return spans, [tone_targets[char_index] for char_index in kept_positions]
+
+
+def _remap_tone_check_indexes(tone_checks: list[dict], tone_spans: list[dict]) -> list[dict]:
+    """#336：verify_spans 返回的是 spans 列表下标，改回 synthesisText 字符下标。"""
+    for check in tone_checks:
+        check["index"] = tone_spans[check["index"]]["srcIndex"]
+    return tone_checks
+
 
 @app.post("/align")
-async def align_audio(file: UploadFile = File(...), text: str = Form(...), language: str = Form("zh")):
+async def align_audio(file: UploadFile = File(...), text: str = Form(...), language: str = Form("zh"), synthesis_text: str | None = Form(None), tone_readings: str = Form('[]')):
     global _ALIGN_MODELS
     if language not in {"zh", "en"}: raise HTTPException(400, "目前只支持中文和英文字幕对齐")
-    if not text.strip(): raise HTTPException(400, "对齐文本不能为空")
+    # #336：synthesis_text 是实际合成文本（含同音替字）；缺省时与旧行为完全一致。
+    align_text = synthesis_text if synthesis_text and synthesis_text.strip() else text
+    if not align_text.strip(): raise HTTPException(400, "对齐文本不能为空")
+    try:
+        tone_targets = json.loads(tone_readings or '[]')
+    except (ValueError, TypeError) as exc:
+        raise HTTPException(400, 'tone_readings 必须是 JSON 字符串数组') from exc
+    if not isinstance(tone_targets, list) or any(not isinstance(item, str) for item in tone_targets):
+        raise HTTPException(400, 'tone_readings 必须是 JSON 字符串数组')
+    tone_warnings: list[str] = []
     try:
         import torch
         import torchaudio
@@ -1038,19 +1462,27 @@ async def align_audio(file: UploadFile = File(...), text: str = Form(...), langu
     try:
         # #328: model download/loading, audio decoding and CPU alignment are blocking. The lock still
         # serializes callers, but the work itself runs in the threadpool, not on the event loop.
-        def run_alignment() -> list:
-            if model_id not in _ALIGN_MODELS:
+        def run_alignment() -> tuple[list, list[dict]]:
+            # #334：请求到达时先做一次空闲检查；使用中的模型也会刷新 lastUsed。
+            _unload_idle_align_models()
+            with _ALIGN_MODEL_LOCK:
+                cached = _ALIGN_MODELS.get(model_id)
+                _ALIGN_LAST_USED[model_id] = time.monotonic()
+            if cached is None:
                 # 安装版显式使用 <models>/huggingface 缓存；开发模式保持 V1.7.0 默认行为。
                 cache_dir = str(HF_HUB_CACHE) if PACKAGED_MODELS_ROOT or "HF_HOME" in os.environ or "HF_HUB_CACHE" in os.environ else None
                 cache_kwargs = {"cache_dir": cache_dir} if cache_dir else {}
                 processor = AutoProcessor.from_pretrained(model_id, **cache_kwargs)
                 model = AutoModelForCTC.from_pretrained(model_id, **cache_kwargs).to("cpu").eval()
-                _ALIGN_MODELS[model_id] = (processor, model)
-            processor, model = _ALIGN_MODELS[model_id]
+                with _ALIGN_MODEL_LOCK:
+                    _ALIGN_MODELS[model_id] = (processor, model)
+                    _ALIGN_LAST_USED[model_id] = time.monotonic()
+            else:
+                processor, model = cached
             waveform, sample_rate = torchaudio.load(str(audio_path))
             waveform = waveform.mean(dim=0)
             if sample_rate != 16_000: waveform = torchaudio.functional.resample(waveform, sample_rate, 16_000)
-            clean_text = re.sub(r"[^\w\s\u3400-\u9fff']", " ", text).strip()
+            clean_text = re.sub(r"[^\w\s\u3400-\u9fff']", " ", align_text).strip()
             # The English CTC vocabulary contains uppercase letters only.
             # Lowercase targets otherwise become <unk> despite valid audio.
             if language == "en": clean_text = clean_text.upper()
@@ -1091,17 +1523,40 @@ async def align_audio(file: UploadFile = File(...), text: str = Form(...), langu
                         if current is None: current = {"text": item["text"], "start": item["start"], "end": item["end"]}
                         else: current["text"] += item["text"]; current["end"] = item["end"]
                 if current: words.append(current)
-                original_words = re.sub(r"[^\w\s']", " ", text).split()
+                original_words = re.sub(r"[^\w\s']", " ", align_text).split()
                 if len(original_words) != len(words): raise ValueError("对齐结果的词数与旁白不一致")
                 for word, original in zip(words, original_words):
                     if word["text"].casefold() != original.casefold(): raise ValueError("对齐结果与旁白不一致")
                     word["text"] = original
             else: words = [item for item in aligned_tokens if item["text"] != "|"]
-            return words
+            # #336：声调检测只是 /align 之后的轻量 F0 复核；对不齐/失败一律记 warning，
+            # 绝不让字幕对齐本身失败。
+            tone_checks: list[dict] = []
+            if tone_targets and len(tone_targets) != len(align_text):
+                tone_warnings.append("声调检测跳过：读音数量与对齐文本长度不一致")
+            elif tone_targets:
+                mapped = _alignment_tone_spans(align_text, words, tone_targets)
+                if mapped is None:
+                    tone_warnings.append("声调检测跳过：对齐词条数与文本保留字符数不一致")
+                else:
+                    tone_spans, span_readings = mapped
+                    try:
+                        from app.tone_verify import verify_spans
+                        tone_checks = verify_spans(waveform, tone_spans, span_readings, sample_rate=16_000)
+                    except Exception as exc:
+                        tone_warnings.append(f"声调检测失败，已跳过：{exc}")
+                        tone_checks = []
+                    else:
+                        tone_checks = _remap_tone_check_indexes(tone_checks, tone_spans)
+            return words, tone_checks
         async with _ALIGN_LOCK:
-            words = await run_in_threadpool(run_alignment)
+            words, tone_checks = await run_in_threadpool(run_alignment)
+        with _ALIGN_MODEL_LOCK:
+            _ALIGN_LAST_USED[model_id] = time.monotonic()
         if not words: raise ValueError("模型未能对齐任何词语")
-        return {"words": words, "language": language}
+        mismatch_warning = _tone_mismatch_warning(tone_checks)
+        if mismatch_warning: tone_warnings.append(mismatch_warning)
+        return {"words": words, "language": language, "toneChecks": tone_checks, "toneWarnings": tone_warnings}
     except Exception as exc:
         raise HTTPException(422, f"字幕强制对齐失败：{exc}") from exc
     finally:

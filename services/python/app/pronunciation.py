@@ -3,8 +3,10 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import re
 import time
+from collections.abc import Collection
 from pathlib import Path
 from contextlib import contextmanager
 from pypinyin.phrases_dict import phrases_dict
@@ -22,6 +24,15 @@ PRONUNCIATION_BATCH_SIZE = 32
 PRONUNCIATION_NUM_PREDICT = 384
 PRONUNCIATION_PROMPT_MODE = 'legacy'
 _LOCAL_CONTEXT_RADIUS = 24
+
+# #336: bumped whenever the synthesis-side pronunciation strategy changes, so audio
+# caches keyed by it cannot reuse audio produced by an older strategy.
+PRONUNCIATION_STRATEGY_VERSION = 3
+
+
+def strategy_version() -> int:
+    """Strategy version for the audio cache key (see apps/web voice/generate route)."""
+    return PRONUNCIATION_STRATEGY_VERSION
 
 # These readings are fixed in the listed expressions even when segmentation
 # splits the expression or the general dictionary lacks the technical sense.
@@ -49,6 +60,14 @@ _CONTEXT_READINGS = {
     '几行代码': {1: 'hang2'},
     '银行行长': {1: 'hang2', 2: 'hang2', 3: 'zhang3'},
     '重复执行': {0: 'chong2', 3: 'xing2'},
+    # #336 盲听 S11：数一数 = shǔ yi shǔ，词典默认会把两个「数」都标成 shu4。
+    # 同时固定轻读的「一」，避免它被当成多音字再交给模型猜（历史上给出过 yi4）。
+    '数一数': {0: 'shu3', 1: 'yi1', 2: 'shu3'},
+    # #336 盲听 S09：动词「称」（称重、重新称）读 cheng1；本地模型在「重新称了」里
+    # 误选了 cheng4（称心/匀称才读 chen4）。这些确定性语境不交还给模型猜。
+    '称重': {0: 'cheng1', 1: 'zhong4'},
+    '重新称': {2: 'cheng1'},
+    '称一称': {0: 'cheng1', 1: 'yi1', 2: 'cheng1'},
 }
 _CONTEXT_PATTERN = re.compile('|'.join(map(re.escape, sorted(_CONTEXT_READINGS, key=len, reverse=True))))
 
@@ -232,6 +251,79 @@ def chinese(char: str) -> bool:
     return '\u3400' <= char <= '\u9fff'
 
 
+# --- #336: F5 token validation -------------------------------------------------
+# F5 converts a reading to a vocab token; an unknown token silently becomes the
+# space token (index 0), i.e. the target syllable is not voiced at all. The web
+# and the local resolver only ever produce tone-3 pinyin, so any token that is
+# not valid pinyin, or a toned syllable missing from the local F5 vocab, means the
+# intended reading would never reach the model. Raise instead of pretending success.
+_PINYIN_TOKEN_RE = re.compile(r'^[a-z]+[1-4]?$')
+_F5_VOCAB_UNSET = object()
+_f5_vocab_cache: object = _F5_VOCAB_UNSET
+
+
+def _f5_vocab_paths() -> list[Path]:
+    """Local F5 vocab candidates; no network, cheap to check."""
+    paths: list[Path] = []
+    explicit = os.environ.get('F5TTS_VOCAB_FILE')
+    if explicit:
+        paths.append(Path(explicit))
+    model_dir = os.environ.get('F5TTS_MODEL_DIR')
+    if model_dir:
+        paths.append(Path(model_dir) / 'vocab.txt')
+    # Dev / CI checkout: services/python/app/pronunciation.py -> repo/data/models/...
+    paths.append(Path(__file__).resolve().parents[3] / 'data' / 'models' / 'f5-tts' / 'F5TTS_v1_Base' / 'vocab.txt')
+    return paths
+
+
+def _f5_pinyin_vocab() -> frozenset[str] | None:
+    """The F5 pinyin vocab as a token set, or None when it cannot be read locally."""
+    global _f5_vocab_cache
+    if _f5_vocab_cache is not _F5_VOCAB_UNSET:
+        return _f5_vocab_cache  # type: ignore[return-value]
+    vocab: frozenset[str] | None = None
+    for path in _f5_vocab_paths():
+        try:
+            if not path.is_file():
+                continue
+            with path.open(encoding='utf-8') as handle:
+                vocab = frozenset(line.rstrip('\n') for line in handle)
+            break
+        except OSError:
+            continue
+    _f5_vocab_cache = vocab
+    return vocab
+
+
+def _validate_f5_pronunciation_token(char: str, reading: object, vocab: frozenset[str] | None,
+                                     warnings: list[str] | None) -> str:
+    """Return the F5 token for a Chinese char or raise; never accept unmapped readings."""
+    message = f'F5-TTS 词表不支持「{char}」的读音，已停止为了避免错误发音'
+    if not isinstance(reading, str) or not reading.strip():
+        raise ValueError(message)
+    normalized = reading.strip().lower()
+    token = normalized.removesuffix('5')
+    if not token or not _PINYIN_TOKEN_RE.fullmatch(token):
+        raise ValueError(message)
+    if vocab is None:
+        # The local vocab is normally present (it ships with the model). Without it we
+        # can still reject structurally invalid readings, but cannot prove membership.
+        return token
+    if token in vocab:
+        return token
+    if normalized.endswith('5'):
+        # Neutral tone: F5's own converter emits the bare syllable too, and its vocab
+        # may lack it (e.g. 「个」ge). Keep F5-compatible output but surface a warning
+        # instead of silently claiming the syllable was synthesized.
+        note = f'F5-TTS 词表缺少「{char}」的轻声 token「{token}」，该字可能不发声'
+        if warnings is None:
+            logging.getLogger(__name__).warning(note)
+        elif note not in warnings:
+            warnings.append(note)
+        return token
+    raise ValueError(message)
+
+
 def candidates(char: str) -> list[str]:
     return pinyin(char, style=Style.TONE3, heteronym=True, neutral_tone_with_five=True)[0]
 
@@ -386,15 +478,22 @@ def tokens(text: str, readings: list[str], original) -> list[str]:
 
 
 @contextmanager
-def f5_pronunciation(segment: str, readings: list[str]):
+def f5_pronunciation(segment: str, readings: list[str], *, vocab: Collection[str] | None = None,
+                     warnings: list[str] | None = None):
     """The caller holds _TTS_LOCK. Capture actual F5 chunks, including reference prefix.
 
     All plans are built before F5 launches its inference threads. Restore both
     functions even on failure, so pronunciation cannot leak between scenes.
+
+    #336: every Chinese char in a generated chunk must map to a legal F5 pinyin
+    token; unmapped or unsupported readings raise instead of being silently
+    dropped. ``warnings`` (optional) collects non-fatal notices such as a neutral
+    syllable missing from the local vocab.
     """
     import f5_tts.infer.utils_infer as infer
     original_converter, original_batch = infer.convert_char_to_pinyin, infer.infer_batch_process
     plans: dict[str, list[str]] = {}
+    vocabulary = frozenset(vocab) if vocab is not None else _f5_pinyin_vocab()
 
     def batches(ref_audio, ref_text, gen_text_batches, *args, **kwargs):
         cursor = 0
@@ -409,6 +508,12 @@ def f5_pronunciation(segment: str, readings: list[str]):
             cursor = position + len(content)
             leading = len(chunk) - len(chunk.lstrip())
             sounds = list(chunk[:leading]) + readings[position:cursor] + list(chunk[leading + len(content):])
+            # Validate before the plan is built: an invalid target reading must stop
+            # the scene instead of synthesizing the wrong (or no) syllable.
+            for char_index, char in enumerate(chunk):
+                if chinese(char):
+                    found = sounds[char_index] if char_index < len(sounds) else None
+                    _validate_f5_pronunciation_token(char, found, vocabulary, warnings)
             value = original_converter([effective_ref])[0] + tokens(chunk, sounds, original_converter)
             key = effective_ref + chunk
             if key in plans and plans[key] != value:
