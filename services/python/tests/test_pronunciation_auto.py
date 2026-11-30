@@ -143,6 +143,27 @@ class F5TokenValidationTests(unittest.TestCase):
 
 class HeteronymContextTests(unittest.TestCase):
     # #336-2：现有 resolve 的多音字语境判断不被破坏（补断言）。
+    def test_shu_yi_shu_uses_shu3_for_both_counts(self):
+        # #336 盲听 S11：数一数 = shǔ yi shǔ；数字仍为 shu4。
+        readings, _ = resolve('请数一数有多少个数字。', [], 'https://example.invalid', 'remote')
+        self.assertEqual((readings[1], readings[2], readings[3]), ('shu3', 'yi1', 'shu3'))
+        self.assertEqual(readings[8], 'shu4')
+
+        repeated, _ = resolve('数一数，再数一数。', [], 'https://example.invalid', 'remote')
+        self.assertEqual([repeated[index] for index in (0, 2, 5, 7)], ['shu3', 'shu3', 'shu3', 'shu3'])
+
+    def test_cheng_in_weighing_context_uses_cheng1(self):
+        # #336 盲听 S09：本地模型在「重新称了」里误选 cheng4；确定语境必须固定 cheng1。
+        readings, _ = resolve('他重新称了箱子的重量。', [], 'https://example.invalid', 'remote')
+        self.assertEqual(readings[3], 'cheng1')
+        self.assertEqual(resolve('请称重箱子。', [], 'https://example.invalid', 'remote')[0][1], 'cheng1')
+        weighed, _ = resolve('先称一称。', [], 'https://example.invalid', 'remote')
+        self.assertEqual((weighed[1], weighed[3]), ('cheng1', 'cheng1'))
+
+        # 对称 / 称心 仍是 chen4，不能被动词语境规则覆盖。
+        self.assertEqual(resolve('这个图案对称。', [], 'https://example.invalid', 'remote')[0][5], 'chen4')
+        self.assertEqual(resolve('称心如意。', [], 'https://example.invalid', 'remote')[0][0], 'chen4')
+
     def test_same_char_uses_context_specific_reading(self):
         cases = {
             '银行': ['yin2', 'hang2'],

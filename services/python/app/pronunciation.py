@@ -60,6 +60,14 @@ _CONTEXT_READINGS = {
     '几行代码': {1: 'hang2'},
     '银行行长': {1: 'hang2', 2: 'hang2', 3: 'zhang3'},
     '重复执行': {0: 'chong2', 3: 'xing2'},
+    # #336 盲听 S11：数一数 = shǔ yi shǔ，词典默认会把两个「数」都标成 shu4。
+    # 同时固定轻读的「一」，避免它被当成多音字再交给模型猜（历史上给出过 yi4）。
+    '数一数': {0: 'shu3', 1: 'yi1', 2: 'shu3'},
+    # #336 盲听 S09：动词「称」（称重、重新称）读 cheng1；本地模型在「重新称了」里
+    # 误选了 cheng4（称心/匀称才读 chen4）。这些确定性语境不交还给模型猜。
+    '称重': {0: 'cheng1', 1: 'zhong4'},
+    '重新称': {2: 'cheng1'},
+    '称一称': {0: 'cheng1', 1: 'yi1', 2: 'cheng1'},
 }
 _CONTEXT_PATTERN = re.compile('|'.join(map(re.escape, sorted(_CONTEXT_READINGS, key=len, reverse=True))))
 
