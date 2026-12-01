@@ -86,6 +86,8 @@ export type PronunciationCacheInput = {
   pause: number;
   scopes: unknown[];
   strategyVersion?: number;
+  /** #468 引擎标签（如 'f5' / 'mimo:<model>'）：仅在线引擎写入 payload，本地键保持不变。 */
+  engineTag?: string;
 };
 
 export class PronunciationMappingError extends Error {
@@ -128,6 +130,8 @@ export function explicitReadings(scopes: unknown[]): string[] {
 export function buildPronunciationCacheInput(input: PronunciationCacheInput) {
   const strategyVersion = input.strategyVersion ?? PRONUNCIATION_STRATEGY_VERSION;
   const payload = {
+    // #468: 仅在线引擎写入 engine 字段；本地 'f5'/缺省保持 payload 原样，既有音频缓存不失效。
+    ...(input.engineTag && input.engineTag !== 'f5' ? { engine: input.engineTag } : {}),
     pronunciationVersion: PRONUNCIATION_CACHE_VERSION,
     strategyVersion,
     text: input.text,

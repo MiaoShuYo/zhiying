@@ -1218,9 +1218,47 @@ async def validate_pronunciation(payload: dict):
 
 
 @app.post("/synthesize")
-async def synthesize(text: str = Form(...), voice_id: str = Form(...), speed: float = Form(1.0), sentence_pause: float = Form(0.12), pronunciation_scopes: str = Form('[]'), pronunciation_base: str | None = Form(None), pronunciation_model: str | None = Form(None), pronunciation_keep_alive: str | None = Form(None), pronunciation_num_ctx: int | None = Form(None), pronunciation_stream: bool | None = Form(None), pronunciation_concurrency: int | None = Form(None), pronunciation_lock_dir: str | None = Form(None), fallback: str | None = Form(None)):
+async def synthesize(text: str = Form(...), voice_id: str = Form(...), speed: float = Form(1.0), sentence_pause: float = Form(0.12), pronunciation_scopes: str = Form('[]'), pronunciation_base: str | None = Form(None), pronunciation_model: str | None = Form(None), pronunciation_keep_alive: str | None = Form(None), pronunciation_num_ctx: int | None = Form(None), pronunciation_stream: bool | None = Form(None), pronunciation_concurrency: int | None = Form(None), pronunciation_lock_dir: str | None = Form(None), fallback: str | None = Form(None), provider: str = Form('f5'), mimo_base_url: str | None = Form(None), mimo_api_key: str | None = Form(None)):
+    # 紧急需求 #468：默认仍走本地 F5，行为完全不变；只有显式 provider=mimo 才出网。
+    engine = (provider or 'f5').strip().lower()
+    if engine not in {'f5', 'mimo'}:
+        raise HTTPException(400, "provider 只支持 f5（本地）或 mimo（在线）")
     if not 0.5 <= speed <= 3 or not 0 <= sentence_pause <= 3:
         raise HTTPException(400, "语速或停顿超出范围")
+    if engine == 'mimo':
+        if not (mimo_base_url or '').strip():
+            raise HTTPException(400, "启用 MiMo 在线语音需要设置 MiMo 服务地址（Base URL）")
+        if not (mimo_api_key or '').strip():
+            raise HTTPException(400, "启用 MiMo 在线语音需要设置 MiMo API Key")
+        safe_id = "".join(c for c in voice_id if c.isalnum() or c in "-_ ").strip().replace(" ", "-") or "my-voice"
+        mimo_refs = list((VOICE_DIR / safe_id).glob("reference.*"))
+        if not mimo_refs:
+            raise HTTPException(404, "声音档案不存在")
+        mimo_output = AUDIO_DIR / f"{uuid4()}.wav"
+        from app.mimo_tts import MimoTtsError, synthesize as mimo_synthesize
+        try:
+            result = await run_in_threadpool(
+                mimo_synthesize,
+                base_url=mimo_base_url.strip(),
+                api_key=mimo_api_key.strip(),
+                text=text,
+                reference_audio=mimo_refs[0],
+                output=mimo_output,
+            )
+        except MimoTtsError as exc:
+            status = {
+                'mimo_credential': 401, 'mimo_rate_limit': 429, 'mimo_timeout': 504,
+                'mimo_network': 502, 'mimo_server': 502, 'mimo_bad_response': 502,
+                'mimo_invalid_audio': 502, 'mimo_content_rejected': 422,
+            }.get(exc.code, 400)
+            raise HTTPException(status, f"MiMo TTS 生成失败：{exc.message}") from exc
+        except Exception as exc:
+            raise HTTPException(502, f"MiMo TTS 生成失败：{exc}") from exc
+        return {
+            **result,
+            'warnings': list(result.get('warnings') or []) + ['本次使用 MiMo 在线语音克隆：参考录音与旁白已发送到所配置的服务'],
+            'alignModelLoaded': _align_model_loaded(),
+        }
     if not await run_in_threadpool(_tts_available):
         raise HTTPException(503, "未安装 F5-TTS，请使用 uv sync --extra tts，并安装受支持的 PyTorch/XPU 运行环境")
     try:

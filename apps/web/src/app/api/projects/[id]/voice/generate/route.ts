@@ -25,6 +25,7 @@ import {
   type WordTiming,
 } from '@/lib/pronunciation';
 import { backoffMs, canReuseSceneAudio, defaultRetryPolicy, isRetryableError } from '@/lib/retry-policy';
+import { MimoSettingsError, engineCacheTag, resolveSynthesisEngine, type SynthesisEngine } from '@/lib/mimo-tts';
 import { readLocalLlmConfig } from '@/lib/local-llm-config';
 import { COMPLETION_WRITABLE_STATUSES } from '@/lib/task-state';
 import { voiceDirectoryName } from '@/lib/voice-id';
@@ -61,6 +62,8 @@ type PendingAlignment = {
   readings?: string[];
   warnings?: string[];
   fallbackAttempted: boolean;
+  /** #468 任务启动时固定的引擎，后台兜底重合成沿用同一引擎。 */
+  engine?: SynthesisEngine;
 };
 /** 与音频同目录的 sidecar：缓存命中时仍要知道当时实际的合成文本/替换表，才能正确对齐并映射回原字。 */
 type PronunciationCacheFile = {
@@ -101,12 +104,18 @@ async function writeCachedPronunciation(cacheDir: string, sceneId: string, value
   await writeFile(join(cacheDir, `${sceneId}.json`), JSON.stringify(value), 'utf8');
 }
 
-function requestSynthesis(service: string, text: string, voiceId: string, speed: number, scopes: unknown[], pause: number, options: { fallback?: boolean } = {}): Promise<SynthesisResult> {
+function requestSynthesis(service: string, text: string, voiceId: string, speed: number, scopes: unknown[], pause: number, options: { fallback?: boolean; engine?: SynthesisEngine } = {}): Promise<SynthesisResult> {
   const endpoint = new URL(`${service.replace(/\/$/, '')}/synthesize`);
   const llm = readLocalLlmConfig();
   const fields: Record<string, string> = { text, voice_id: voiceId, speed: String(speed), sentence_pause: String(pause), pronunciation_scopes: JSON.stringify(scopes), pronunciation_base: llm.baseUrl, pronunciation_model: llm.model, pronunciation_keep_alive: llm.keepAlive, pronunciation_num_ctx: String(llm.numCtx), pronunciation_stream: String(llm.stream), pronunciation_concurrency: String(llm.maxConcurrency), pronunciation_lock_dir: llm.lockDir };
   // #336: 只有高风险声调 mismatch 的第二次合成才要求 Python 走同音替字兜底；旧服务会忽略该字段。
   if (options.fallback) fields.fallback = '1';
+  // #468: 任务开始时固定的引擎；local 不加字段（Python 默认 f5，行为不变），mimo 传地址与凭据。
+  if (options.engine?.provider === 'mimo') {
+    fields.provider = 'mimo';
+    fields.mimo_base_url = options.engine.baseUrl;
+    fields.mimo_api_key = options.engine.apiKey;
+  }
   const payload = new URLSearchParams(fields).toString();
   const transport = endpoint.protocol === 'https:' ? httpsRequest : httpRequest;
   return new Promise((resolveRequest, rejectRequest) => {
@@ -135,12 +144,12 @@ function requestSynthesis(service: string, text: string, voiceId: string, speed:
  * （M2V_RETRY_MAX 上限内），业务 4xx 与校验错误立即上抛；达上限抛出带「已自动重试 N 次」的
  * 明确错误，由外层把 job 落 failed。每次退避前确认本 run 仍持有任务，被接管/结束后不再消耗服务。
  */
-async function synthesisWithRetry(service: string, text: string, voiceId: string, speed: number, scopes: unknown[], pause: number, jobId: string): Promise<SynthesisResult> {
+async function synthesisWithRetry(service: string, text: string, voiceId: string, speed: number, scopes: unknown[], pause: number, jobId: string, engine?: SynthesisEngine): Promise<SynthesisResult> {
   const policy = defaultRetryPolicy();
   for (let attempt = 1; ; attempt += 1) {
     let result: SynthesisResult | undefined;
     let transportError: unknown;
-    try { result = await requestSynthesis(service, text, voiceId, speed, scopes, pause); }
+    try { result = await requestSynthesis(service, text, voiceId, speed, scopes, pause, engine ? { engine } : {}); }
     catch (error) { transportError = error; }
     if (transportError === undefined && result!.ok && result!.audioPath) return result!;
     const failure = transportError !== undefined
@@ -340,7 +349,7 @@ async function synthesizeFallback(input: {
   pending: PendingAlignment;
 }): Promise<{ synthesisText?: string; replacements: PronunciationReplacement[]; readings?: string[]; warnings: string[] }> {
   const { pending } = input;
-  const result = await requestSynthesis(input.service, pending.narration, pending.voiceId, pending.speed, pending.scopes, pending.pause, { fallback: true });
+  const result = await requestSynthesis(input.service, pending.narration, pending.voiceId, pending.speed, pending.scopes, pending.pause, { fallback: true, ...(pending.engine ? { engine: pending.engine } : {}) });
   if (!result.ok || !result.audioPath) throw new Error(result.detail ?? result.error ?? '读音兜底重合成失败');
   const meta = normalizeSynthesisArtifacts({
     narration: pending.narration,
@@ -622,6 +631,13 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const saved = voiceSettings.generatedSpeed ?? voiceSettings.speed;
     if (typeof saved === 'number' && Number.isFinite(saved) && saved >= 0.5 && saved <= 3) speed = saved;
   }
+  // #468: 任务启动时固定本轮引擎；选了在线但缺配置直接 400 明确缺项，不创建任务、不静默降级。
+  let engine: SynthesisEngine;
+  try { engine = await resolveSynthesisEngine(); }
+  catch (error) {
+    const status = error instanceof MimoSettingsError ? error.status : 400;
+    return NextResponse.json({ error: error instanceof Error ? error.message : '语音克隆方案配置无效' }, { status });
+  }
   const job = await db.job.create({ data: { projectId: id, kind: 'tts', status: 'running', stage: 'generating_audio' } });
   await db.project.update({ where: { id }, data: { status: 'generating_audio' } });
   const batchSize = 3;
@@ -661,7 +677,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         const scopes = [globalRules.filter(rule => scene.narration.includes(rule.text)), (storyboard.pronunciationRules ?? []).filter(rule => scene.narration.includes(rule.text)), scene.pronunciationOverrides ?? []];
         // #336: v3 缓存键——输入侧（策略版本/旁白/音色/语速/停顿/纠音作用域与读音）决定能否复用，
         // 实际 synthesisText/replacements 记录进 audioKey 的 artifact 段并由 sidecar 供再次对齐使用。
-        const cacheInput = buildPronunciationCacheInput({ text: scene.narration, voiceId, referenceKey, speed: effectiveSpeed, pause: scene.sentencePause ?? .12, scopes });
+        // #468: engineTag 进键——在线/本地与在线模型不同的合成不共用缓存。
+        const cacheInput = buildPronunciationCacheInput({ text: scene.narration, voiceId, referenceKey, speed: effectiveSpeed, pause: scene.sentencePause ?? .12, scopes, engineTag: engineCacheTag(engine) });
         const cachedPronunciation = await readCachedPronunciation(pronunciationCacheDir, scene.id);
         const existing = scene.audioSrc ? resolve(process.cwd(), 'public', scene.audioSrc) : '';
         const cacheHit = Boolean(cachedPronunciation)
@@ -677,7 +694,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
                 sceneId: scene.id, narration: scene.narration, audioPath: existing, audioSrc: scene.audioSrc!, title: scene.title ?? '未命名场景',
                 voiceId, speed: effectiveSpeed, scopes, pause: scene.sentencePause ?? .12, cacheInput,
                 synthesisText: cachedPronunciation!.synthesisText, replacements: cachedPronunciation!.replacements, readings: cachedPronunciation!.readings,
-                warnings: scene.pronunciationWarnings, fallbackAttempted: cachedPronunciation!.fallback === true,
+                warnings: scene.pronunciationWarnings, fallbackAttempted: cachedPronunciation!.fallback === true, engine,
               });
             }
             completedScenes += 1;
@@ -687,7 +704,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
           // 缺失或 0 字节的产物：本场景节点失效重做，不静默复用（#340）。
         }
         await db.job.updateMany({ where: { id: job.id, status: 'running' }, data: { sceneId: scene.id } });
-        const result = await synthesisWithRetry(service, scene.narration, voiceId, effectiveSpeed, scopes, scene.sentencePause ?? .12, job.id);
+        const result = await synthesisWithRetry(service, scene.narration, voiceId, effectiveSpeed, scopes, scene.sentencePause ?? .12, job.id, engine);
         await assertRunActive(job.id);
         if (!result.ok || !result.audioPath) throw new Error(result.detail ?? result.error ?? `场景 ${scene.id} 语音生成失败`);
         const artifacts = normalizeSynthesisArtifacts({
@@ -723,7 +740,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
           sceneId: scene.id, narration: scene.narration, audioPath: publicPath, audioSrc: scene.audioSrc!, title: scene.title ?? '未命名场景',
           voiceId, speed: effectiveSpeed, scopes, pause: scene.sentencePause ?? .12, cacheInput,
           synthesisText: artifacts.synthesisText, replacements: artifacts.replacements, readings: artifacts.readings,
-          warnings: scene.pronunciationWarnings, fallbackAttempted: false,
+          warnings: scene.pronunciationWarnings, fallbackAttempted: false, engine,
         });
         completedScenes += 1;
         await reportProgress(batchIndex);
