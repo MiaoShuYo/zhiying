@@ -2,6 +2,7 @@ import { after, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { processProject } from '@/lib/pipeline';
 import { recoverInterruptedJobs } from '@/lib/project-recovery';
+import { ACTIVE_JOB_STATUSES } from '@/lib/task-state';
 
 export const runtime = 'nodejs';
 
@@ -17,6 +18,7 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
   // stalled and locked. Schedule them; recovery stays scoped to this project.
   if (restarted.length) after(async () => { await Promise.all(restarted.map(job => processProject(job.projectId, job.stage))); });
   const project = await db.project.findUniqueOrThrow({ where: { id }, select: { status: true } });
-  const active = await db.job.count({ where: { projectId: id, status: { in: ['queued', 'running', 'cancelling'] } } });
+  // #339: paused/pausing 任务仍拥有项目，active 计数与 task-state 唯一事实源保持一致。
+  const active = await db.job.count({ where: { projectId: id, status: { in: [...ACTIVE_JOB_STATUSES] } } });
   return NextResponse.json({ status: project.status, released, active, resumed: restarted.length });
 }

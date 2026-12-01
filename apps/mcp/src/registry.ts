@@ -1,0 +1,1050 @@
+/**
+ * Tool registry for the Zhiying MCP server (#337).
+ *
+ * Every entry is a thin mapping from one REST call the web UI already makes onto
+ * a tool: name, page it mirrors, route, JSON Schema, and the request to build.
+ * Nothing here re-implements business logic — the web service stays the single
+ * source of truth, so MCP and page behaviour cannot drift apart.
+ *
+ * `page` and `route` are what `TOOLS.md` is generated from and what
+ * `test/tools.test.ts` checks for completeness, so the mapping table can never be
+ * silently sampled.
+ */
+
+import type { ApiClient } from './api.js';
+import type { Impact } from './confirm.js';
+import { LONG_TIMEOUT_MS } from './config.js';
+
+export type JsonSchema = { type?: string; description?: string; [key: string]: unknown };
+
+export type RequestPlan = {
+  method: string;
+  path: string;
+  query?: Record<string, unknown>;
+  json?: unknown;
+  form?: FormData;
+  headers?: Record<string, string>;
+};
+
+export type ToolContext = { api: ApiClient };
+
+export type ToolDef = {
+  /** `zhiying_<domain>_<action>` */
+  name: string;
+  /** UI surface this tool mirrors, for the TOOLS.md mapping table. */
+  page: string;
+  /** `METHOD /api/...` — the exact route this tool calls. */
+  route: string;
+  /** Chinese description surfaced in `tools/list`. */
+  description: string;
+  inputSchema: JsonSchema;
+  /** `true`, or a predicate for tools that are only destructive for some args. */
+  sensitive?: boolean | ((args: Record<string, unknown>, ctx: ToolContext) => boolean | Promise<boolean>);
+  /** Impact preview shown when a sensitive call arrives without `confirm: true`. */
+  preview?: (args: Record<string, unknown>, ctx: ToolContext) => Promise<Impact> | Impact;
+  /** Extra semantic validation beyond the JSON Schema; returns a Chinese message. */
+  validate?: (args: Record<string, unknown>) => string | null;
+  /**
+   * Per-tool default budget for synchronous upstream calls that legitimately take
+   * minutes (voice synthesis, scene regeneration, OCR…). Tools without it use the
+   * server-wide default; a client-supplied `timeoutMs` argument always wins.
+   */
+  timeoutMs?: number;
+  /**
+   * Binary hard rule (#337-A): tools marked here never fetch the resource body.
+   * They return `{ url, note }` pointing at the local web service, which serves the
+   * bytes itself. Either a boolean or a predicate for tools that are binary only
+   * for some arguments (e.g. visual-qa with an explicit `file`).
+   */
+  returnsUrl?: boolean | ((args: Record<string, unknown>) => boolean);
+  /**
+   * Variant for routes that have a cheap JSON probe of the same resource: the call
+   * still runs (so 404/409/stale semantics survive) but the payload gains a `url`
+   * instead of ever streaming the bytes. `strip` lists probe-only query keys that
+   * must NOT appear in the download URL (otherwise it would return the JSON probe).
+   */
+  attachUrl?: { strip?: string[] };
+  build: (args: Record<string, unknown>) => RequestPlan | Promise<RequestPlan>;
+};
+
+/** Appended to every URL payload so the client knows where the bytes actually live. */
+export const URL_NOTE = '该地址由本地 Web 服务（ZHIYING_API_BASE）直接提供，需服务在运行；MCP 不传输二进制内容，客户端用 HTTP GET 下载。';
+
+/**
+ * Optional per-call budget override exposed on every tool (`#337` long-call fix).
+ * Long tools default to `LONG_TIMEOUT_MS`; clients can raise it for a big batch or
+ * lower it when they only want a quick probe.
+ */
+export const TIMEOUT_ARGUMENT = 'timeoutMs';
+
+const TIMEOUT_PROPERTY: JsonSchema = {
+  type: 'integer',
+  description: `本次调用的超时毫秒数（1000-${2 * 60 * 60 * 1000}）。省略时长耗时工具用 600000、其余用 30000`,
+  minimum: 1_000,
+  maximum: 2 * 60 * 60 * 1000,
+};
+
+/** Merge `timeoutMs` into a tool's schema so validation and tools/list agree. */
+export function withTimeoutArgument(schema: JsonSchema): JsonSchema {
+  const properties = { ...((schema.properties ?? {}) as Record<string, JsonSchema>), [TIMEOUT_ARGUMENT]: TIMEOUT_PROPERTY };
+  return { ...schema, properties };
+}
+
+// ---------------------------------------------------------------------------
+// JSON Schema shorthands
+// ---------------------------------------------------------------------------
+
+const str = (description: string, extra: JsonSchema = {}): JsonSchema => ({ type: 'string', description, ...extra });
+const bool = (description: string): JsonSchema => ({ type: 'boolean', description });
+const int = (description: string, extra: JsonSchema = {}): JsonSchema => ({ type: 'integer', description, ...extra });
+const num = (description: string, extra: JsonSchema = {}): JsonSchema => ({ type: 'number', description, ...extra });
+const arr = (description: string, items: JsonSchema, extra: JsonSchema = {}): JsonSchema => ({ type: 'array', description, items, ...extra });
+const obj = (properties: Record<string, JsonSchema>, required: string[] = []): JsonSchema => ({
+  type: 'object',
+  properties,
+  required,
+  additionalProperties: false,
+});
+
+const projectId = (description = '项目 ID'): JsonSchema => str(description, { minLength: 1 });
+const jobId = (description = '任务 ID'): JsonSchema => str(description, { minLength: 1 });
+
+/** Base64 file payload; decoded server-side into a multipart File. */
+const filePayload = (description: string): JsonSchema => obj(
+  {
+    name: str('原始文件名，含扩展名'),
+    base64: str(`${description}（base64 编码）`, { minLength: 1 }),
+  },
+  ['name', 'base64'],
+);
+
+/** A confirm flag only makes sense on tools that can be destructive. */
+const CONFIRM = bool('破坏性操作确认。必须显式传 true 才会执行；不传或传 false 时只返回影响面预览');
+
+// ---------------------------------------------------------------------------
+// Shared impact previews (they read the current state so the preview is real)
+// ---------------------------------------------------------------------------
+
+type UnknownRecord = Record<string, unknown>;
+
+function asRecord(value: unknown): UnknownRecord | null {
+  return value && typeof value === 'object' && !Array.isArray(value) ? (value as UnknownRecord) : null;
+}
+
+function sceneCount(payload: unknown): number | null {
+  const project = asRecord(payload);
+  const board = asRecord(project?.storyboard);
+  return Array.isArray(board?.scenes) ? board.scenes.length : null;
+}
+
+async function projectImpact(args: UnknownRecord, ctx: ToolContext, verb: string): Promise<Impact> {
+  const id = String(args.id ?? '');
+  const response = await ctx.api.request('GET', `/api/projects/${encodeURIComponent(id)}`);
+  const project = response.ok ? asRecord(response.data) : null;
+  const name = typeof project?.name === 'string' && project.name ? project.name : id;
+  const scenes = sceneCount(project);
+  return {
+    summary: `${verb}「${name}」，包含${scenes === null ? '其全部' : `${scenes} 个场景的`}分镜、素材、语音与导出文件，此操作不可撤销`,
+    affected: [`项目 ${name}`, ...(scenes === null ? [] : [`场景 ${scenes} 个`]), '项目素材与导出文件'],
+  };
+}
+
+async function storyboardImpact(args: UnknownRecord, ctx: ToolContext): Promise<Impact> {
+  const id = String(args.id ?? '');
+  const response = await ctx.api.request('GET', `/api/projects/${encodeURIComponent(id)}`);
+  const current = sceneCount(response.ok ? response.data : null);
+  const next = Array.isArray(args.storyboard) ? null : Array.isArray(asRecord(args.storyboard)?.scenes) ? (asRecord(args.storyboard)!.scenes as unknown[]).length : 0;
+  if (current === null) {
+    return { summary: '将用提交的分镜覆盖当前分镜（无法读取现有分镜，可能清空全部场景）', affected: [`项目 ${id}`] };
+  }
+  if (next === null || next === 0) {
+    return { summary: '提交的分镜没有任何场景，会清空当前全部场景', affected: [`项目 ${id}`, `将清空 ${current} 个现有场景`] };
+  }
+  if (next < current) {
+    return { summary: `提交的场景数（${next}）少于现有场景数（${current}），会删除 ${current - next} 个场景`, affected: [`项目 ${id}`, `将删除 ${current - next} 个场景`] };
+  }
+  return { summary: '分镜内容将被整体覆盖', affected: [`项目 ${id}`, `现有场景 ${current} 个 → 提交后 ${next} 个`] };
+}
+
+function idImpact(summary: string, label: string): (args: UnknownRecord) => Impact {
+  return args => ({ summary, affected: [`${label} ${String(args.id ?? args.path ?? '')}`] });
+}
+
+// ---------------------------------------------------------------------------
+// Registry
+// ---------------------------------------------------------------------------
+
+const PROJECTS = '/api/projects';
+
+const RAW_TOOLS: ToolDef[] = [
+  // ----- 首页 dashboard -----------------------------------------------------
+  {
+    name: 'zhiying_project_list',
+    page: '首页 dashboard',
+    route: 'GET /api/projects',
+    description: '分页列出项目（按名称/正文搜索、按状态筛选、按更新时间/创建时间/名称排序），返回每个项目的状态与场景数',
+    inputSchema: obj({
+      q: str('搜索词，匹配项目名称或正文'),
+      status: str('状态筛选，例如 storyboarding、awaiting_review、completed'),
+      sort: str('排序字段：updated（默认）/ created / name'),
+      order: str('排序方向：desc（默认）/ asc'),
+    }),
+    build: args => ({ method: 'GET', path: `${PROJECTS}`, query: { q: args.q, status: args.status, sort: args.sort, order: args.order } }),
+  },
+  {
+    name: 'zhiying_project_create',
+    page: '首页 dashboard · 新建视频',
+    route: 'POST /api/projects',
+    description: '创建讲解视频项目并启动资料读取。text（粘贴正文或网页链接）与 file（导入 PDF/Markdown/PPTX，base64）至少提供一个',
+    inputSchema: obj({
+      name: str('项目名称，1-100 字符', { minLength: 1, maxLength: 100 }),
+      text: str('资料正文或网页链接；与 file 二选一，正文需至少 30 字符'),
+      file: filePayload('导入文件内容'),
+      styleId: str('视觉风格 ID，默认 minimal-tech'),
+      stylePack: str('风格包 ID，留空使用默认'),
+      aspectRatio: str('画幅比例 16:9（默认）或 9:16', { enum: ['16:9', '9:16'] }),
+      importMode: str('PPT 导入方式 rebuild（默认）或 preserve', { enum: ['rebuild', 'preserve'] }),
+      generationMode: str('生成模式 standard（默认）或 html', { enum: ['standard', 'html'] }),
+      preferLocalAI: bool('是否优先使用本地 AI 分析（默认 false）'),
+      brandKitId: str('项目使用的 Brand Kit ID，留空不使用'),
+    }, ['name']),
+    validate: args => (typeof args.text === 'string' && args.text.trim() ? null : args.file ? null : '必须提供 text 或 file 之一'),
+    async build(args) {
+      const form = new FormData();
+      form.set('name', String(args.name));
+      if (typeof args.text === 'string') form.set('text', args.text);
+      form.set('styleId', String(args.styleId ?? 'minimal-tech'));
+      form.set('stylePack', String(args.stylePack ?? ''));
+      form.set('aspectRatio', String(args.aspectRatio ?? '16:9'));
+      form.set('importMode', String(args.importMode ?? 'rebuild'));
+      form.set('generationMode', String(args.generationMode ?? 'standard'));
+      form.set('preferLocalAI', String(args.preferLocalAI === true));
+      form.set('brandKitId', String(args.brandKitId ?? '').trim());
+      const file = asRecord(args.file);
+      if (file) form.set('file', toFile(file, 30 * 1024 * 1024));
+      return { method: 'POST', path: PROJECTS, form };
+    },
+  },
+  {
+    name: 'zhiying_project_rename',
+    page: '首页 dashboard · 项目设置',
+    route: 'PATCH /api/projects/{id}',
+    description: '重命名项目（1-100 字符）',
+    inputSchema: obj({ id: projectId(), name: str('新的项目名称', { minLength: 1, maxLength: 100 }) }, ['id', 'name']),
+    build: args => ({ method: 'PATCH', path: `${PROJECTS}/${encodeURIComponent(String(args.id))}`, json: { name: args.name } }),
+  },
+  {
+    name: 'zhiying_project_delete',
+    page: '首页 dashboard · 项目设置',
+    route: 'DELETE /api/projects/{id}',
+    description: '删除项目及其全部场景、素材、语音与导出文件。破坏性操作，必须 confirm: true',
+    inputSchema: obj({ id: projectId(), confirm: CONFIRM }, ['id']),
+    sensitive: true,
+    preview: (args, ctx) => projectImpact(args, ctx, '将永久删除项目'),
+    build: args => ({ method: 'DELETE', path: `${PROJECTS}/${encodeURIComponent(String(args.id))}` }),
+  },
+  {
+    name: 'zhiying_project_get',
+    page: '项目编辑器 · 通用',
+    route: 'GET /api/projects/{id}',
+    description: '读取项目详情：状态、分镜、最近任务与素材，用于轮询生成进度',
+    inputSchema: obj({ id: projectId() }, ['id']),
+    build: args => ({ method: 'GET', path: `${PROJECTS}/${encodeURIComponent(String(args.id))}` }),
+  },
+  {
+    name: 'zhiying_project_recover',
+    page: '项目编辑器 · 失败重试卡片',
+    route: 'POST /api/projects/{id}/recover',
+    description: '恢复项目中被中断的任务（沿用现有章节检查点续跑）',
+    inputSchema: obj({ id: projectId() }, ['id']),
+    build: args => ({ method: 'POST', path: `${PROJECTS}/${encodeURIComponent(String(args.id))}/recover` }),
+  },
+  {
+    name: 'zhiying_project_retry',
+    page: '项目编辑器 · 失败重试卡片',
+    route: 'POST /api/projects/{id}/retry',
+    description: '重新执行项目任务。mode=step 从失败步骤继续；mode=restart 从头重新执行（会清空当前分镜，属破坏性操作，需 confirm: true）',
+    inputSchema: obj({ id: projectId(), mode: str('step（默认，从失败步骤继续）/ restart（从头重新执行，需 confirm）', { enum: ['step', 'restart'] }), confirm: CONFIRM }, ['id']),
+    sensitive: args => args.mode === 'restart',
+    preview: (args, ctx) => projectImpact(args, ctx, '将从头重新执行，清空当前分镜并重新生成'),
+    build: args => ({ method: 'POST', path: `${PROJECTS}/${encodeURIComponent(String(args.id))}/retry`, json: { mode: args.mode ?? 'step' } }),
+  },
+  {
+    name: 'zhiying_project_apply_template',
+    page: '项目编辑器 · 制作方案',
+    route: 'POST /api/projects/{id}/production-template',
+    description: '把已保存的制作方案应用到项目（语音、项目设置与逐场景语速/停顿）。切换声音会使受影响场景的语音失效并需重新生成',
+    inputSchema: obj({
+      id: projectId(),
+      templateId: str('制作方案 ID', { minLength: 1 }),
+      applyVoice: bool('是否应用声音设置（默认 true）'),
+      applyScenes: bool('是否应用逐场景语速与停顿（默认 true）'),
+      applyExport: bool('是否应用导出设置（默认 true）'),
+      renderPreset: str('渲染预设：full（默认）或 draft', { enum: ['full', 'draft'] }),
+    }, ['id', 'templateId']),
+    build: args => ({
+      method: 'POST',
+      path: `${PROJECTS}/${encodeURIComponent(String(args.id))}/production-template`,
+      json: {
+        templateId: args.templateId,
+        applyVoice: args.applyVoice !== false,
+        applyScenes: args.applyScenes !== false,
+        applyExport: args.applyExport !== false,
+        ...(args.renderPreset ? { renderPreset: args.renderPreset } : {}),
+      },
+    }),
+  },
+  {
+    name: 'zhiying_project_storage',
+    page: '项目编辑器 · 素材管理',
+    route: 'GET /api/projects/{id}/storage',
+    description: '统计项目磁盘占用：素材、语音、导出、页面、源文件、备份及未被引用的素材',
+    inputSchema: obj({ id: projectId() }, ['id']),
+    build: args => ({ method: 'GET', path: `${PROJECTS}/${encodeURIComponent(String(args.id))}/storage` }),
+  },
+  {
+    name: 'zhiying_project_storage_clean',
+    page: '项目编辑器 · 素材管理',
+    route: 'DELETE /api/projects/{id}/storage',
+    description: '按路径批量清理项目素材（被场景或背景音乐引用的会被跳过）。破坏性操作，必须 confirm: true',
+    inputSchema: obj({ id: projectId(), paths: arr('要清理的素材路径列表，例如 projects/<id>/assets/x.png', str('素材路径')), confirm: CONFIRM }, ['id', 'paths']),
+    sensitive: true,
+    preview: args => ({
+      summary: `将清理 ${Array.isArray(args.paths) ? args.paths.length : 0} 个素材文件（仍被场景引用的会自动跳过）`,
+      affected: (Array.isArray(args.paths) ? args.paths : []).map(value => String(value)),
+    }),
+    build: args => ({ method: 'DELETE', path: `${PROJECTS}/${encodeURIComponent(String(args.id))}/storage`, json: { paths: args.paths } }),
+  },
+
+  // ----- 资料来源 -----------------------------------------------------------
+  {
+    name: 'zhiying_source_get',
+    page: '项目编辑器 · 来源资料',
+    route: 'GET /api/projects/{id}/source',
+    description: '读取项目正文与资料解析结果 extraction',
+    inputSchema: obj({ id: projectId() }, ['id']),
+    build: args => ({ method: 'GET', path: `${PROJECTS}/${encodeURIComponent(String(args.id))}/source` }),
+  },
+  {
+    name: 'zhiying_source_update',
+    page: '项目编辑器 · 来源资料',
+    route: 'POST /api/projects/{id}/source',
+    description: '替换项目正文并重新进入分析流程（正文需 30 到 2000000 字符）',
+    inputSchema: obj({ id: projectId(), text: str('新的资料正文', { minLength: 30, maxLength: 2_000_000 }) }, ['id', 'text']),
+    build: args => ({ method: 'POST', path: `${PROJECTS}/${encodeURIComponent(String(args.id))}/source`, json: { text: args.text } }),
+  },
+  {
+    name: 'zhiying_source_pages_update',
+    page: '项目编辑器 · 来源页复核',
+    route: 'POST /api/projects/{id}/source/pages',
+    description: '重新提取指定来源页（可强制 OCR），用于修正识别失败的页面',
+    inputSchema: obj({ id: projectId(), pages: arr('页码列表', int('页码', { minimum: 1 })), forceOcr: bool('是否强制 OCR（默认 false）') }, ['id', 'pages']),
+    build: args => ({ method: 'POST', path: `${PROJECTS}/${encodeURIComponent(String(args.id))}/source/pages`, json: { pages: args.pages, forceOcr: args.forceOcr === true } }),
+  },
+
+  // ----- 分镜 ---------------------------------------------------------------
+  {
+    name: 'zhiying_storyboard_save',
+    page: '项目编辑器 · 故事板',
+    route: 'PUT /api/projects/{id}/storyboard',
+    description: '整体保存分镜（带 if-match 版本校验）。当提交的场景数少于现有场景数或清空场景时属破坏性操作，需要 confirm: true',
+    inputSchema: obj({
+      id: projectId(),
+      storyboard: { type: 'object', description: '完整分镜对象（与页面保存分镜的请求体一致）' },
+      revision: int('当前分镜版本号，用于乐观锁；省略则不做版本校验', { minimum: 0 }),
+      confirm: CONFIRM,
+    }, ['id', 'storyboard']),
+    sensitive: async (args, ctx) => {
+      const impact = await storyboardImpact(args, ctx);
+      return impact.summary.includes('删除') || impact.summary.includes('清空');
+    },
+    preview: storyboardImpact,
+    build: args => {
+      const headers: Record<string, string> = { 'content-type': 'application/json' };
+      if (typeof args.revision === 'number') headers['if-match'] = String(args.revision);
+      return { method: 'PUT', path: `${PROJECTS}/${encodeURIComponent(String(args.id))}/storyboard`, json: args.storyboard, headers };
+    },
+  },
+  {
+    name: 'zhiying_scene_regenerate',
+    page: '项目编辑器 · 故事板',
+    route: 'POST /api/projects/{id}/scenes/{sceneId}/regenerate',
+    description: '重新生成单个场景（正文与视觉），成功后返回新的分镜',
+    inputSchema: obj({ id: projectId(), sceneId: str('场景 ID', { minLength: 1 }) }, ['id', 'sceneId']),
+    build: args => ({ method: 'POST', path: `${PROJECTS}/${encodeURIComponent(String(args.id))}/scenes/${encodeURIComponent(String(args.sceneId))}/regenerate` }),
+  },
+  {
+    name: 'zhiying_chapter_retry',
+    page: '项目编辑器 · 故事板（V1.9.3 #340）',
+    route: 'POST /api/projects/{id}/chapters/{index}/retry',
+    description: '把分镜检查点回退到指定章节之前的批边界并重跑该章（依赖变化的坏产物会失效重做）。项目已有活动任务时返回 409',
+    inputSchema: obj({ id: projectId(), index: int('章节序号，从 1 开始', { minimum: 1 }) }, ['id', 'index']),
+    build: args => ({ method: 'POST', path: `${PROJECTS}/${encodeURIComponent(String(args.id))}/chapters/${encodeURIComponent(String(args.index))}/retry` }),
+  },
+
+  // ----- 声音设置 -----------------------------------------------------------
+  {
+    name: 'zhiying_voice_draft_get',
+    page: '项目编辑器 · 声音设置',
+    route: 'GET /api/projects/{id}/voice/draft',
+    description: '读取已保存的参考音频、转录文本与语速',
+    inputSchema: obj({ id: projectId() }, ['id']),
+    build: args => ({ method: 'GET', path: `${PROJECTS}/${encodeURIComponent(String(args.id))}/voice/draft` }),
+  },
+  {
+    name: 'zhiying_voice_draft_upload',
+    page: '项目编辑器 · 声音设置',
+    route: 'POST /api/projects/{id}/voice/draft',
+    description: '上传参考音频草稿（wav/mp3/flac/ogg/m4a，base64）',
+    inputSchema: obj({ id: projectId(), audio: filePayload('参考音频内容') }, ['id', 'audio']),
+    async build(args) {
+      const form = new FormData();
+      form.set('audio', toFile(asRecord(args.audio)!, 20 * 1024 * 1024));
+      return { method: 'POST', path: `${PROJECTS}/${encodeURIComponent(String(args.id))}/voice/draft`, form };
+    },
+  },
+  {
+    name: 'zhiying_voice_draft_update',
+    page: '项目编辑器 · 声音设置',
+    route: 'PATCH /api/projects/{id}/voice/draft',
+    description: '保存参考音频的转录文本或语速（0.5-3）',
+    inputSchema: obj({ id: projectId(), transcript: str('参考音频的准确转录'), speed: num('语速，范围 0.5 到 3', { minimum: 0.5, maximum: 3 }) }, ['id']),
+    validate: args => (typeof args.transcript === 'string' || typeof args.speed === 'number' ? null : '必须提供 transcript 或 speed 之一'),
+    build: args => ({ method: 'PATCH', path: `${PROJECTS}/${encodeURIComponent(String(args.id))}/voice/draft`, json: { ...(typeof args.transcript === 'string' ? { transcript: args.transcript } : {}), ...(typeof args.speed === 'number' ? { speed: args.speed } : {}) } }),
+  },
+  {
+    name: 'zhiying_voice_profile_create',
+    page: '项目编辑器 · 声音设置',
+    route: 'POST /api/projects/{id}/voice',
+    description: '用参考音频与转录创建项目声音档案',
+    inputSchema: obj({ id: projectId(), voiceId: str('声音档案 ID，默认 my-voice'), transcript: str('参考音频的准确转录', { minLength: 1 }), audio: filePayload('参考音频内容') }, ['id', 'transcript']),
+    validate: args => (args.audio || typeof args.draftName === 'string' ? null : '必须提供 audio 或 draftName 之一'),
+    async build(args) {
+      const form = new FormData();
+      form.set('voiceId', String(args.voiceId ?? 'my-voice'));
+      form.set('transcript', String(args.transcript));
+      const file = asRecord(args.audio);
+      if (file) form.set('audio', toFile(file, 20 * 1024 * 1024));
+      else form.set('draftName', String(args.draftName ?? ''));
+      return { method: 'POST', path: `${PROJECTS}/${encodeURIComponent(String(args.id))}/voice`, form };
+    },
+  },
+  {
+    name: 'zhiying_voice_preview',
+    page: '项目编辑器 · 声音设置',
+    route: 'POST /api/projects/{id}/voice/preview',
+    description: '用当前声音档案试听指定文本的合成效果',
+    inputSchema: obj({ id: projectId(), text: str('要试听的文本', { minLength: 1 }), speed: num('语速，范围 0.5 到 3', { minimum: 0.5, maximum: 3 }) }, ['id', 'text']),
+    build: args => ({ method: 'POST', path: `${PROJECTS}/${encodeURIComponent(String(args.id))}/voice/preview`, json: { text: args.text, speed: args.speed } }),
+  },
+  {
+    name: 'zhiying_voice_generate',
+    page: '项目编辑器 · 声音设置',
+    route: 'POST /api/projects/{id}/voice/generate',
+    description: '为场景生成语音。省略 sceneId 时生成全部场景；force=true 强制重新生成。上游同步等待合成与对齐，默认 600s 超时',
+    inputSchema: obj({ id: projectId(), speed: num('语速，范围 0.5 到 3', { minimum: 0.5, maximum: 3 }), sceneId: str('仅生成该场景 ID，省略则全部'), force: bool('是否强制重新生成已完成的语音') }, ['id']),
+    build: args => ({ method: 'POST', path: `${PROJECTS}/${encodeURIComponent(String(args.id))}/voice/generate`, json: { ...(typeof args.speed === 'number' ? { speed: args.speed } : {}), ...(typeof args.sceneId === 'string' ? { sceneId: args.sceneId } : {}), ...(args.force === true ? { force: true } : {}) } }),
+  },
+
+  // ----- 渲染导出 -----------------------------------------------------------
+  {
+    name: 'zhiying_preflight_check',
+    page: '项目编辑器 · 渲染导出',
+    route: 'GET /api/projects/{id}/preflight',
+    description: '执行导出前检查，返回阻断项与风险项（preset: full 或 draft）',
+    inputSchema: obj({ id: projectId(), preset: str('预设：full（默认）或 draft', { enum: ['full', 'draft'] }) }, ['id']),
+    build: args => ({ method: 'GET', path: `${PROJECTS}/${encodeURIComponent(String(args.id))}/preflight`, query: { preset: args.preset } }),
+  },
+  {
+    name: 'zhiying_render_estimate',
+    page: '项目编辑器 · 渲染导出',
+    route: 'GET /api/projects/{id}/render-estimate',
+    description: '估算渲染耗时与磁盘占用，并提示可复用的片段缓存',
+    inputSchema: obj({ id: projectId(), preset: str('预设：full（默认）或 draft', { enum: ['full', 'draft'] }) }, ['id']),
+    build: args => ({ method: 'GET', path: `${PROJECTS}/${encodeURIComponent(String(args.id))}/render-estimate`, query: { preset: args.preset } }),
+  },
+  {
+    name: 'zhiying_render_start',
+    page: '项目编辑器 · 渲染导出',
+    route: 'POST /api/projects/{id}/render',
+    description: '开始渲染视频。检查发现阻断项时需 allowIssues=true；估算提示风险时需 confirmRisks=true',
+    inputSchema: obj({ id: projectId(), preset: str('预设：full（默认）或 draft', { enum: ['full', 'draft'] }), allowIssues: bool('存在阻断项时仍继续（会产出有问题的视频）'), confirmRisks: bool('确认接受渲染风险') }, ['id']),
+    build: args => ({ method: 'POST', path: `${PROJECTS}/${encodeURIComponent(String(args.id))}/render`, json: { preset: args.preset ?? 'full', allowIssues: args.allowIssues === true, confirmRisks: args.confirmRisks === true } }),
+  },
+  {
+    name: 'zhiying_export_flow',
+    page: '项目编辑器 · 渲染导出',
+    route: 'GET /api/projects/{id}/export-flow',
+    description: '读取导出流程步骤与当前进度',
+    inputSchema: obj({ id: projectId(), preset: str('预设：full（默认）或 draft', { enum: ['full', 'draft'] }) }, ['id']),
+    build: args => ({ method: 'GET', path: `${PROJECTS}/${encodeURIComponent(String(args.id))}/export-flow`, query: { preset: args.preset } }),
+  },
+  {
+    name: 'zhiying_export_list',
+    page: '项目编辑器 · 质检交付',
+    route: 'GET /api/projects/{id}/exports',
+    description: '列出项目的历史导出记录（可关闭自动校验 validate=0）',
+    inputSchema: obj({ id: projectId(), validate: str('设为 0 跳过自动校验', { enum: ['0', '1'] }) }, ['id']),
+    build: args => ({ method: 'GET', path: `${PROJECTS}/${encodeURIComponent(String(args.id))}/exports`, query: { validate: args.validate } }),
+  },
+  {
+    name: 'zhiying_export_validate',
+    page: '项目编辑器 · 质检交付',
+    route: 'POST /api/projects/{id}/exports/{jobId}/validate',
+    description: '对指定导出任务执行成片校验',
+    inputSchema: obj({ id: projectId(), jobId: jobId('导出任务 ID') }, ['id', 'jobId']),
+    build: args => ({ method: 'POST', path: `${PROJECTS}/${encodeURIComponent(String(args.id))}/exports/${encodeURIComponent(String(args.jobId))}/validate` }),
+  },
+  {
+    name: 'zhiying_output_url',
+    page: '项目编辑器 · 成片精修 / 导出下载',
+    route: 'GET /api/projects/{id}/output',
+    description: '返回成片视频的下载地址（二进制一律返回 URL，MCP 不拉流）；配合 zhiying_export_list 可拿到 outputPath 等元数据',
+    inputSchema: obj({ id: projectId(), jobId: str('导出任务 ID，省略则返回最新成片'), inline: bool('设为 true 时浏览器内联预览（不下载）') }, ['id']),
+    returnsUrl: true,
+    build: args => ({ method: 'GET', path: `${PROJECTS}/${encodeURIComponent(String(args.id))}/output`, query: { jobId: args.jobId, inline: args.inline === true ? '1' : undefined } }),
+  },
+
+  // ----- 质检交付 -----------------------------------------------------------
+  {
+    name: 'zhiying_qc_report',
+    page: '项目编辑器 · 质检交付',
+    route: 'GET /api/projects/{id}/qc',
+    description: '读取质检报告（refresh=1 强制重检，cached=1 只读缓存）',
+    inputSchema: obj({ id: projectId(), refresh: str('设为 1 强制重新质检', { enum: ['0', '1'] }), cached: str('设为 1 只读缓存报告', { enum: ['0', '1'] }) }, ['id']),
+    build: args => ({ method: 'GET', path: `${PROJECTS}/${encodeURIComponent(String(args.id))}/qc`, query: { refresh: args.refresh, cached: args.cached } }),
+  },
+  {
+    name: 'zhiying_visual_qa_report',
+    page: '项目编辑器 · 质检交付',
+    route: 'GET /api/projects/{id}/visual-qa',
+    description: '读取渲染后的视觉质检报告（JSON）。指定 file 读取联系表/抽帧等二进制文件时改为返回下载地址，不拉取内容',
+    inputSchema: obj({ id: projectId(), jobId: str('渲染任务 ID，省略取最近一次完成的渲染'), file: str('文件名，例如 report.json、contact-sheet.html、preflight/frame-000001.png；指定后返回 URL 而非内容') }, ['id']),
+    // 报告本身是 JSON；只有指定 file 才命中 PNG/HTML 等二进制，此时按硬规则返回 URL。
+    returnsUrl: args => typeof args.file === 'string' && args.file.length > 0,
+    build: args => ({ method: 'GET', path: `${PROJECTS}/${encodeURIComponent(String(args.id))}/visual-qa`, query: { jobId: args.jobId, file: args.file } }),
+  },
+  {
+    name: 'zhiying_subtitles_export',
+    page: '项目编辑器 · 成片精修',
+    route: 'GET /api/projects/{id}/subtitles',
+    description: '导出字幕文件（srt 默认 / vtt / ass）。文件流一律返回下载地址，MCP 不内联内容',
+    inputSchema: obj({ id: projectId(), format: str('字幕格式：srt（默认）/ vtt / ass', { enum: ['srt', 'vtt', 'ass'] }) }, ['id']),
+    returnsUrl: true,
+    build: args => ({ method: 'GET', path: `${PROJECTS}/${encodeURIComponent(String(args.id))}/subtitles`, query: { format: args.format ?? 'srt' } }),
+  },
+  {
+    name: 'zhiying_delivery_create',
+    page: '项目编辑器 · 成片精修',
+    route: 'POST /api/projects/{id}/delivery',
+    description: '创建交付记录（关联导出任务）',
+    inputSchema: obj({ id: projectId(), jobId: jobId('导出任务 ID') }, ['id', 'jobId']),
+    build: args => ({ method: 'POST', path: `${PROJECTS}/${encodeURIComponent(String(args.id))}/delivery`, json: { jobId: args.jobId } }),
+  },
+  {
+    name: 'zhiying_delivery_get',
+    page: '项目编辑器 · 成片精修',
+    route: 'GET /api/projects/{id}/delivery/{jobId}',
+    description: '读取交付包信息（名称、大小、是否过期）并返回下载地址。始终走 probe=1 的 JSON 分支，绝不把 ZIP 内联进响应',
+    inputSchema: obj({ id: projectId(), jobId: jobId('导出任务 ID'), probe: str('保留兼容用：本工具现在始终走探测分支，传不传都返回 JSON + 下载地址', { enum: ['0', '1'] }) }, ['id', 'jobId']),
+    // 该路由不带 probe 会直接流式返回 ZIP；强制 probe 保住 404/409/过期语义，
+    // 但下载地址必须去掉 probe，否则拿到的是 JSON 而不是包。
+    attachUrl: { strip: ['probe'] },
+    build: args => ({ method: 'GET', path: `${PROJECTS}/${encodeURIComponent(String(args.id))}/delivery/${encodeURIComponent(String(args.jobId))}`, query: { probe: '1' } }),
+  },
+
+  // ----- 备份 ---------------------------------------------------------------
+  {
+    name: 'zhiying_backup_list',
+    page: '项目编辑器 · 备份',
+    route: 'GET /api/projects/{id}/backups',
+    description: '列出项目备份快照（含大小与锁定状态）',
+    inputSchema: obj({ id: projectId() }, ['id']),
+    build: args => ({ method: 'GET', path: `${PROJECTS}/${encodeURIComponent(String(args.id))}/backups` }),
+  },
+  {
+    name: 'zhiying_backup_download_url',
+    page: '项目编辑器 · 备份',
+    route: 'GET /api/projects/{id}/backups?download=',
+    description: '返回指定备份快照的下载地址（二进制一律返回 URL，不拉流）。快照不存在或已失效时由客户端 HTTP GET 得到 4xx',
+    inputSchema: obj({ id: projectId(), snapshotId: str('要下载的备份快照 ID', { minLength: 1 }) }, ['id', 'snapshotId']),
+    returnsUrl: true,
+    build: args => ({ method: 'GET', path: `${PROJECTS}/${encodeURIComponent(String(args.id))}/backups`, query: { download: args.snapshotId } }),
+  },
+  {
+    name: 'zhiying_backup_verify',
+    page: '项目编辑器 · 备份',
+    route: 'GET /api/projects/{id}/backups?verify=',
+    description: '校验指定备份快照的完整性',
+    inputSchema: obj({ id: projectId(), snapshotId: str('备份快照 ID', { minLength: 1 }) }, ['id', 'snapshotId']),
+    build: args => ({ method: 'GET', path: `${PROJECTS}/${encodeURIComponent(String(args.id))}/backups`, query: { verify: args.snapshotId } }),
+  },
+  {
+    name: 'zhiying_backup_create',
+    page: '项目编辑器 · 备份',
+    route: 'POST /api/projects/{id}/backups',
+    description: '立即创建一个项目备份快照',
+    inputSchema: obj({ id: projectId() }, ['id']),
+    build: args => ({ method: 'POST', path: `${PROJECTS}/${encodeURIComponent(String(args.id))}/backups`, json: {} }),
+  },
+  {
+    name: 'zhiying_backup_restore',
+    page: '项目编辑器 · 备份',
+    route: 'POST /api/projects/{id}/backups (action=restore)',
+    description: '把项目回滚到指定备份快照（覆盖当前内容）。破坏性操作，必须 confirm: true',
+    inputSchema: obj({ id: projectId(), snapshotId: str('要恢复的备份快照 ID', { minLength: 1 }), confirm: CONFIRM }, ['id', 'snapshotId']),
+    sensitive: true,
+    preview: args => ({ summary: '将用备份快照覆盖当前项目的分镜与素材，当前未备份的改动会丢失', affected: [`项目 ${String(args.id)}`, `备份快照 ${String(args.snapshotId)}`] }),
+    build: args => ({ method: 'POST', path: `${PROJECTS}/${encodeURIComponent(String(args.id))}/backups`, json: { action: 'restore', snapshotId: args.snapshotId } }),
+  },
+  {
+    name: 'zhiying_backup_duplicate',
+    page: '项目编辑器 · 备份',
+    route: 'POST /api/projects/{id}/backups (action=duplicate)',
+    description: '复制当前项目为一个新项目（先建快照再还原为新项目）',
+    inputSchema: obj({ id: projectId() }, ['id']),
+    build: args => ({ method: 'POST', path: `${PROJECTS}/${encodeURIComponent(String(args.id))}/backups`, json: { action: 'duplicate' } }),
+  },
+  {
+    name: 'zhiying_backup_lock',
+    page: '项目编辑器 · 备份',
+    route: 'POST /api/projects/{id}/backups (action=lock)',
+    description: '锁定或解锁某个备份快照，防止被自动清理',
+    inputSchema: obj({ id: projectId(), snapshotId: str('备份快照 ID', { minLength: 1 }), locked: bool('true 锁定，false 解锁') }, ['id', 'snapshotId', 'locked']),
+    build: args => ({ method: 'POST', path: `${PROJECTS}/${encodeURIComponent(String(args.id))}/backups`, json: { action: 'lock', snapshotId: args.snapshotId, locked: args.locked === true } }),
+  },
+  {
+    name: 'zhiying_backup_import',
+    page: '首页 dashboard · 恢复项目',
+    route: 'POST /api/backups/restore',
+    description: '导入 .m2v 备份包并恢复为一个新项目（备份文件 base64，上限 30MB）',
+    inputSchema: obj({ file: filePayload('备份包内容') }, ['file']),
+    async build(args) {
+      const form = new FormData();
+      form.set('file', toFile(asRecord(args.file)!, 30 * 1024 * 1024));
+      return { method: 'POST', path: '/api/backups/restore', form };
+    },
+  },
+
+  // ----- 素材 ---------------------------------------------------------------
+  {
+    name: 'zhiying_asset_upload',
+    page: '项目编辑器 · 素材',
+    route: 'POST /api/projects/{id}/assets',
+    description: '上传图片或音频素材（base64，上限 30MB）。可传 replace 与 scenes 做素材替换',
+    inputSchema: obj({
+      id: projectId(),
+      file: filePayload('素材文件内容'),
+      kind: str('素材类型：image（默认）或 audio', { enum: ['image', 'audio'] }),
+      replace: str('被替换的素材路径，用于替换场景引用'),
+      scenes: arr('仅替换这些场景索引（省略则替换所有引用）', int('场景索引', { minimum: 0 })),
+    }, ['id', 'file']),
+    async build(args) {
+      const form = new FormData();
+      form.set('file', toFile(asRecord(args.file)!, 30 * 1024 * 1024));
+      form.set('kind', String(args.kind ?? 'image'));
+      if (typeof args.replace === 'string' && args.replace) {
+        form.set('replace', args.replace);
+        if (Array.isArray(args.scenes)) form.set('scenes', JSON.stringify(args.scenes));
+      }
+      return { method: 'POST', path: `${PROJECTS}/${encodeURIComponent(String(args.id))}/assets`, form };
+    },
+  },
+  {
+    name: 'zhiying_asset_restore',
+    page: '项目编辑器 · 素材管理',
+    route: 'PATCH /api/projects/{id}/assets (action=restore)',
+    description: '把已归档的素材恢复为可用状态',
+    inputSchema: obj({ id: projectId(), path: str('素材路径', { minLength: 1 }) }, ['id', 'path']),
+    build: args => ({ method: 'PATCH', path: `${PROJECTS}/${encodeURIComponent(String(args.id))}/assets`, json: { path: args.path, action: 'restore' } }),
+  },
+  {
+    name: 'zhiying_asset_purge',
+    page: '项目编辑器 · 素材管理',
+    route: 'PATCH /api/projects/{id}/assets (action=purge)',
+    description: '彻底删除已归档素材的文件（不可恢复）。破坏性操作，必须 confirm: true',
+    inputSchema: obj({ id: projectId(), path: str('素材路径', { minLength: 1 }), confirm: CONFIRM }, ['id', 'path']),
+    sensitive: true,
+    preview: idImpact('将彻底删除素材文件，磁盘上不再保留副本', '素材'),
+    build: args => ({ method: 'PATCH', path: `${PROJECTS}/${encodeURIComponent(String(args.id))}/assets`, json: { path: args.path, action: 'purge', confirm: true } }),
+  },
+  {
+    name: 'zhiying_asset_delete',
+    page: '项目编辑器 · 素材管理',
+    route: 'DELETE /api/projects/{id}/assets',
+    description: '删除素材记录与文件（被场景或背景音乐引用时会被拒绝）。破坏性操作，必须 confirm: true',
+    inputSchema: obj({ id: projectId(), path: str('素材路径', { minLength: 1 }), confirm: CONFIRM }, ['id', 'path']),
+    sensitive: true,
+    preview: idImpact('将删除素材记录及其磁盘文件', '素材'),
+    build: args => ({ method: 'DELETE', path: `${PROJECTS}/${encodeURIComponent(String(args.id))}/assets`, json: { path: args.path } }),
+  },
+  {
+    name: 'zhiying_asset_usage',
+    page: '项目编辑器 · 素材管理',
+    route: 'GET /api/projects/{id}/assets/usage',
+    description: '查询素材被哪些场景引用',
+    inputSchema: obj({ id: projectId() }, ['id']),
+    build: args => ({ method: 'GET', path: `${PROJECTS}/${encodeURIComponent(String(args.id))}/assets/usage` }),
+  },
+  {
+    name: 'zhiying_asset_from_commons',
+    page: '项目编辑器 · 图片搜索',
+    route: 'POST /api/projects/{id}/assets/commons',
+    description: '把 Wikimedia Commons 搜索结果确认为项目素材',
+    inputSchema: obj({ id: projectId(), title: str('图片标题', { minLength: 1 }), attribution: str('署名信息'), confirmed: bool('是否已确认授权信息') }, ['id', 'title']),
+    build: args => ({ method: 'POST', path: `${PROJECTS}/${encodeURIComponent(String(args.id))}/assets/commons`, json: { title: args.title, attribution: args.attribution, confirmed: args.confirmed === true } }),
+  },
+
+  // ----- 品牌（项目级） ------------------------------------------------------
+  {
+    name: 'zhiying_brand_apply',
+    page: '项目编辑器 · 品牌栏',
+    route: 'POST /api/projects/{id}/brand-kit',
+    description: '为项目套用 Brand Kit（会重写分镜的品牌快照）',
+    inputSchema: obj({ id: projectId(), brandKitId: str('Brand Kit ID', { minLength: 1 }) }, ['id', 'brandKitId']),
+    build: args => ({ method: 'POST', path: `${PROJECTS}/${encodeURIComponent(String(args.id))}/brand-kit`, json: { brandKitId: args.brandKitId } }),
+  },
+  {
+    name: 'zhiying_brand_remove',
+    page: '项目编辑器 · 品牌栏',
+    route: 'DELETE /api/projects/{id}/brand-kit',
+    description: '移除项目已套用的品牌，恢复原分镜品牌信息',
+    inputSchema: obj({ id: projectId() }, ['id']),
+    build: args => ({ method: 'DELETE', path: `${PROJECTS}/${encodeURIComponent(String(args.id))}/brand-kit` }),
+  },
+
+  // ----- 任务中心 -----------------------------------------------------------
+  {
+    name: 'zhiying_task_list',
+    page: '任务中心',
+    route: 'GET /api/tasks',
+    description: '列出任务（含进度、失败原因、重试方式与恢复建议），支持状态/类型/项目筛选',
+    inputSchema: obj({
+      status: str('状态筛选：active / failed / completed'),
+      kind: str('类型筛选：storyboard / tts / render'),
+      projectId: str('按项目 ID 筛选'),
+      limit: int('返回条数，1-100，默认 30', { minimum: 1, maximum: 100 }),
+    }),
+    build: args => ({ method: 'GET', path: '/api/tasks', query: { status: args.status, kind: args.kind, projectId: args.projectId, limit: args.limit } }),
+  },
+  {
+    name: 'zhiying_task_recover',
+    page: '任务中心 · 检查中断任务',
+    route: 'POST /api/tasks/recover',
+    description: '扫描并恢复被中断的任务，释放失效的任务占用',
+    inputSchema: obj({}),
+    build: () => ({ method: 'POST', path: '/api/tasks/recover' }),
+  },
+  {
+    name: 'zhiying_job_get',
+    page: '任务中心',
+    route: 'GET /api/jobs/{id}',
+    description: '读取单个任务的状态、阶段与进度',
+    inputSchema: obj({ id: jobId() }, ['id']),
+    build: args => ({ method: 'GET', path: `/api/jobs/${encodeURIComponent(String(args.id))}` }),
+  },
+  {
+    name: 'zhiying_job_logs',
+    page: '任务中心 · 任务日志',
+    route: 'GET /api/jobs/{id}/logs',
+    description: '读取任务日志尾部（tail 行数，默认 200）',
+    inputSchema: obj({ id: jobId(), tail: int('返回的日志行数', { minimum: 1, maximum: 5000 }) }, ['id']),
+    build: args => ({ method: 'GET', path: `/api/jobs/${encodeURIComponent(String(args.id))}/logs`, query: { tail: args.tail } }),
+  },
+  {
+    name: 'zhiying_job_cancel',
+    page: '任务中心 · 取消渲染',
+    route: 'POST /api/jobs/{id}/cancel',
+    description: '取消渲染任务（queued 直接取消；running/paused 进入 cancelling 后在安全点停止）',
+    inputSchema: obj({ id: jobId() }, ['id']),
+    build: args => ({ method: 'POST', path: `/api/jobs/${encodeURIComponent(String(args.id))}/cancel` }),
+  },
+  {
+    name: 'zhiying_job_retry',
+    page: '任务中心 · 重试渲染',
+    route: 'POST /api/jobs/{id}',
+    description: '重试失败或取消的渲染任务。mode=resume 复用片段缓存；mode=restart 忽略缓存从头渲染（破坏性，需 confirm: true）',
+    inputSchema: obj({ id: jobId(), mode: str('resume（默认）或 restart（从头渲染，需 confirm）', { enum: ['resume', 'restart'] }), allowIssues: bool('存在阻断项时仍继续'), confirmRisks: bool('确认接受渲染风险'), confirm: CONFIRM }, ['id']),
+    sensitive: args => args.mode === 'restart',
+    preview: idImpact('将忽略已有片段缓存，从头重新渲染', '任务'),
+    build: args => ({ method: 'POST', path: `/api/jobs/${encodeURIComponent(String(args.id))}`, json: { mode: args.mode ?? 'resume', allowIssues: args.allowIssues === true, confirmRisks: args.confirmRisks === true } }),
+  },
+  {
+    name: 'zhiying_job_pause',
+    page: '任务中心 · 暂停（V1.9.3 #339）',
+    route: 'POST /api/jobs/{id}/pause',
+    description: '请求暂停任务：执行体在安全点（渲染段边界/语音批次边界）停下并保存进度快照。storyboard 类型不支持暂停',
+    inputSchema: obj({ id: jobId() }, ['id']),
+    build: args => ({ method: 'POST', path: `/api/jobs/${encodeURIComponent(String(args.id))}/pause` }),
+  },
+  {
+    name: 'zhiying_job_resume',
+    page: '任务中心 · 恢复（V1.9.3 #339）',
+    route: 'POST /api/jobs/{id}/resume',
+    description: '从安全点继续执行已暂停的任务（语音按 audioKey 跳过已完成场景，渲染复用片段缓存）',
+    inputSchema: obj({ id: jobId() }, ['id']),
+    build: args => ({ method: 'POST', path: `/api/jobs/${encodeURIComponent(String(args.id))}/resume` }),
+  },
+
+  // ----- 设置页 -------------------------------------------------------------
+  {
+    name: 'zhiying_brandkit_list',
+    page: '设置页 · 品牌套件',
+    route: 'GET /api/settings/brand-kits',
+    description: '列出全部 Brand Kit 及数量上限',
+    inputSchema: obj({}),
+    build: () => ({ method: 'GET', path: '/api/settings/brand-kits' }),
+  },
+  {
+    name: 'zhiying_brandkit_create',
+    page: '设置页 · 品牌套件',
+    route: 'POST /api/settings/brand-kits',
+    description: '新建 Brand Kit（名称、主色、字体、Logo 等）',
+    inputSchema: obj({ brandKit: { type: 'object', description: 'Brand Kit 内容，与页面保存表单一致' } }, ['brandKit']),
+    build: args => ({ method: 'POST', path: '/api/settings/brand-kits', json: args.brandKit }),
+  },
+  {
+    name: 'zhiying_brandkit_update',
+    page: '设置页 · 品牌套件',
+    route: 'PATCH /api/settings/brand-kits',
+    description: '更新 Brand Kit：update（改字段）/ rename（改名）/ duplicate（复制）/ default（设为默认）',
+    inputSchema: obj({ id: str('Brand Kit ID', { minLength: 1 }), action: str('操作：update / rename / duplicate / default', { enum: ['update', 'rename', 'duplicate', 'default'] }), name: str('action=rename 时的新名称'), patch: { type: 'object', description: 'action=update 时要修改的字段' } }, ['id', 'action']),
+    build: args => ({ method: 'PATCH', path: '/api/settings/brand-kits', json: { id: args.id, action: args.action, ...(typeof args.name === 'string' ? { name: args.name } : {}), ...(args.patch ? { patch: args.patch } : {}) } }),
+  },
+  {
+    name: 'zhiying_brandkit_delete',
+    page: '设置页 · 品牌套件',
+    route: 'DELETE /api/settings/brand-kits?id=',
+    description: '删除 Brand Kit。破坏性操作，必须 confirm: true',
+    inputSchema: obj({ id: str('Brand Kit ID', { minLength: 1 }), confirm: CONFIRM }, ['id']),
+    sensitive: true,
+    preview: idImpact('将删除该 Brand Kit，已使用它的项目会失去该品牌配置', 'Brand Kit'),
+    build: args => ({ method: 'DELETE', path: '/api/settings/brand-kits', query: { id: args.id } }),
+  },
+  {
+    name: 'zhiying_brandkit_logo_upload',
+    page: '设置页 · 品牌套件',
+    route: 'POST /api/settings/brand-kits/logo',
+    description: '上传 Brand Kit 的 Logo 图片（base64）',
+    inputSchema: obj({ logo: filePayload('Logo 图片内容') }, ['logo']),
+    async build(args) {
+      const form = new FormData();
+      form.set('logo', toFile(asRecord(args.logo)!, 10 * 1024 * 1024));
+      return { method: 'POST', path: '/api/settings/brand-kits/logo', form };
+    },
+  },
+  {
+    name: 'zhiying_exportpreset_list',
+    page: '设置页 · 导出预设',
+    route: 'GET /api/settings/export-presets',
+    description: '列出全部导出预设及数量上限',
+    inputSchema: obj({}),
+    build: () => ({ method: 'GET', path: '/api/settings/export-presets' }),
+  },
+  {
+    name: 'zhiying_exportpreset_create',
+    page: '设置页 · 导出预设',
+    route: 'POST /api/settings/export-presets',
+    description: '新建导出预设（可带 id 覆盖同名预设）',
+    inputSchema: obj({ id: str('预设 ID，省略则自动生成'), preset: { type: 'object', description: '预设内容，与页面表单一致' } }, ['preset']),
+    build: args => ({ method: 'POST', path: '/api/settings/export-presets', json: { ...(typeof args.id === 'string' ? { id: args.id } : {}), ...(args.preset as object) } }),
+  },
+  {
+    name: 'zhiying_exportpreset_update',
+    page: '设置页 · 导出预设',
+    route: 'PATCH /api/settings/export-presets',
+    description: '更新导出预设：rename（改名）/ duplicate（复制）/ update（改字段）',
+    inputSchema: obj({ id: str('预设 ID', { minLength: 1 }), action: str('操作：rename / duplicate / update', { enum: ['rename', 'duplicate', 'update'] }), name: str('action=rename 时的新名称'), preset: { type: 'object', description: 'action=update 时的新字段' } }, ['id', 'action']),
+    build: args => ({ method: 'PATCH', path: '/api/settings/export-presets', json: { id: args.id, action: args.action, ...(typeof args.name === 'string' ? { name: args.name } : {}), ...(args.preset ? { preset: args.preset } : {}) } }),
+  },
+  {
+    name: 'zhiying_exportpreset_delete',
+    page: '设置页 · 导出预设',
+    route: 'DELETE /api/settings/export-presets?id=',
+    description: '删除导出预设。破坏性操作，必须 confirm: true',
+    inputSchema: obj({ id: str('预设 ID', { minLength: 1 }), confirm: CONFIRM }, ['id']),
+    sensitive: true,
+    preview: idImpact('将删除该导出预设', '导出预设'),
+    build: args => ({ method: 'DELETE', path: '/api/settings/export-presets', query: { id: args.id } }),
+  },
+  {
+    name: 'zhiying_productiontemplate_list',
+    page: '设置页 · 制作模板',
+    route: 'GET /api/settings/production-templates',
+    description: '列出全部制作模板及数量上限',
+    inputSchema: obj({}),
+    build: () => ({ method: 'GET', path: '/api/settings/production-templates' }),
+  },
+  {
+    name: 'zhiying_productiontemplate_create',
+    page: '设置页 · 制作模板',
+    route: 'POST /api/settings/production-templates',
+    description: '新建制作模板（可带 id 覆盖同名模板）',
+    inputSchema: obj({ id: str('模板 ID，省略则自动生成'), template: { type: 'object', description: '模板内容' } }, ['template']),
+    build: args => ({ method: 'POST', path: '/api/settings/production-templates', json: { ...(typeof args.id === 'string' ? { id: args.id } : {}), ...(args.template as object) } }),
+  },
+  {
+    name: 'zhiying_productiontemplate_update',
+    page: '设置页 · 制作模板',
+    route: 'PATCH /api/settings/production-templates',
+    description: '更新制作模板：rename / duplicate / update',
+    inputSchema: obj({ id: str('模板 ID', { minLength: 1 }), action: str('操作：rename / duplicate / update', { enum: ['rename', 'duplicate', 'update'] }), name: str('action=rename 时的新名称'), template: { type: 'object', description: 'action=update 时的新字段' } }, ['id', 'action']),
+    build: args => ({ method: 'PATCH', path: '/api/settings/production-templates', json: { id: args.id, action: args.action, ...(typeof args.name === 'string' ? { name: args.name } : {}), ...(args.template ? { template: args.template } : {}) } }),
+  },
+  {
+    name: 'zhiying_productiontemplate_delete',
+    page: '设置页 · 制作模板',
+    route: 'DELETE /api/settings/production-templates?id=',
+    description: '删除制作模板。破坏性操作，必须 confirm: true',
+    inputSchema: obj({ id: str('模板 ID', { minLength: 1 }), confirm: CONFIRM }, ['id']),
+    sensitive: true,
+    preview: idImpact('将删除该制作模板', '制作模板'),
+    build: args => ({ method: 'DELETE', path: '/api/settings/production-templates', query: { id: args.id } }),
+  },
+  {
+    name: 'zhiying_pronunciation_get',
+    page: '设置页 · 读音规则',
+    route: 'GET /api/settings/pronunciation',
+    description: '读取自定义读音规则表',
+    inputSchema: obj({}),
+    build: () => ({ method: 'GET', path: '/api/settings/pronunciation' }),
+  },
+  {
+    name: 'zhiying_pronunciation_update',
+    page: '设置页 · 读音规则',
+    route: 'PUT /api/settings/pronunciation',
+    description: '整体替换读音规则表（多音字、同音字的自定义读音规则）',
+    inputSchema: obj({ rules: { type: 'object', description: '读音规则对象，与页面导出的格式一致' } }, ['rules']),
+    build: args => ({ method: 'PUT', path: '/api/settings/pronunciation', json: args.rules }),
+  },
+  {
+    name: 'zhiying_voice_setting_get',
+    page: '设置页 · 通用声音',
+    route: 'GET /api/settings/voice',
+    description: '读取全局默认声音配置',
+    inputSchema: obj({}),
+    build: () => ({ method: 'GET', path: '/api/settings/voice' }),
+  },
+  {
+    name: 'zhiying_voice_setting_update',
+    page: '设置页 · 通用声音',
+    route: 'POST /api/settings/voice',
+    description: '设置全局默认声音（上传参考音频与转录）',
+    inputSchema: obj({ transcript: str('参考音频的准确转录', { minLength: 1 }), audio: filePayload('参考音频内容') }, ['transcript']),
+    async build(args) {
+      const form = new FormData();
+      form.set('transcript', String(args.transcript));
+      const file = asRecord(args.audio);
+      if (file) form.set('audio', toFile(file, 20 * 1024 * 1024));
+      return { method: 'POST', path: '/api/settings/voice', form };
+    },
+  },
+  {
+    name: 'zhiying_scene_template_list',
+    page: '编辑器工具 · 可复用场景模板',
+    route: 'GET /api/templates',
+    description: '列出已保存的可复用场景模板',
+    inputSchema: obj({}),
+    build: () => ({ method: 'GET', path: '/api/templates' }),
+  },
+  {
+    name: 'zhiying_scene_template_create',
+    page: '编辑器工具 · 可复用场景模板',
+    route: 'POST /api/templates',
+    description: '把当前场景保存为可复用模板（media 类型不支持）',
+    inputSchema: obj({ name: str('模板名称，最多 50 字符', { maxLength: 50 }), scene: { type: 'object', description: '场景对象，与分镜中的场景结构一致' } }, ['name', 'scene']),
+    build: args => ({ method: 'POST', path: '/api/templates', json: { name: args.name, scene: args.scene } }),
+  },
+
+  // ----- 系统 / 环境 ---------------------------------------------------------
+  {
+    name: 'zhiying_environment_check',
+    page: '环境自检页',
+    route: 'GET /api/environment',
+    description: '环境自检：本地 Ollama 服务、Python 服务、模型、FFmpeg、磁盘与端口占用',
+    inputSchema: obj({}),
+    build: () => ({ method: 'GET', path: '/api/environment' }),
+  },
+  {
+    name: 'zhiying_models_list',
+    page: '环境自检页 · 模型',
+    route: 'GET /api/models',
+    description: '列出本机可用模型及其状态',
+    inputSchema: obj({}),
+    build: () => ({ method: 'GET', path: '/api/models' }),
+  },
+  {
+    name: 'zhiying_health_check',
+    page: '系统健康（V1.9.3 #346）',
+    route: 'GET /api/health',
+    description: '聚合健康检查：web、python、worker 心跳与 version；单项 5 秒超时降级为标记，接口自身不抛错',
+    inputSchema: obj({}),
+    build: () => ({ method: 'GET', path: '/api/health' }),
+  },
+  {
+    name: 'zhiying_commons_search',
+    page: '编辑器工具 · 图片搜索',
+    route: 'GET /api/commons/search',
+    description: '在 Wikimedia Commons 搜索可授权图片',
+    inputSchema: obj({ q: str('搜索关键词', { minLength: 1 }) }, ['q']),
+    build: args => ({ method: 'GET', path: '/api/commons/search', query: { q: args.q } }),
+  },
+  {
+    name: 'zhiying_system_capabilities',
+    page: '首页 dashboard · 能力探测',
+    route: 'GET /api/capabilities',
+    description: '探测本机能力（如是否支持保留原页画面的 PPT 导入）',
+    inputSchema: obj({}),
+    build: () => ({ method: 'GET', path: '/api/capabilities' }),
+  },
+];
+
+// ---------------------------------------------------------------------------
+// Public registry: every tool carries the optional `timeoutMs` argument so the
+// schema clients see (tools/list) and the schema validation runs against are the
+// same object, and every tool in LONG_RUNNING_TOOLS gets the 600s default.
+// ---------------------------------------------------------------------------
+
+/**
+ * Tools whose upstream endpoint waits synchronously for minutes of local work
+ * (voice synthesis, LLM scene regeneration, OCR, render preflight, backup IO).
+ * Short tools keep the 30s default so a dead service still fails fast.
+ */
+export const LONG_RUNNING_TOOLS: readonly string[] = [
+  'zhiying_voice_generate',
+  'zhiying_voice_preview',
+  'zhiying_voice_profile_create',
+  'zhiying_scene_regenerate',
+  'zhiying_source_pages_update',
+  'zhiying_render_start',
+  'zhiying_qc_report',
+  'zhiying_backup_import',
+  'zhiying_backup_restore',
+];
+
+export const TOOLS: ToolDef[] = RAW_TOOLS.map(tool => ({
+  ...tool,
+  inputSchema: withTimeoutArgument(tool.inputSchema),
+  ...(LONG_RUNNING_TOOLS.includes(tool.name) ? { timeoutMs: LONG_TIMEOUT_MS } : {}),
+}));
+
+// ---------------------------------------------------------------------------
+// Helpers used by several multipart tools
+// ---------------------------------------------------------------------------
+
+/** Decode a base64 payload into a File, refusing anything over `maxBytes`. */
+export function toFile(payload: Record<string, unknown>, maxBytes: number): File {
+  const name = String(payload.name ?? '').trim() || 'upload.bin';
+  const base64 = String(payload.base64 ?? '');
+  if (!base64) throw new Error('文件内容为空');
+  const buffer = Buffer.from(base64, 'base64');
+  // base64 decodes leniently, so verify the caller did not send something much
+  // smaller than advertised before allocating more memory.
+  if (!buffer.length) throw new Error('文件内容不是有效的 base64 编码');
+  if (buffer.length > maxBytes) throw new Error(`文件超过 ${Math.floor(maxBytes / 1024 / 1024)} MB 上限，请改用页面上传`);
+  return new File([buffer], name);
+}
+
+export function findTool(name: string): ToolDef | undefined {
+  return TOOLS.find(tool => tool.name === name);
+}

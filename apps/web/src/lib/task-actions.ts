@@ -1,6 +1,7 @@
 /** Task-centre vocabulary and retry routing. Pure so the aggregate API, the page and the editor all agree. */
 
 import { RENDER_STAGE_LABELS } from '@m2v/schema';
+import { ACTIVE_JOB_STATUSES, isStaleEligibleStatus } from './task-state';
 
 export type RetryMode = 'step' | 'restart' | 'render' | 'voice' | 'recover';
 
@@ -14,10 +15,11 @@ export type ChapterTask = { index: number; title: string; done: boolean; page?: 
 
 export type TaskProgress = { percent?: number; message?: string; completedChapters?: number; chapterCount?: number; currentChapter?: string };
 
-export const activeTaskStatuses = ['queued', 'running', 'cancelling'];
+/** #339: paused jobs still hold their project; the list is owned by task-state. */
+export const activeTaskStatuses: string[] = [...ACTIVE_JOB_STATUSES];
 
 export const taskKindLabels: Record<string, string> = { storyboard: '长文生成', tts: '语音生成', render: '视频渲染' };
-export const taskStatusLabels: Record<string, string> = { queued: '排队中', running: '执行中', cancelling: '正在停止', cancelled: '已取消', completed: '已完成', failed: '失败' };
+export const taskStatusLabels: Record<string, string> = { queued: '排队中', running: '执行中', pausing: '暂停中', paused: '已暂停', cancelling: '正在停止', cancelled: '已取消', completed: '已完成', failed: '失败' };
 export const retryLabels: Record<RetryMode, string> = {
   step: '从失败步骤重试',
   restart: '从头重新执行',
@@ -57,7 +59,7 @@ export function retryModeFor(job: { kind?: string | null; status: string; ageMs?
   }
   // A job that has produced nothing for 15 minutes is treated as abandoned; the
   // recovery endpoint is the only way out of the project lock.
-  if (activeTaskStatuses.includes(job.status) && (job.ageMs ?? 0) > 15 * 60_000) return 'recover';
+  if (isStaleEligibleStatus(job.status) && (job.ageMs ?? 0) > 15 * 60_000) return 'recover';
   return null;
 }
 
@@ -157,7 +159,7 @@ export function failureInfo(
     }
     return { title: '内容生成已取消', detail: '任务在长文生成完成前被取消。', hint: '从中断处继续会保留已完成章节；从头执行会重新解析全文。', actions: ['step', 'restart'] };
   }
-  if (activeTaskStatuses.includes(job.status) && (job.ageMs ?? 0) > 15 * 60_000) {
+  if (isStaleEligibleStatus(job.status) && (job.ageMs ?? 0) > 15 * 60_000) {
     return { title: '任务疑似中断', detail: `已经 ${Math.round((job.ageMs ?? 0) / 60_000)} 分钟没有收到进度更新。`, hint: '先检查并释放占用，再按提示重新执行；直接重复提交可能被项目锁拒绝。', actions: ['recover'] };
   }
   return null;
@@ -228,3 +230,4 @@ export function formatElapsed(milliseconds: number): string {
   if (minutes < 60) return `${minutes} 分 ${seconds % 60} 秒`;
   return `${Math.floor(minutes / 60)} 小时 ${minutes % 60} 分`;
 }
+

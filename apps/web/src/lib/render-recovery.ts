@@ -1,7 +1,8 @@
-import { stat } from 'node:fs/promises';
+import { rm, stat } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { RENDER_STAGES, RENDER_STAGE_LABELS } from '@m2v/schema';
 import { db } from './db';
+import { ACTIVE_JOB_STATUSES } from './task-state';
 
 const dataRoot = () => resolve(process.cwd(), '../../data');
 
@@ -43,24 +44,42 @@ export async function recoverInterruptedRenderJobs(projectId?: string): Promise<
         },
       });
       if (!claimed.count) return false;
-      const active = await tx.job.count({ where: { projectId: job.projectId, status: { in: ['queued', 'running', 'cancelling'] } } });
+      const active = await tx.job.count({ where: { projectId: job.projectId, status: { in: [...ACTIVE_JOB_STATUSES] } } });
       if (!active) await tx.project.updateMany({ where: { id: job.projectId, status: { in: ['rendering', 'encoding'] } }, data: { status: 'failed' } });
       return true;
     });
-    if (closedOut) projectIds.push(job.projectId);
+    if (closedOut) {
+      projectIds.push(job.projectId);
+      // #340: an interrupted run may leave a zero-byte 成片; it is an invalid artifact
+      // and must not survive to be mistaken for a resumable output.
+      await dropZeroByteOutput(job.projectId, job.id);
+    }
   }
   const pending = await db.job.count({ where: { kind: 'render', ...(projectId ? { projectId } : {}), status: { in: ['running', 'cancelling'] }, updatedAt: { gte: staleBefore } } });
   // Repair older partially-written terminal states as well.
-  const projects = await db.project.findMany({ where: { ...(projectId ? { id: projectId } : {}), status: { in: ['rendering', 'encoding'] }, jobs: { none: { status: { in: ['queued', 'running', 'cancelling'] } } } }, select: { id: true, jobs: { where: { kind: 'render' }, orderBy: { createdAt: 'desc' }, take: 1 } } });
+  const projects = await db.project.findMany({ where: { ...(projectId ? { id: projectId } : {}), status: { in: ['rendering', 'encoding'] }, jobs: { none: { status: { in: [...ACTIVE_JOB_STATUSES] } } } }, select: { id: true, jobs: { where: { kind: 'render' }, orderBy: { createdAt: 'desc' }, take: 1 } } });
   for (const project of projects) {
     const last = project.jobs[0];
     if (!last || !['failed', 'completed', 'cancelled'].includes(last.status)) continue;
-    await db.project.updateMany({ where: { id: project.id, status: { in: ['rendering', 'encoding'] }, jobs: { none: { status: { in: ['queued', 'running', 'cancelling'] } } } }, data: { status: last.status === 'cancelled' ? 'awaiting_review' : last.status } });
+    await db.project.updateMany({ where: { id: project.id, status: { in: ['rendering', 'encoding'] }, jobs: { none: { status: { in: [...ACTIVE_JOB_STATUSES] } } } }, data: { status: last.status === 'cancelled' ? 'awaiting_review' : last.status } });
   }
   return { failed: projectIds.length, projectIds, pending };
 }
 
 export type OrphanOutput = { jobId: string; bytes: number };
+
+/**
+ * #340: removes a zero-byte output left by an interrupted run (a valid resume
+ * artifact is always non-empty). Silently ignores anything already gone.
+ */
+export async function dropZeroByteOutput(projectId: string, jobId: string): Promise<boolean> {
+  if (!/^[A-Za-z0-9_-]{1,64}$/.test(jobId)) return false;
+  const file = resolve(dataRoot(), 'projects', projectId, 'output', `${jobId}.mp4`);
+  const info = await stat(file).catch(() => null);
+  if (!info?.isFile() || info.size > 0) return false;
+  await rm(file, { force: true }).catch(() => undefined);
+  return true;
+}
 
 /**
  * Files left behind by an interrupted run. They are never presented as an
