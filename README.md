@@ -78,7 +78,7 @@
 - 新建项目时可独立选择视觉风格和品牌套件（默认品牌自动预选，也可选「无品牌」）；项目编辑器可更换、重新应用或移除品牌，切换前逐项说明影响范围，且只更新品牌快照，不重新生成旁白、不重跑 TTS、不改字幕时间与场景时长。
 - 导出前检查新增品牌 Logo 交付检查：启用但文件缺失、与同侧字幕安全区冲突、竖屏 Logo 宽度超过设计画布 30% 时给出项目级 warning，并提供「打开品牌套件」修复入口；无品牌项目行为不变。
 
-### V1.2–V1.9.2 版本摘要
+### V1.2–V1.9.3 版本摘要
 
 - **V1.2–V1.5：** 可控性、恢复、质检交付、稳定性、制作效率与成片精修，详见下方各版本记录。
 - **V1.6 — 长项目渲染可靠性：** 增加渲染前估算、片段缓存与增量渲染、阶段日志、中断恢复和任务中心集中查看。
@@ -91,6 +91,7 @@
 - **V1.8.0 — Windows 桌面发行版：** 新增可分发独立运行目录与 `Zhiying.exe` 桌面启动器（受管子进程/健康检查/端口冲突与重复启动防护/退出清理，不杀用户已有 Ollama/Node/Python，默认仅绑定 127.0.0.1）；新增 **Inno Setup 6 标准安装程序** `Zhiying-Setup.exe`（中文图形安装向导、标准卸载器与「应用和功能」入口，默认 per-user 可写目录、路径/权限/空间校验、快捷方式与卸载入口、安装完成“立即下载/稍后下载 AI 模型”）；所有知影管理的模型统一到 `<InstallRoot>\models`（Ollama/Qwen、F5-TTS、Vocos、字幕对齐模型、HF 缓存与临时下载），通过子进程环境注入而不改系统环境变量；新增版本化模型清单与下载管理器（真实进度、暂停/恢复/取消/重试、完整性校验、断点状态恢复、Ollama/HF 源适配、管理器 UI 与“设置 → 模型”入口）；新增首次启动诊断、模型修复、软件升级与安全卸载的数据保留策略；构建脚本产出带版本、SHA-256 的运行目录/安装包与运行时/许可清单。
 - **V1.9.1 — 统一 LLM 接入层：** 把原先散在分镜生成里的 Ollama 调用收敛为统一 `LlmGateway`（Provider/Model/Capability/Task 契约 + Ollama adapter），分镜生成、单场景重生成与 PPT 保留旁白三处全部改走 Gateway；旧的 `OLLAMA_BASE_URL` / `OLLAMA_MODEL` 自动映射为内置 `ollama-local`，无需迁移；配置拒绝明文 API Key（只允许 `credentialRef`），capability 必须显式声明、不按模型名猜测。本版本不接在线 Provider、不新增出网请求、不改 UI；默认本地 Ollama 的使用体验与错误提示保持不变。
 - **V1.9.2 — 语音内存优化、阶段桌面通知与读音自动纠正：** 场景语音生成改为逐段写盘 + ffmpeg 拼接并在合成后主动释放内存（5 场景峰值 −19.5%、长文本 −20.9%、结束 RSS −20~31%，音频与旧版逐字节一致），字幕对齐模型支持空闲自动卸载（`M2V_ALIGN_IDLE_SECONDS`）；故事板/语音/渲染任务完成后发送系统桌面通知「知影 · {阶段名称}已完成」，按 jobId 去重、Web Locks 跨 tab 防重复、权限仅点击时请求；中文读音全自动纠正：确定性语境规则（数一数 shu3、动词称 cheng1 等）、F5 词表 token 校验、高风险多音字同音替字（仅合成文本，字幕自动映射回原文）、缓存键 v3、保守 F0 声调检测（不确定一律 unknown）与每场景最多 1 次自动兜底重合成，12 样本 23 目标字真人盲听全部正确。
+- **V1.9.3 — MCP Server、异步任务管理、断点续跑与 Headless 服务化：** 新增 `apps/mcp`（官方 MCP SDK、stdio 传输），以 82 个工具全量映射 76 条页面 API 路由，AI 客户端无需操作页面即可走完「创建项目→分镜→语音→渲染→交付包」全流程；启动必填 token + 恒定时间校验，删除/恢复等破坏性操作必须 `confirm:true`（拒绝时返回影响面预览），二进制产物一律返回可下载 URL 不经 MCP 内联；任务管理新增统一状态机与 `pause/resume`（渲染段边界、语音批/场景边界协作式暂停，非法转换 409 明确拒绝，任务中心显示暂停态）；断点续跑补齐统一重试策略（`M2V_RETRY_MAX` 指数退避）、损坏产物节点级失效重做、章节级重试 API 与恢复幂等（重复调用不产生副作用）；新增 `scripts/headless.mjs` 无界面一键起停三服务（健康聚合 `GET /api/health`、日志/pid/优雅停止、与页面模式共存 attach），详见 `HEADLESS.md` 与 `apps/mcp/TOOLS.md`。
 
 ### V1.2 可控性与恢复
 
@@ -199,6 +200,14 @@
 - 项目编辑器新增项目级品牌栏：显示当前品牌，提供「更换 / 重新应用 / 移除」；选择器列出 Logo、名称、简化色板、base Style 和默认标记，确认框逐项列出「将更新：品牌颜色、标题/正文字体、Logo」与「不会修改：旁白、分镜内容、配音、语速/停顿、字幕时间、场景时长、制作方案」。切换/重新应用/移除只改品牌快照，不触发 Ollama/TTS、不创建任务；来源套件删除后显示「来源套件已删除」，项目仍可预览/导出；项目锁定或忙碌时按钮禁用并显示错误。
 - 品牌渲染几何（`rendererScale`、`captionSafeArea`、`brandLogoPlacement` 与字幕安全区常量）迁到 `@m2v/schema`，渲染器改为兼容 re-export，preflight 复用同一纯函数。新增项目级检查：启用但 Logo 文件缺失（warning，不阻断导出，修复入口「打开品牌套件」）、Logo 与同侧字幕安全区冲突（仅当某场景字幕实际超过预留下的 2 行，或按保守高度估计被抬高后超出画面时提示）、竖屏 Logo 宽度超过设计画布 30%。同侧但布局安全不误报，多场景只报一次，无 Brand 项目行为不变。
 - 验证：`pnpm typecheck`、`pnpm test:v16`（133 项）、`pnpm test:v16:integration`、`pnpm test:v15`、`pnpm test:v12`、`pnpm test:v17`（42 项 + 2 段静态渲染）、`pnpm test:v17:integration`（5/5）、`pnpm test:v16:render`（22 帧，含 1080p 像素基线）全部通过。
+
+### V1.9.3 MCP Server、异步任务管理、断点续跑与 Headless 服务化
+
+- MCP Server（#337）：新包 `apps/mcp`（`@m2v/mcp`，Node ≥20，stdio，唯一新增依赖官方 MCP SDK）作为现有 Web API 的薄适配层——不直连数据库、不复制业务逻辑，保证 MCP 与页面行为一致。**82 个工具**由注册表生成全量映射 76 条 API 路由（`apps/mcp/TOOLS.md` 含「页面功能→API→工具→参数」对照与生成脚本，测试双向校验防抽样）。安全：启动必须提供非空 `ZHIYING_MCP_TOKEN`（缺失即退出），每次调用对启动快照恒定时间比对；删除项目/恢复备份/从头重跑等破坏性操作未带 `confirm:true` 一律拒绝并返回影响面预览；成片 MP4、字幕 SRT、备份包等二进制端点一律返回可下载 URL，MCP 永不内联资源体。长耗时调用（语音合成、渲染触发、OCR、备份 IO 等 9 个工具）默认超时 600s，支持 `timeoutMs` 入参（上限 2h）；`examples/minimal-client.mjs` 提供真实客户端示例。
+- 异步任务管理（#339）：`task-state.ts` 为任务状态唯一事实源（`queued/running/pausing/paused/cancelling/cancelled/completed/failed` + 显式转换表）；新 REST `POST /api/jobs/[id]/pause|resume`，暂停为协作式——渲染在片段/阶段边界、语音在批/场景边界落 `paused`（含进度快照），恢复分别复用渲染段缓存与 audioKey 场景缓存跳过已完成部分；非法转换/不支持类型返回 409（`invalid_transition`/`pause_not_supported`），`/api/tasks` 增加 `canPause/canResume/canCancel`，任务中心显示暂停态；`pausing` 之后工作已全部完成时按 `pausing→completed` 自然收口，不会卡死。
+- 断点续跑（#340）：统一重试策略（`M2V_RETRY_MAX` 默认 3、指数退避封顶 30s、网络/5xx/锁冲突可重试、4xx 业务拒绝不重试）；恢复入口校验产物有效性——损坏 checkpoint 自动删除重做、缺失/0 字节音频或成片不复用、坏产物从首个失效节点截断；新 API `POST /api/projects/[id]/chapters/[index]/retry` 章节级失效重跑，其余章节产物保留；重复恢复/并发重试幂等（double-call == single-call）。
+- Headless（#346）：`node scripts/headless.mjs`（`--daemon`/`--stop`）一键拉起并守护 Python/Web/Worker，不开浏览器即可跑完整业务；`GET /api/health` 聚合三服务健康与版本（探测超时降级不报错）；端口冲突报占用者、已有健康实例 attach、按 pid 文件停进程树、重复 stop 幂等、超时启动自动清理；自动探测 FFmpeg 4–8 full-shared 置顶；与 `start.ps1`/`pnpm dev` 共存。详见 `HEADLESS.md`。
+- 验证：`pnpm -r typecheck` exit 0；MCP 单测 44/44、task-state 13/13、checkpoint-recovery 12/12、headless 8/8；QA 双轨真实客户端（官方 SDK + 裸 JSON-RPC）+ 无页面全链 E2E（创建→复核门→分镜→章节重试→语音暂停恢复→渲染→交付包 7 文件→confirm 删除）+ 净化环境 headless；回归 p0/p1/v12/p2/v192 与 Python 5 套件全绿。逐项记录见 issue #337/#339/#340/#346。
 
 ### V1.9.2 语音内存优化、阶段桌面通知与读音自动纠正
 
