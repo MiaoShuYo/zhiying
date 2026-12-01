@@ -33,7 +33,6 @@ import {
 import { probeVideoFile } from '@m2v/video/probe';
 import dotenv from 'dotenv';
 import { JOB_ID_PATTERN, jobLogFileName, openJobLog } from './job-log';
-import { ensureSegmentDir, pruneSegmentCache, readSegmentIndex, segmentBytes, segmentDir, segmentVideoPath, writeSegmentMeta } from './segment-cache';
 import { captureVisualQaPreflight, finalizeVisualQaAfterRender, visualQaChromiumOptions } from './visual-qa';
 import { boundedRenderFfmpegThreads, FINAL_AUDIO_LIMITER_FILTER } from './render-ffmpeg';
 import { ensureSegmentDir, pruneSegmentCache, readSegmentIndex, segmentBytes, segmentDir, segmentMetaPath, segmentVideoPath, writeSegmentMeta } from './segment-cache';
@@ -253,8 +252,12 @@ async function renderJob(jobId: string, projectId: string, lease: Date) {
   const abort = new AbortController();
   const { cancel, cancelSignal } = makeCancelSignal();
   const check = async () => {
-    const current = await prisma.job.findUnique({ where: { id: jobId } });
-    if (!current || current.status !== 'running' || current.startedAt?.getTime() !== lease.getTime()) { abort.abort(); cancel(); }
+    const current = await prisma.job.findUnique({ where: { id: jobId }, select: { status: true, startedAt: true } });
+    // #339: `pausing`/`paused` are cooperative states, not a cancel signal; the safe-point
+    // checkpoint below is the only place that stops and waits. Only a lost lease, an explicit
+    // cancellation or a terminal state aborts the render here.
+    const cooperative = current && ['running', 'pausing', 'paused', 'cancelling'].includes(current.status);
+    if (!current || current.startedAt?.getTime() !== lease.getTime() || !cooperative) { abort.abort(); cancel(); }
   };
 
   const dir = join(outputRoot, projectId, 'output');
@@ -274,7 +277,54 @@ async function renderJob(jobId: string, projectId: string, lease: Date) {
     const value = Math.max(0, Math.min(100, Math.round(percent)));
     await prisma.job.updateMany({ where: owned(jobId, lease), data: { progress: JSON.stringify({ phase: stage, percent: value, message: RENDER_STAGE_LABELS[stage] }) } });
   };
-  const ensureActive = async () => { await check(); if (abort.signal.aborted) throw new RenderFailure(stage, 'cancelled', '已取消渲染'); };
+  /**
+   * #339: safe-point checkpoint, called at segment/stage boundaries.
+   * `running` continues; `pausing` is landed as `paused` with the current progress
+   * snapshot and this worker waits (same browser/composition, segment cache intact);
+   * `resume` flips the job back to `running` and the loop continues where it stopped.
+   */
+  const ensureActive = async () => {
+    for (;;) {
+      const current = await prisma.job.findUnique({ where: { id: jobId }, select: { status: true, startedAt: true, progress: true } });
+      if (!current || current.startedAt?.getTime() !== lease.getTime()) {
+        abort.abort();
+        cancel();
+        throw new RenderFailure(stage, 'cancelled', '渲染任务已被恢复流程接管');
+      }
+      if (current.status === 'cancelling') {
+        abort.abort();
+        cancel();
+        throw new RenderFailure(stage, 'cancelled', '已取消渲染');
+      }
+      if (current.status === 'running') return;
+      if (current.status === 'pausing') {
+        let previous: Record<string, unknown> = {};
+        try { const parsed = JSON.parse(current.progress ?? '{}') as unknown; if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) previous = parsed as Record<string, unknown>; } catch {}
+        const paused = await prisma.job.updateMany({
+          where: owned(jobId, lease, ['pausing']),
+          data: {
+            status: 'paused',
+            progress: JSON.stringify({
+              ...previous,
+              phase: previous.phase ?? stage,
+              message: `${RENDER_STAGE_LABELS[stage] ?? stage}已暂停`,
+              pausedAt: new Date().toISOString(),
+            }),
+          },
+        });
+        if (paused.count) await log.info('渲染已在安全点暂停');
+        continue;
+      }
+      if (current.status === 'paused') {
+        await new Promise(resolve => setTimeout(resolve, 1_000));
+        continue;
+      }
+      // Terminal/unknown state: nothing may continue writing this job.
+      abort.abort();
+      cancel();
+      throw new RenderFailure(stage, 'cancelled', '渲染任务已结束');
+    }
+  };
 
   const temp = await mkdtemp(join(tmpdir(), 'm2v-render-'));
   const raw = join(temp, 'raw.mp4');
@@ -476,6 +526,8 @@ async function renderJob(jobId: string, projectId: string, lease: Date) {
       duration: plan.totalFrames / plan.fps,
       requireAudio: storyboard.scenes.some(scene => scene.narration.trim().length > 0 || Boolean(scene.audioSrc)) || Boolean(storyboard.bgmEnabled !== false && storyboard.bgmSrc),
     });
+    // A pause requested during visual QA/validation lands here before the terminal writes.
+    await ensureActive();
     const recorded = await prisma.job.updateMany({
       where: owned(jobId, lease),
       data: { outputPath: `${jobId}.mp4`, ...(validation ? { validationJson: JSON.stringify(validation) } : {}) },
@@ -522,7 +574,9 @@ async function validateRender(file: string, expected: ExpectedRender) {
 async function finishJob(jobId: string, projectId: string, status: 'completed' | 'failed' | 'cancelled', error: string | null, failure: { stage: RenderStage; code: RenderFailureCode } | undefined, lease: Date) {
   await prisma.$transaction(async tx => {
     const updated = await tx.job.updateMany({
-      where: owned(jobId, lease, status === 'cancelled' ? ['cancelling', 'running'] : ['running']),
+      // #339: a failure during `pausing` is still this worker's failure; land it as failed
+      // instead of leaving the job stuck between pausing and paused.
+      where: owned(jobId, lease, status === 'cancelled' ? ['cancelling', 'running'] : ['running', 'pausing']),
       data: {
         status,
         stage: status,
@@ -565,7 +619,8 @@ async function poll() {
     });
     if (!claimed) return;
     const heartbeat = setInterval(() => {
-      void prisma.job.updateMany({ where: owned(job.id, lease, ['running', 'cancelling']), data: { updatedAt: new Date() } }).catch(error => console.error('[worker] heartbeat failed', error));
+      // #339: no heartbeat while `paused` (recovery treats it as active); resume re-enables it.
+      void prisma.job.updateMany({ where: owned(job.id, lease, ['running', 'cancelling', 'pausing']), data: { updatedAt: new Date() } }).catch(error => console.error('[worker] heartbeat failed', error));
     }, 15_000);
     try { await renderJob(job.id, job.projectId, lease); }
     catch (error) {

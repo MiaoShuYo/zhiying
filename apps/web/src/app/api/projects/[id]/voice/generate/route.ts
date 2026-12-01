@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { after, NextResponse } from 'next/server';
-import { mkdir, copyFile, access, readFile, writeFile, readdir } from 'node:fs/promises';
+import { mkdir, copyFile, readFile, writeFile, readdir, stat } from 'node:fs/promises';
 import { request as httpRequest } from 'node:http';
 import { request as httpsRequest } from 'node:https';
 import { join, resolve } from 'node:path';
@@ -24,12 +24,15 @@ import {
   type PronunciationToneCheck,
   type WordTiming,
 } from '@/lib/pronunciation';
+import { backoffMs, canReuseSceneAudio, defaultRetryPolicy, isRetryableError } from '@/lib/retry-policy';
 import { readLocalLlmConfig } from '@/lib/local-llm-config';
+import { COMPLETION_WRITABLE_STATUSES } from '@/lib/task-state';
 import { voiceDirectoryName } from '@/lib/voice-id';
 export const runtime = 'nodejs';
 
 type SynthesisResult = {
   ok: boolean;
+  status?: number;
   audioPath?: string;
   duration?: number;
   error?: string;
@@ -117,7 +120,7 @@ function requestSynthesis(service: string, text: string, voiceId: string, speed:
       response.on('end', () => {
         try {
           const result = JSON.parse(Buffer.concat(chunks).toString('utf8')) as Omit<SynthesisResult, 'ok'>;
-          resolveRequest({ ...result, ok: (response.statusCode ?? 500) >= 200 && (response.statusCode ?? 500) < 300 });
+          resolveRequest({ ...result, status: response.statusCode ?? 500, ok: (response.statusCode ?? 500) >= 200 && (response.statusCode ?? 500) < 300 });
         } catch { rejectRequest(new Error('Python 语音服务返回了无效响应')); }
       });
     });
@@ -125,6 +128,35 @@ function requestSynthesis(service: string, text: string, voiceId: string, speed:
     request.setTimeout(PYTHON_SYNTHESIS_IDLE_TIMEOUT_MS, () => request.destroy(new Error('Python 语音服务连续 120 分钟没有返回数据')));
     request.end(payload);
   });
+}
+
+/**
+ * #340: 批量语音里单个场景的合成失败按统一重试策略处理——网络/超时/5xx 类错误指数退避重试
+ * （M2V_RETRY_MAX 上限内），业务 4xx 与校验错误立即上抛；达上限抛出带「已自动重试 N 次」的
+ * 明确错误，由外层把 job 落 failed。每次退避前确认本 run 仍持有任务，被接管/结束后不再消耗服务。
+ */
+async function synthesisWithRetry(service: string, text: string, voiceId: string, speed: number, scopes: unknown[], pause: number, jobId: string): Promise<SynthesisResult> {
+  const policy = defaultRetryPolicy();
+  for (let attempt = 1; ; attempt += 1) {
+    let result: SynthesisResult | undefined;
+    let transportError: unknown;
+    try { result = await requestSynthesis(service, text, voiceId, speed, scopes, pause); }
+    catch (error) { transportError = error; }
+    if (transportError === undefined && result!.ok && result!.audioPath) return result!;
+    const failure = transportError !== undefined
+      ? { message: transportError instanceof Error ? transportError.message : String(transportError) }
+      : { status: result!.status, message: result!.detail ?? result!.error ?? '' };
+    if (!isRetryableError(failure)) {
+      if (transportError !== undefined) throw transportError;
+      throw new Error(failure.message || '场景语音生成失败');
+    }
+    if (attempt >= policy.maxAttempts) {
+      const base = failure.message || (transportError instanceof Error ? transportError.message : '语音生成失败');
+      throw new Error(`${base}（网络类错误已自动重试 ${attempt} 次仍失败，请确认本地 Python 语音服务状态后重新生成）`);
+    }
+    await assertRunActive(jobId);
+    await new Promise(resolveSleep => setTimeout(resolveSleep, backoffMs(attempt, policy)));
+  }
 }
 
 /**
@@ -142,7 +174,47 @@ class RunEndedError extends Error {
 
 async function assertRunActive(jobId: string) {
   const job = await db.job.findUnique({ where: { id: jobId }, select: { status: true } });
-  if (job?.status !== 'running') throw new RunEndedError();
+  // #339: `pausing` means "finish the current scene, then pause at the next boundary";
+  // the writes from this run still belong to it. Only paused/cancelling/terminal end it.
+  if (!job || (job.status !== 'running' && job.status !== 'pausing')) throw new RunEndedError();
+}
+
+/**
+ * #339: cooperative pause checkpoint, called at every batch/scene boundary.
+ * The pause API only writes `pausing`; here the executor lands the real `paused`
+ * with a progress snapshot and waits for `resume` (1s poll). Paused jobs are
+ * treated as active by recovery, and no heartbeat is written while paused, so a
+ * long pause can never be mistaken for a dead run.
+ */
+async function pauseCheckpoint(jobId: string, snapshot: { batchIndex: number; batchCount: number; completedScenes: number; totalScenes: number }) {
+  const state = await db.job.findUnique({ where: { id: jobId }, select: { status: true } });
+  if (state?.status === 'running') return;
+  if (state?.status !== 'pausing') throw new RunEndedError();
+  const percent = snapshot.totalScenes > 0 ? Math.min(90, Math.round((snapshot.completedScenes / snapshot.totalScenes) * 90)) : 0;
+  const paused = await db.job.updateMany({
+    where: { id: jobId, status: 'pausing' },
+    data: {
+      status: 'paused',
+      progress: JSON.stringify({
+        message: `已暂停（${snapshot.completedScenes}/${snapshot.totalScenes} 个场景已完成）`,
+        ...snapshot,
+        percent,
+        pausedAt: new Date().toISOString(),
+      }),
+    },
+  });
+  if (!paused.count) {
+    const latest = await db.job.findUnique({ where: { id: jobId }, select: { status: true } });
+    if (latest?.status === 'running') return;
+    throw new RunEndedError();
+  }
+  for (;;) {
+    await new Promise(resolve => setTimeout(resolve, 1_000));
+    const current = await db.job.findUnique({ where: { id: jobId }, select: { status: true } });
+    if (!current) throw new RunEndedError();
+    if (current.status === 'running') return;
+    if (current.status !== 'paused') throw new RunEndedError();
+  }
 }
 
 function startJobHeartbeat(jobId: string) {
@@ -195,7 +267,7 @@ async function mergeSceneAudio(projectId: string, patches: Map<string, AudioPatc
     // The run check and the storyboard write share one SQLite transaction, so recovery cannot
     // end the job between them.
     const updated = await db.$transaction(async tx => {
-      if (options.jobId && !(await tx.job.count({ where: { id: options.jobId, status: 'running' } }))) throw new RunEndedError();
+      if (options.jobId && !(await tx.job.count({ where: { id: options.jobId, status: { in: ['running', 'pausing'] } } }))) throw new RunEndedError();
       return tx.project.updateMany({
         where: { id: projectId, revision: current.revision },
         data: { revision: { increment: 1 }, storyboardJson: JSON.stringify(board), ...(options.status ? { status: options.status } : {}) },
@@ -325,6 +397,11 @@ async function synthesizeFallback(input: {
   return { synthesisText: meta.synthesisText, replacements: meta.replacements, readings: meta.readings, warnings: nextWarnings };
 }
 
+/**
+ * #339 fix: last-safe-point finalization for the alignment phase (QA defect).
+ * `COMPLETION_WRITABLE_STATUSES` includes `pausing` so a pause requested after the
+ * last synthesis boundary lands completed (never stranded in pausing).
+ */
 async function finishCaptionAlignment(input: {
   projectId: string;
   jobId: string;
@@ -345,7 +422,9 @@ async function finishCaptionAlignment(input: {
     const done = alignedScenes + failedScenes + skippedScenes;
     const percent = 90 + Math.floor((done / input.pending.length) * 9);
     await db.job.updateMany({
-      where: { id: input.jobId, status: 'running' },
+      // #339 fix: during the alignment phase a pause request may arrive after the last
+      // synthesis safe point. Keep progress visible instead of freezing the job.
+      where: { id: input.jobId, status: { in: [...COMPLETION_WRITABLE_STATUSES] } },
       data: {
         stage: 'aligning_captions',
         sceneId: current?.sceneId ?? null,
@@ -469,7 +548,10 @@ async function finishCaptionAlignment(input: {
       toneUnconfirmed.size ? `${toneUnconfirmed.size} 个场景读音检测未确认（已保留可用音频）` : '',
     ].filter(Boolean).join('；');
     await db.job.updateMany({
-      where: { id: input.jobId, status: 'running' },
+      // #339 fix: aligning is the final phase (no synthesis left to pause). A `pausing`
+      // request that arrived after the last safe point lands here; finish the job exactly
+      // like the render worker's finishJob (running/pausing) instead of stranding it.
+      where: { id: input.jobId, status: { in: [...COMPLETION_WRITABLE_STATUSES] } },
       data: {
         status: 'completed',
         stage: 'awaiting_review',
@@ -566,6 +648,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       const batchIndex = Math.floor(batchStart / batchSize) + 1;
       const batch = targetScenes.slice(batchStart, batchStart + batchSize);
       for (const scene of batch) {
+        // #339: safe point — a pause requested during the previous scene (or before the run) lands here.
+        await pauseCheckpoint(job.id, { batchIndex, batchCount, completedScenes, totalScenes: targetScenes.length });
         await reportProgress(batchIndex, scene.title ?? '未命名场景');
         // #267: a scene whose narration was cleared is deliberately silent; there is nothing to synthesize.
         if (!scene.narration.trim()) {
@@ -584,8 +668,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
           && cachedPronunciation!.inputHash === cacheInput.inputHash
           && isPronunciationCacheHit(scene.audioKey, cacheInput.inputHash);
         if (existing && !forceRegenerate && cacheHit) {
-          try {
-            await access(existing);
+          const info = await stat(existing).catch(() => null);
+          if (canReuseSceneAudio({ forceRegenerate, cacheKeyMatched: cacheHit, artifact: info?.isFile() ? { exists: true, size: info.size } : null })) {
             if (!scene.wordTimings?.length || scene.wordTimings.some(word => /<\s*unk\s*>/i.test(word.text))) {
               scene.wordTimings = undefined;
               await mergeSceneAudio(id, new Map([[scene.id, { narration: scene.narration, audioSrc: scene.audioSrc!, audio: { wordTimings: undefined } }]]), { jobId: job.id });
@@ -599,10 +683,11 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
             completedScenes += 1;
             await reportProgress(batchIndex);
             continue;
-          } catch { /* Regenerate missing audio assets. */ }
+          }
+          // 缺失或 0 字节的产物：本场景节点失效重做，不静默复用（#340）。
         }
         await db.job.updateMany({ where: { id: job.id, status: 'running' }, data: { sceneId: scene.id } });
-        const result = await requestSynthesis(service, scene.narration, voiceId, effectiveSpeed, scopes, scene.sentencePause ?? .12);
+        const result = await synthesisWithRetry(service, scene.narration, voiceId, effectiveSpeed, scopes, scene.sentencePause ?? .12, job.id);
         await assertRunActive(job.id);
         if (!result.ok || !result.audioPath) throw new Error(result.detail ?? result.error ?? `场景 ${scene.id} 语音生成失败`);
         const artifacts = normalizeSynthesisArtifacts({
@@ -643,6 +728,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         completedScenes += 1;
         await reportProgress(batchIndex);
       }
+      // #339: batch boundary — also catches a pause requested during this batch's last scene.
+      await pauseCheckpoint(job.id, { batchIndex, batchCount, completedScenes, totalScenes: targetScenes.length });
     }
     await writeFile(settingsPath, JSON.stringify(sceneId ? { ...voiceSettings, speed } : { ...voiceSettings, speed, generatedSpeed: speed }), 'utf8');
     const generatedScene = sceneId ? targetScenes[0] : null;
@@ -650,7 +737,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const generatedMessage = generatedScene ? `场景「${generatedScene.title ?? '未命名'}」语音已生成` : '逐场景语音已生成';
     if (pendingAlignments.length === 0) {
       const persisted = await mergeSceneAudio(id, new Map(), { status: 'awaiting_review', jobId: job.id });
-      await db.job.updateMany({ where: { id: job.id, status: 'running' }, data: { status: 'completed', stage: 'awaiting_review', sceneId: null, progress: JSON.stringify({ message: `${batchCount} 批语音已生成 (${targetScenes.length}/${targetScenes.length} 个场景)`, batchIndex: batchCount, batchCount, completedScenes: targetScenes.length, totalScenes: targetScenes.length, percent: 100 }) } });
+      // #339 fix: same terminal-write rule as finishCaptionAlignment — a pause that arrived
+      // after the last batch boundary must not strand the job in `pausing`.
+      await db.job.updateMany({ where: { id: job.id, status: { in: [...COMPLETION_WRITABLE_STATUSES] } }, data: { status: 'completed', stage: 'awaiting_review', sceneId: null, progress: JSON.stringify({ message: `${batchCount} 批语音已生成 (${targetScenes.length}/${targetScenes.length} 个场景)`, batchIndex: batchCount, batchCount, completedScenes: targetScenes.length, totalScenes: targetScenes.length, percent: 100 }) } });
       return NextResponse.json({ storyboard: persisted ?? storyboard, message: `${generatedMessage}${pronunciationNote ? `；${pronunciationNote}` : ''}` });
     }
 
@@ -689,7 +778,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       ? `无法连接本地 Python 语音服务（${service}）：${rawMessage}。请确认 http://127.0.0.1:8000/health 可正常返回。`
       : rawMessage;
     // Only the run that still owns the job may fail it and release the project.
-    const closed = await db.job.updateMany({ where: { id: job.id, status: 'running' }, data: { status: 'failed', stage: 'generating_audio', error: message } });
+    // #339: `pausing` still belongs to this run (a failure before the pause boundary must
+    // not leave the job stuck between pausing and paused).
+    const closed = await db.job.updateMany({ where: { id: job.id, status: { in: ['running', 'pausing'] } }, data: { status: 'failed', stage: 'generating_audio', error: message } });
     if (closed.count) await db.project.update({ where: { id }, data: { status: sceneId ? 'awaiting_review' : 'failed' } });
     return NextResponse.json({ error: message, completedScenes: storyboard.scenes.filter(s => s.audioSrc).length }, { status: 503 });
   } finally {

@@ -267,7 +267,7 @@ export function modelChapterExcerpt(chapter: Chapter, limit = 400): Chapter {
   return { ...bounded, text: `${sentenceEnd >= Math.min(500, Math.floor(limit * 0.45)) ? excerpt.slice(0, sentenceEnd + 1) : excerpt.trimEnd()}…` };
 }
 
-function splitPptxSlides(text: string): Chapter[] {
+export function splitPptxSlides(text: string): Chapter[] {
   return text.split(/(?=^## 幻灯片 \d+\s*$)/m).map(section => section.trim()).filter(section => /^## 幻灯片 \d+\s*$/m.test(section)).map(section => {
     const heading = section.match(/^## 幻灯片 (\d+)\s*$/m);
     const number = heading?.[1] ?? '1';

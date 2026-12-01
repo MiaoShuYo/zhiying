@@ -1,12 +1,34 @@
+import { readFile, unlink } from 'node:fs/promises';
+import { resolve } from 'node:path';
 import { db } from './db';
 import type { ProjectStage } from './pipeline';
+import { validateStoryboardCheckpoint } from './retry-policy';
 import { recoverInterruptedRenderJobs } from './render-recovery';
+import { ACTIVE_JOB_STATUSES } from './task-state';
 
 const stages: ProjectStage[] = ['extracting', 'analyzing', 'storyboarding'];
-const activeStatuses = ['queued', 'running', 'cancelling'];
+// #339: a paused/pausing job still owns its project. Recovery only sweeps jobs whose
+// executor disappeared (see the per-kind stale queries below); it must never release
+// a project just because a task is paused.
+const activeStatuses: string[] = [...ACTIVE_JOB_STATUSES];
 // A synthesis run writes its job once per scene and a single scene request can
 // take minutes, so only a much longer silence means the run is really gone.
 const audioStaleBefore = () => new Date(Date.now() - 15 * 60_000);
+
+/**
+ * #340: 重排分镜任务前校验章节 checkpoint。文件不可解析/结构损坏时删除它（该节点失效、
+ * 从头重做），让恢复走干净路径，损坏的旧文件不会被反复读到；文件正常或不存在则不动。
+ */
+export async function invalidateCorruptedStoryboardCheckpoint(projectId: string) {
+  const file = resolve(process.cwd(), '../../data/projects', projectId, 'storyboard-checkpoint.json');
+  const raw = await readFile(file, 'utf8').catch(() => null);
+  if (raw === null) return false;
+  let parsed: unknown = null;
+  try { parsed = JSON.parse(raw); } catch { parsed = null; }
+  if (validateStoryboardCheckpoint(parsed).ok) return false;
+  await unlink(file).catch(() => undefined);
+  return true;
+}
 
 /** Requeue pending storyboard jobs and jobs whose worker stopped heartbeating. */
 export async function recoverInterruptedStoryboardJobs(projectId?: string) {
@@ -30,6 +52,8 @@ export async function recoverInterruptedStoryboardJobs(projectId?: string) {
     });
     if (!changed.count) continue;
     await db.project.update({ where: { id: job.projectId }, data: { status: job.stage } });
+    // #340: the restarted run reads its checkpoint again; sweep a corrupted file first.
+    await invalidateCorruptedStoryboardCheckpoint(job.projectId);
     recoverable.push({ projectId: job.projectId, stage: job.stage as ProjectStage });
   }
   return recoverable;

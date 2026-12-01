@@ -5,6 +5,7 @@ import { db } from '@/lib/db';
 import { findOrphanOutputs, recoverInterruptedRenderJobs } from '@/lib/render-recovery';
 import { countCachedSegments } from '@/lib/render-plan-server';
 import { failureCodeHint, failureInfo, isActiveTask, readTaskProgress, renderPercent, renderRecovery, renderStageLabel, retryModeFor, activeTaskStatuses, chapterProgress, storyboardRetryAllowed, type ChapterEntry } from '@/lib/task-actions';
+import { jobCapabilities } from '@/lib/task-state';
 
 export const runtime = 'nodejs';
 
@@ -73,6 +74,8 @@ export async function GET(request: Request) {
     const cachedSegments = isRender ? await cacheOf(job.projectId, preset) : 0;
     const plan = isRender ? readRenderPlan(job.renderPlanJson) : null;
     const orphans = isRender && ['failed', 'cancelled'].includes(job.status) ? await findOrphanOutputs(job.projectId, [job.id]) : [];
+    // #339: the task centre / MCP decide pause/resume/cancel from the state machine, not from ad-hoc UI checks.
+    const capabilities = jobCapabilities(job.status, job.kind);
     return {
       id: job.id,
       projectId: job.projectId,
@@ -81,6 +84,7 @@ export async function GET(request: Request) {
       kind: job.kind,
       status: job.status,
       stage: job.stage,
+      ...capabilities,
       stageLabel: job.kind === 'tts' && job.stage === 'aligning_captions' ? '补齐逐词字幕' : renderStageLabel(job.stage),
       failedStage: job.failedStage,
       failedStageLabel: renderStageLabel(job.failedStage),
