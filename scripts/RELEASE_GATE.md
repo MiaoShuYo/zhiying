@@ -22,8 +22,8 @@ node scripts/release-gate.mjs --strict-clean  # 工作区不干净即阻断（�
 node scripts/release-gate.mjs --freeze-hashes # 把当前产物 SHA-256 冻结回矩阵
 ```
 
-退出码：`0` = PASS；`1` = 阻断（任一 blocking 项未 PASS）；`2` = 用法/矩阵错误。
-**禁止**用改矩阵降级 blocking 的方式绕过门禁；跳过必须 `kind: "skip"` 并写 reason，报告如实展示。
+退出码：`0` = PASS；`1` = 阻断（任一 blocking 项 FAIL 或未测）；`2` = 用法/矩阵错误。
+**禁止**用改矩阵降级 blocking 的方式绕过门禁；跳过必须 `kind: "skip"` 并写 reason，或由命令以 **exit 77** 报告 SKIP，均如实展示、不计为通过。
 
 ## 项类型
 
@@ -32,11 +32,12 @@ node scripts/release-gate.mjs --freeze-hashes # 把当前产物 SHA-256 冻结�
 | `git` | 绑定 `binding.requireBranch`，记录 commit/脏文件 | 分支不符 → FAIL；脏文件仅记录，`--strict-clean` 才阻断 |
 | `sha256` | 产物存在性 + SHA-256（文件或目录聚合）+ `release-info.version == binding.expectVersion` + `setup.sha256` 与安装包一致 | 缺失/哈希不匹配/版本过期 → FAIL（须重建安装包） |
 | `http` | GET 端点，断言 `expectPath` === `expectValue` | 不满足 → FAIL |
-| `command` | shell 命令（可 `cwd`/`timeoutSeconds`） | 非 0 或超时 → FAIL，报告附输出尾部 |
+| `command` | shell 命令（可 `cwd`/`timeoutSeconds`） | 非 0 或超时 → FAIL，报告附输出尾部；**exit 77 = SKIP**：取输出中最后一条 `SKIP:` 标记行（无则最后一条非空行）作为 reason 入报告，不阻断 |
 
 > Windows 提示：`command` 走 cmd.exe，**可执行文件路径必须用反斜杠**（`.venv\Scripts\python.exe`，正斜杠会报「不是内部或外部命令」）；`*` 通配符不要加引号以外的转义，交由被调程序自己展开。
 | `real-device` / `manual` | 读证据文件，不自动执行 | 证据缺失/不合规 → **未测（阻断）**；`status: fail` → FAIL |
 | `skip` | 显式跳过 | 必须带 `reason`，计入报告 SKIP |
+| （exit 77） | 命令自报环境不可用等 SKIP 场景 | 输出建议含 `SKIP: <原因>` 行；报告单列「SKIP 项」小节，发布评审需知悉，**不阻断** |
 
 ## 证据文件格式（QA 填写）
 
@@ -65,6 +66,68 @@ node scripts/release-gate.mjs --freeze-hashes # 把当前产物 SHA-256 冻结�
 5. 失败修复复测：`node scripts/release-gate.mjs --only <阻断id>`，补证据后**全矩阵重跑**通过才算过。
 6. 报告 `report.md`/`report.json` 随发布归档（含分支、提交、产物哈希、环境、逐项结果）。
 
-## 扩展位（#424 供应链）
+## 供应链门禁（#424，已实装）
 
-SBOM / SHA-256 校验项直接往矩阵 `items` 追加（`type: "command"` 或新增 `type`），报告框架无需改动；篡改或来源未知的产物应落在 `artifact-sha256` 或新增校验项上产生 FAIL 阻断。
+工具：`scripts/supply-chain.mjs`（无新增依赖）。矩阵已挂 5 项：
+
+| 项 id | phase | 命令 | 说明 |
+| --- | --- | --- | --- |
+| `sc-sbom` | supply-chain | `node scripts/supply-chain.mjs sbom` | 生成 SBOM 到 `data/release-gate/supply-chain/sbom.json` 并校验结构 |
+| `sc-integrity` | supply-chain | `node scripts/supply-chain.mjs verify` | 冻结哈希 + 逐文件校验，检出**篡改**与**未知来源**产物 |
+| `sc-signing` | supply-chain | `node scripts/supply-chain.mjs signing` | 签名状态如实记录；无凭证即记录未签名，**禁止伪造签名** |
+| `sc-dependency-scan` | supply-chain | `node scripts/supply-chain.mjs scan` | 漏洞扫描 + 例外审批台账；源不可达 → `exit 77` → SKIP |
+| `reg-supply-chain` | regression | `node --test scripts/test/supply-chain.test.mjs` | 工具自身单测（14 项） |
+
+### 复用而非重建
+
+完整性校验**不另造一套哈希格式**，直接校验产物自带的既有清单：
+
+- `dist/<profile>/release-manifest.json` 的 `files[].sha256` 与 `sizeBytes`
+- `dist/<profile>/SHA256SUMS.txt`
+- 矩阵 `binding.artifacts` 冻结的 3 个哈希（`--freeze-hashes` 产物）
+- 模型清单 `apps/desktop/src/model-manifest.default.json`
+
+目录摘要算法与 `release-gate.mjs` 的 `sha256Path` **逐字节一致**（矩阵冻结值由它产生），单测 `dist/desktop 摘要与门禁矩阵冻结值一致` 持续守护，算法一旦偏离即红。
+
+**未知来源拒绝**：产品目录里存在、但既不在 `release-manifest.json` 也不在 `SHA256SUMS.txt` 的文件 → FAIL。
+
+**模型清单按声明的完整性模式校验**：`integrity: "ollama-digest"` 的模型由 `ollama pull` 自身 digest 机制校验（不重复实现），其余模式要求每个文件带有效 `sha256` 与许可证信息。
+
+### SKIP 约定（网络/advisory 源不可达）
+
+`scan` 依赖 advisory 数据。本机默认 registry（npmmirror）**不提供 audit 端点**，官方源需要外网——两者任一不可达时：
+
+- 脚本退出码 **77**（`release-gate.mjs` 的命令级 SKIP 约定）
+- stdout 打印 `SKIP: 漏洞扫描未执行 — <原因>`（门禁取最后一条 `SKIP:` 行作为 reason）
+- 门禁记 **SKIP 并如实入报告，不阻断、更不假报 PASS**
+
+失败分类见 `isAdvisorySourceUnreachable`：只有端点缺失/ENOTFOUND/ECONNREFUSED/ETIMEDOUT/代理类才判 SKIP；JSON 解析失败、权限错误等一律 FAIL。
+
+### 例外审批台账
+
+文件：`scripts/supply-chain-exceptions.json`（顶层数组，当前为空 = 无已审批例外）。
+
+```json
+[
+  {
+    "advisories": ["1117015"],
+    "reason": "该 advisory 仅影响构建期工具，不进入发布产物",
+    "approvedBy": "<决策人>",
+    "approvedAt": "2026-12-02T00:00:00.000Z",
+    "reviewAt": "2027-06-02T00:00:00.000Z"
+  }
+]
+```
+
+- `reviewAt` 超过 180 天视为**过期**，该例外不再生效，漏洞重新计入阻断。
+- 未列入台账的漏洞 → `scan` FAIL。
+- 扫描输出只打印 advisory id/严重度/模块名，**不打印包内容、密钥或配置**。
+
+### 单独运行
+
+```powershell
+node scripts/supply-chain.mjs sbom|verify|signing|scan|all
+node --test scripts/test/supply-chain.test.mjs
+node scripts/release-gate.mjs --only sc-integrity          # 单项复跑
+node scripts/release-gate.mjs --only sc-dependency-scan    # 看是否 SKIP 及原因
+```

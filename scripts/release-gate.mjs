@@ -9,7 +9,8 @@
  *   git            绑定分支（matrix.binding.requireBranch），记录 commit 与脏文件数
  *   sha256         产物存在性 + SHA-256 + release-info 版本一致性；--freeze-hashes 冻结哈希到矩阵
  *   http           GET 一个 JSON 端点并断言某路径的值（如 /api/health 的 ok === true）
- *   command        shell 命令，exit 0 才 PASS（可带 cwd / timeoutSeconds）
+ *   command        shell 命令，exit 0 才 PASS（可带 cwd / timeoutSeconds）；**exit 77 = SKIP**：
+ *                   取输出中最后一条 `SKIP:` 标记行（无则取最后一条非空行）作为 reason 入报告，不阻断
  *   real-device    真实设备/人工执行：读证据文件 data/release-gate/evidence/<id>.json
  *   manual         同 real-device（报告中单独标注人工项）
  *   skip           显式跳过，必须带 reason，报告如实记录
@@ -345,6 +346,13 @@ async function executeItem(item, context, options, matrixHolder) {
     const cwd = item.cwd ? join(repoRoot, item.cwd) : repoRoot;
     const result = await runShell(item.command, { cwd, timeoutSeconds: item.timeoutSeconds ?? 900 });
     if (result.timedOut) return finish('fail', `超时（${item.timeoutSeconds ?? 900}s）：${item.command}\n${tail(result.output)}`, { outputTail: tail(result.output) });
+    // #424 裁决：exit 77 = 命令级 SKIP（如 npmmirror 无 advisory 端点），reason 如实入报告、不阻断。
+    if (result.code === 77) {
+      const lines = String(result.output ?? '').split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+      const marked = [...lines].reverse().find(line => /^SKIP[:\s]/i.test(line));
+      const reason = marked ?? lines.at(-1) ?? `命令以 exit 77 报告 SKIP：${item.command}`;
+      return finish('skip', reason, { outputTail: tail(result.output) });
+    }
     if (result.code !== 0) return finish('fail', `exit ${result.code}：${item.command}\n${tail(result.output)}`, { outputTail: tail(result.output) });
     return finish('pass', `exit 0（${(result.durationMs / 1000).toFixed(1)}s）：${item.command}`, { outputTail: tail(result.output, 8) });
   }
@@ -384,7 +392,11 @@ function renderMarkdown(context, report) {
     ...report.items.map(item => `| ${item.id} | ${item.phase} | ${item.kind} | ${item.blocking ? '是' : '否'} | ${statusIcon[item.status]} | ${(item.durationMs / 1000).toFixed(1)}s | ${String(item.detail ?? '').replace(/\n/g, '<br>').replace(/\|/g, '\\|').slice(0, 400)} |`),
     '',
   ];
-  const blocked = report.items.filter(item => item.blocking && item.status !== 'pass');
+  const skipped = report.items.filter(item => item.status === 'skip');
+  if (skipped.length) {
+    lines.push('## SKIP 项（不阻断，发布评审需知悉）', '', ...skipped.map(item => `- **${item.id}**：${String(item.detail ?? '').split('\n')[0]}`), '');
+  }
+  const blocked = report.items.filter(item => item.blocking && item.status !== 'pass' && item.status !== 'skip');
   if (blocked.length) {
     lines.push('## 阻断项', '', ...blocked.map(item => `- **${item.id}**（${item.status}）：${String(item.detail ?? '').split('\n')[0]}`), '');
     lines.push('## 复测流程', '', `1. 修复问题（或补齐证据文件 \`${report.evidenceDir}\`）。`, `2. 单项复测：\`node scripts/release-gate.mjs --only ${blocked.map(item => item.id).join(',')}\``, '3. 全矩阵重跑通过后方可发布。', '');
@@ -435,7 +447,8 @@ async function main() {
 
   const summary = { pass: 0, fail: 0, skip: 0, untested: 0 };
   for (const result of results) summary[result.status] += 1;
-  const blocked = results.filter(result => result.blocking && result.status !== 'pass');
+  // SKIP（矩阵 kind:skip 或命令 exit 77）如实入报告但不阻断；FAIL/未测仍阻断。
+  const blocked = results.filter(result => result.blocking && result.status !== 'pass' && result.status !== 'skip');
   const report = {
     schemaVersion: 1,
     release: context.release,
