@@ -12,6 +12,7 @@ import { spawnSync } from 'node:child_process';
 import { REPO_ROOT } from './_helpers/temp';
 import { sha256File } from './_helpers/fsx';
 import { readPeInfo, readExeVersionInfo } from './_helpers/gui';
+import { assemblyVersionPattern, distProductDir, distVersion, productVersionPattern } from './_helpers/dist-version';
 
 // 临时目录兼容启动壳重建：2026-11-15
 const PINNED_SETUP_SHA = 'a2a42935a660557297f1c07fad47516a4ce590a7e85bee6345eceb38be768538';
@@ -19,7 +20,9 @@ const PINNED_SETUP_SIZE = 24_923_136;
 const PINNED_INNO_VERSION = '6.7.3';
 const DIST = path.join(REPO_ROOT, 'dist');
 const SETUP = path.join(DIST, 'Zhiying-Setup.exe');
-const PRODUCT = path.join(DIST, 'desktop', 'Zhiying-1.8.0-lite');
+// 版本动态读取（#423）：锚点为 dist/release-info.json 的 version，测试断言各产物彼此一致。
+const DIST_VERSION = distVersion() ?? '';
+const PRODUCT = distProductDir();
 
 interface ReleaseInfo {
   version?: string;
@@ -39,7 +42,7 @@ function peVersionInfo(exe: string): Record<string, string> {
   return readExeVersionInfo(exe);
 }
 
-test('[#103-15/#107-7 R4-Inno] 冻结产物 Zhiying-Setup.exe：pinned sha256/大小、PE subsystem=2、FileVersion 1.8.0.x/ProductVersion、FileDescription、.sha256/release-info 三方一致', async (t) => {
+test('[#103-15/#107-7 R4-Inno] 冻结产物 Zhiying-Setup.exe：pinned sha256/大小、PE subsystem=2、FileVersion/ProductVersion 与 release-info 版本一致、FileDescription、.sha256/release-info 三方一致', async (t) => {
   if (!fs.existsSync(SETUP)) {
     t.skip('dist/ 未构建（干净检出由 E2E 构建同链路产物覆盖）');
     return;
@@ -62,8 +65,8 @@ test('[#103-15/#107-7 R4-Inno] 冻结产物 Zhiying-Setup.exe：pinned sha256/�
   const pe = readPeInfo(SETUP);
   assert.equal(pe.subsystem, 2, `Zhiying-Setup.exe 必须为 GUI 子系统(2)，实际 ${pe.subsystem}（${pe.subsystemLabel}）`);
   const version = peVersionInfo(SETUP);
-  assert.match(version.fileVersion ?? '', /^1\.8\.0(\.\d+)?$/, `FileVersion 应为 1.8.0.x: ${version.fileVersion}`);
-  assert.match(version.productVersion ?? '', /^1\.8\.0(\.\d+)?$/, `ProductVersion 应为 1.8.0.x: ${version.productVersion}`);
+  assert.match(version.fileVersion ?? '', productVersionPattern(DIST_VERSION), `FileVersion 应为 ${DIST_VERSION}.x: ${version.fileVersion}`);
+  assert.match(version.productVersion ?? '', productVersionPattern(DIST_VERSION), `ProductVersion 应为 ${DIST_VERSION}.x: ${version.productVersion}`);
   assert.match(version.fileDescription ?? '', /知影.*安装程序/, `FileDescription 应为“知影 Zhiying 安装程序”: ${version.fileDescription}`);
   // .sha256 三方一致
   const shaFile = fs.readFileSync(path.join(DIST, 'Zhiying-Setup.exe.sha256'), 'utf8').trim();
@@ -71,7 +74,8 @@ test('[#103-15/#107-7 R4-Inno] 冻结产物 Zhiying-Setup.exe：pinned sha256/�
   assert.ok(match, `.sha256 文件格式非法: ${shaFile}`);
   assert.equal(match![1], expectedSha, '.sha256 与产物不一致');
   const releaseInfo = readReleaseInfo();
-  assert.equal(releaseInfo.version, '1.8.0');
+  assert.equal(releaseInfo.version, DIST_VERSION);
+  assert.equal(path.basename(PRODUCT), `Zhiying-${releaseInfo.version}-lite`, '版本化运行目录与 release-info.version 不一致');
   assert.equal(releaseInfo.profile, 'lite');
   assert.equal(releaseInfo.installer, 'inno-setup', 'release-info.installer 应为 inno-setup');
   assert.equal(releaseInfo.innoVersion, PINNED_INNO_VERSION, `release-info.innoVersion 应为 ${PINNED_INNO_VERSION}`);
@@ -85,7 +89,7 @@ test('[#103-15/#107-7 R4-Inno] 冻结产物 Zhiying-Setup.exe：pinned sha256/�
   assert.ok(fs.existsSync(iscc), `缺少 Inno Setup ISCC: ${iscc}`);
 });
 
-test('[#102-13/#107-7 R4-Inno] 冻结版本化运行目录：Zhiying.exe Console(3)/1.8.0.0、runtime node、release-manifest 全量哈希、SHA256SUMS、components', async (t) => {
+test('[#102-13/#107-7 R4-Inno] 冻结版本化运行目录：Zhiying.exe Console(3)/assembly 版本一致、runtime node、release-manifest 全量哈希、SHA256SUMS、components', async (t) => {
   if (!fs.existsSync(PRODUCT)) {
     t.skip('dist/desktop 未构建（干净检出由 E2E 构建同链路产物覆盖）');
     return;
@@ -94,14 +98,14 @@ test('[#102-13/#107-7 R4-Inno] 冻结版本化运行目录：Zhiying.exe Console
   assert.equal(fs.readFileSync(launcher).subarray(0, 2).toString('ascii'), 'MZ');
   assert.equal(readPeInfo(launcher).subsystem, 3, 'Zhiying.exe 启动器必须保持 Console(3)');
   const launcherVersion = peVersionInfo(launcher);
-  assert.match(launcherVersion.fileVersion ?? '', /^1\.8\.0\.0$/, `Zhiying.exe FileVersion 应为 1.8.0.0: ${launcherVersion.fileVersion}`);
+  assert.match(launcherVersion.fileVersion ?? '', assemblyVersionPattern(DIST_VERSION), `Zhiying.exe FileVersion 应为 ${DIST_VERSION}.0: ${launcherVersion.fileVersion}`);
   assert.ok(fs.existsSync(path.join(PRODUCT, 'runtime', 'node', 'node.exe')), '缺少 bundled node.exe');
   for (const rel of ['app/desktop/index.js', 'app/desktop/cli/launcher-cli.mjs', 'app/desktop/cli/maintenance-cli.mjs', 'app/fixtures/python.mjs', 'app/fixtures/web.mjs', 'app/fixtures/worker.mjs', 'app/fixtures/ollama.mjs', 'config/install.template.json', 'components.json', 'release-manifest.json', 'SHA256SUMS.txt']) {
     assert.ok(fs.existsSync(path.join(PRODUCT, rel)), `冻结运行目录缺少 ${rel}`);
   }
   const manifestRaw = fs.readFileSync(path.join(PRODUCT, 'release-manifest.json'), 'utf8');
   const manifest = JSON.parse(manifestRaw) as { version: string; profile: string; files: Array<{ path: string; sizeBytes: number; sha256: string }> };
-  assert.equal(manifest.version, '1.8.0');
+  assert.equal(manifest.version, DIST_VERSION, 'release-manifest 版本应与 release-info.version 一致');
   assert.equal(manifest.profile, 'lite');
   assert.ok(manifest.files.length > 10);
   assert.ok(!manifestRaw.includes('generatedAt'), 'release-manifest 不应包含 generatedAt');
@@ -120,7 +124,7 @@ test('[#102-13/#107-7 R4-Inno] 冻结版本化运行目录：Zhiying.exe Console
     assert.equal(byPath.get(match![2]), match![1], `SHA256SUMS 与 manifest 不一致: ${match![2]}`);
   }
   const components = JSON.parse(fs.readFileSync(path.join(PRODUCT, 'components.json'), 'utf8')) as { version: string; profile: string; components: Record<string, { version?: string; source?: string; license?: string }> };
-  assert.equal(components.version, '1.8.0');
+  assert.equal(components.version, DIST_VERSION, 'components.json 版本应与 release-info.version 一致');
   assert.equal(components.profile, 'lite');
   for (const name of ['node', 'launcher', 'python', 'ffmpeg', 'ollama', 'web']) {
     assert.ok(components.components[name], `components 缺少 ${name}`);

@@ -36,11 +36,14 @@ import { listUninstallEntries, findUninstallEntriesForInstallLocation, deleteUni
 import { sha256File } from './_helpers/fsx';
 import { loadInstallConfig, resolveInstallLayout, writeInstallConfig } from '../src/install-layout';
 import { cleanupInnoTestState } from './_helpers/inno';
+import { distProductDir, distVersion, escapeRegExp, productVersionPattern } from './_helpers/dist-version';
 
 const DIST = path.join(REPO_ROOT, 'dist');
 const SETUP = path.join(DIST, 'Zhiying-Setup.exe');
 const RELEASE_INFO = path.join(DIST, 'release-info.json');
-const PRODUCT = path.join(DIST, 'desktop', 'Zhiying-1.8.0-lite');
+// 版本动态读取（#423）：锚点为 dist/release-info.json 的 version，测试断言各产物彼此一致。
+const DIST_VERSION = distVersion() ?? '';
+const PRODUCT = distProductDir();
 const LAUNCHER = path.join(PRODUCT, 'Zhiying.exe');
 
 // R4 冻结 sha 由 Lead 提供后更新；PENDING 期间只断言内部一致性。
@@ -198,7 +201,7 @@ function makeTarget(t: test.TestContext, label: string, chiName = '知影 图形
   return makeChineseSpaceDir(base, chiName);
 }
 
-test('[#103-15 R4-Inno] 产物：PE subsystem=2、FileVersion/ProductVersion 1.8.0.x、release-info installer=inno-setup/innoVersion、.sha256 三方一致', async (t) => {
+test('[#103-15 R4-Inno] 产物：PE subsystem=2、FileVersion/ProductVersion 与 release-info 版本一致、release-info installer=inno-setup/innoVersion、.sha256 三方一致', async (t) => {
   if (!innoArtifactReady().ready) {
     t.skip(`R4 Inno 产物未就绪：${innoArtifactReady().reason}`);
     return;
@@ -208,12 +211,13 @@ test('[#103-15 R4-Inno] 产物：PE subsystem=2、FileVersion/ProductVersion 1.8
   // Inno Setup 6 的安装器 stub 为 32 位（内嵌 x64 安装逻辑，ArchitecturesAllowed=x64compatible），
   // 契约只要求 GUI 子系统 + FileVersion/ProductVersion，不要求 stub machine=x64。
   const version = readExeVersionInfo(SETUP);
-  assert.match(version.fileVersion ?? '', /^1\.8\.0(\.\d+)?$/, `FileVersion 应为 1.8.0.x: ${version.fileVersion}`);
-  assert.match(version.productVersion ?? '', /^1\.8\.0(\.\d+)?$/, `ProductVersion 应为 1.8.0.x: ${version.productVersion}`);
+  assert.match(version.fileVersion ?? '', productVersionPattern(DIST_VERSION), `FileVersion 应为 ${DIST_VERSION}.x: ${version.fileVersion}`);
+  assert.match(version.productVersion ?? '', productVersionPattern(DIST_VERSION), `ProductVersion 应为 ${DIST_VERSION}.x: ${version.productVersion}`);
   const releaseInfo = readReleaseInfo()!;
   assert.equal(releaseInfo.installer, 'inno-setup');
   assert.ok(typeof releaseInfo.innoVersion === 'string' && /^6\./.test(releaseInfo.innoVersion!), `release-info.innoVersion 应为 6.x: ${releaseInfo.innoVersion}`);
-  assert.equal(releaseInfo.version, '1.8.0');
+  assert.equal(releaseInfo.version, DIST_VERSION);
+  assert.equal(path.basename(PRODUCT), `Zhiying-${releaseInfo.version}-lite`, '版本化运行目录与 release-info.version 不一致');
   assert.equal(releaseInfo.profile, 'lite');
   const actualSha = await sha256File(SETUP);
   assert.equal(releaseInfo.setup?.sha256, actualSha, 'release-info.setup.sha256 与实际文件不一致');
@@ -252,7 +256,7 @@ test('[#103-8/#103-9/#103-12/#103-15 R4-Inno] staging 后 /VERYSILENT 中文+空
   }
   assert.ok(fs.existsSync(path.join(target, 'unins000.exe')), '缺少标准卸载器 unins000.exe');
   const config = await loadInstallConfig(target);
-  assert.equal(config.version, '1.8.0');
+  assert.equal(config.version, DIST_VERSION, 'install.json 版本应与 release-info.version 一致');
   assert.equal(config.installRoot, target);
   assert.equal(config.modelsDownloadChoice, 'later', '/MODELDOWNLOAD=later 必须写入 install.json');
   // 安装日志：Inno /LOG + 收尾引擎 logs/setup-*.log
@@ -263,7 +267,7 @@ test('[#103-8/#103-9/#103-12/#103-15 R4-Inno] staging 后 /VERYSILENT 中文+空
   const setupLogs = fs.readdirSync(path.join(target, 'logs')).filter((name) => name.startsWith('setup-'));
   assert.ok(setupLogs.length > 0, '缺少收尾引擎 setup-<ts>.log');
   const setupLog = fs.readFileSync(path.join(target, 'logs', setupLogs[0]), 'utf8');
-  assert.ok(/完成|install\.json|1\.8\.0/.test(setupLog), `收尾日志缺少步骤/结果: ${setupLog.slice(0, 400)}`);
+  assert.ok(new RegExp(`完成|install\\.json|${escapeRegExp(DIST_VERSION)}`).test(setupLog), `收尾日志缺少步骤/结果: ${setupLog.slice(0, 400)}`);
   // HKCU 标准卸载项
   const entries = findUninstallEntriesForInstallLocation(target).filter((entry) => norm(entry.values.InstallLocation?.value ?? '') === norm(target));
   assert.equal(entries.length, 1, `HKCU 卸载项应唯一匹配目标（实际 ${entries.length}）：${JSON.stringify(entries.map((e) => e.key))}`);
@@ -272,7 +276,7 @@ test('[#103-8/#103-9/#103-12/#103-15 R4-Inno] staging 后 /VERYSILENT 中文+空
     assert.ok(values[field]?.value, `HKCU 卸载项缺少字段 ${field}`);
   }
   assert.match(values.DisplayName.value, /知影|Zhiying/, `DisplayName 异常: ${values.DisplayName.value}`);
-  assert.equal(values.DisplayVersion.value, '1.8.0');
+  assert.equal(values.DisplayVersion.value, DIST_VERSION, 'DisplayVersion 应与 release-info.version 一致');
   assert.match(values.UninstallString.value, /unins\d+\.exe/i, `UninstallString 应指向 unins000.exe: ${values.UninstallString.value}`);
   assert.equal(norm(values.InstallLocation.value), norm(target));
   assert.match(values.EstimatedSize.value, /^\d+$/);
@@ -293,7 +297,7 @@ test('[#103-16 R4-Inno] /MODELDOWNLOAD=now 写入 install.json.modelsDownloadCho
   assert.equal(config.modelsDownloadChoice, 'now', '/MODELDOWNLOAD=now 必须写入 install.json.modelsDownloadChoice');
 });
 
-test('[#103-7 R4-Inno] GUI 标准向导：真实 TWizardForm 窗口（标题含知影 Zhiying version 1.8.0）、中文控件/截图、关闭→取消码 2、无安装残留', async (t) => {
+test('[#103-7 R4-Inno] GUI 标准向导：真实 TWizardForm 窗口（标题含知影 Zhiying version 当前产物版本）、中文控件/截图、关闭→取消码 2、无安装残留', async (t) => {
   if (!innoArtifactReady().ready) {
     t.skip(`R4 Inno 产物未就绪：${innoArtifactReady().reason}`);
     return;
@@ -316,7 +320,7 @@ test('[#103-7 R4-Inno] GUI 标准向导：真实 TWizardForm 窗口（标题含�
     }
   });
   const waitOutcome = await Promise.race([
-    waitForChildWindow(run.pid, /知影\s*Zhiying.*1\.8\.0/i, 60_000).then((window) => ({ window })),
+    waitForChildWindow(run.pid, new RegExp(`知影\\s*Zhiying.*${escapeRegExp(DIST_VERSION)}`, 'i'), 60_000).then((window) => ({ window })),
     run.exit.then((result) => ({ result })),
   ]);
   if ('result' in waitOutcome) {
@@ -324,7 +328,7 @@ test('[#103-7 R4-Inno] GUI 标准向导：真实 TWizardForm 窗口（标题含�
     assert.fail(`向导窗口未出现，Setup 提前退出: exit=${waitOutcome.result.code}\nstdout=${run.stdout().slice(-1200)}\nstderr=${run.stderr().slice(-1500)}`);
   }
   const window = waitOutcome.window;
-  assert.ok(window.title.includes('知影') && window.title.includes('1.8.0'), `向导窗口标题不符合约定: ${window.title}`);
+  assert.ok(window.title.includes('知影') && window.title.includes(DIST_VERSION), `向导窗口标题不符合约定: ${window.title}`);
   // 控件文本（UIA + Win32 枚举；VCL 非窗口化标签可能受限，作为证据记录）
   const win32Texts = enumerateWindowTexts(window.handle);
   const uiaTexts = enumerateWindowVisibleTexts(window.handle);
@@ -548,7 +552,7 @@ test('[#103-13 R4-Inno] 覆盖升级/修复安装：同 AppId 同 /DIR 再次安
   assert.ok(fs.existsSync(path.join(target, 'Zhiying.exe')), '覆盖升级后 Zhiying.exe 缺失');
   assert.ok(fs.existsSync(path.join(target, 'app', 'desktop', 'index.js')), '覆盖升级后程序文件缺失');
   const configAfter = await loadInstallConfig(target);
-  assert.equal(configAfter.version, '1.8.0');
+  assert.equal(configAfter.version, DIST_VERSION, '覆盖升级后 install.json 版本应与 release-info.version 一致');
   assert.equal(configAfter.installedAt, configBefore.installedAt, '升级应保留 installedAt 等用户字段');
   // 备份 install.json + m2v.db
   const backupsDir = path.join(target, 'data', 'backups');
@@ -671,7 +675,7 @@ test('[#103-18 R4-Inno] 净化 PATH（无系统 node/pnpm/python/git）静默安
   assert.equal(result.code, 0, `净化 PATH 安装失败: ${result.stderr.slice(-1500)}`);
   assert.ok(fs.existsSync(path.join(target, 'config', 'install.json')));
   const config = await loadInstallConfig(target);
-  assert.equal(config.version, '1.8.0');
+  assert.equal(config.version, DIST_VERSION, '净化 PATH 安装后版本应与 release-info.version 一致');
 });
 
 test('[#103-6 R4-Inno] 磁盘不足：Inno 标准检查 + 可读提示（本机不可构造真实小容量卷 → BLOCKED-ENV 替代）', async (t) => {
