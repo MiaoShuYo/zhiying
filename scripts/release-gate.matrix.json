@@ -1,0 +1,212 @@
+{
+  "version": 1,
+  "release": "V1.9.3",
+  "binding": {
+    "requireBranch": "V1.9.3",
+    "expectVersion": "1.9.3",
+    "artifacts": [
+      { "id": "installer", "path": "dist/.installer-staging/Zhiying-Setup.exe", "sha256": null },
+      { "id": "release-info", "path": "dist/release-info.json", "sha256": null },
+      { "id": "desktop-payload", "path": "dist/desktop", "sha256": null }
+    ]
+  },
+  "items": [
+    {
+      "id": "bind-git",
+      "phase": "preflight",
+      "kind": "auto",
+      "blocking": true,
+      "type": "git",
+      "title": "绑定分支与提交，记录脏文件（--strict-clean 时脏工作区阻断）"
+    },
+    {
+      "id": "artifact-sha256",
+      "phase": "preflight",
+      "kind": "auto",
+      "blocking": true,
+      "type": "sha256",
+      "title": "构建产物存在性、SHA-256 与 release-info 版本一致性"
+    },
+    {
+      "id": "reg-typecheck",
+      "phase": "regression",
+      "kind": "auto",
+      "blocking": true,
+      "type": "command",
+      "title": "全仓 typecheck",
+      "command": "pnpm -r typecheck",
+      "timeoutSeconds": 900
+    },
+    {
+      "id": "reg-p0",
+      "phase": "regression",
+      "kind": "auto",
+      "blocking": true,
+      "type": "command",
+      "title": "P0 崩溃/数据丢失回归",
+      "command": "pnpm test:p0",
+      "timeoutSeconds": 600
+    },
+    {
+      "id": "reg-p1",
+      "phase": "regression",
+      "kind": "auto",
+      "blocking": true,
+      "type": "command",
+      "title": "P1 管道/渲染/导入回归",
+      "command": "pnpm test:p1",
+      "timeoutSeconds": 900
+    },
+    {
+      "id": "reg-p2",
+      "phase": "regression",
+      "kind": "auto",
+      "blocking": true,
+      "type": "command",
+      "title": "P2 代码场景/交付/UI 回归",
+      "command": "pnpm test:p2",
+      "timeoutSeconds": 900
+    },
+    {
+      "id": "reg-v12",
+      "phase": "regression",
+      "kind": "auto",
+      "blocking": true,
+      "type": "command",
+      "title": "v12 结构/任务中心回归",
+      "command": "pnpm test:v12",
+      "timeoutSeconds": 900
+    },
+    {
+      "id": "reg-v192",
+      "phase": "regression",
+      "kind": "auto",
+      "blocking": true,
+      "type": "command",
+      "title": "v192 通知/阶段回归",
+      "command": "pnpm test:v192",
+      "timeoutSeconds": 600
+    },
+    {
+      "id": "reg-mcp",
+      "phase": "regression",
+      "kind": "auto",
+      "blocking": true,
+      "type": "command",
+      "title": "MCP Server 全量单测",
+      "command": "pnpm --filter @m2v/mcp test",
+      "timeoutSeconds": 600
+    },
+    {
+      "id": "reg-python",
+      "phase": "regression",
+      "kind": "auto",
+      "blocking": true,
+      "type": "command",
+      "title": "Python 服务全量 unittest",
+      "command": ".venv\\Scripts\\python.exe -m unittest discover -s tests -p \"test_*.py\"",
+      "cwd": "services/python",
+      "timeoutSeconds": 600
+    },
+    {
+      "id": "reg-desktop",
+      "phase": "regression",
+      "kind": "auto",
+      "blocking": true,
+      "type": "command",
+      "title": "桌面端安装/启动/模型/维护单测",
+      "command": "pnpm test:v21",
+      "timeoutSeconds": 1800
+    },
+    {
+      "id": "reg-desktop-e2e",
+      "phase": "regression",
+      "kind": "auto",
+      "blocking": true,
+      "type": "command",
+      "title": "桌面端 107 完整安装 E2E",
+      "command": "pnpm test:v21:e2e",
+      "timeoutSeconds": 1800
+    },
+    {
+      "id": "selfcheck-start",
+      "phase": "selfcheck",
+      "kind": "auto",
+      "blocking": true,
+      "type": "command",
+      "title": "headless 无界面启动（已有健康实例则 attach）",
+      "command": "node scripts/headless.mjs --daemon",
+      "timeoutSeconds": 420
+    },
+    {
+      "id": "selfcheck-health",
+      "phase": "selfcheck",
+      "kind": "auto",
+      "blocking": true,
+      "type": "http",
+      "title": "/api/health 聚合自检 ok=true",
+      "url": "http://127.0.0.1:3000/api/health",
+      "expectPath": "ok",
+      "expectValue": true,
+      "timeoutSeconds": 20
+    },
+    {
+      "id": "selfcheck-stop",
+      "phase": "selfcheck",
+      "kind": "auto",
+      "blocking": true,
+      "type": "command",
+      "title": "headless 停止（幂等，无实例也返回 0）",
+      "command": "node scripts/headless.mjs --stop",
+      "timeoutSeconds": 120
+    },
+    {
+      "id": "e2e-clean-install",
+      "phase": "e2e",
+      "kind": "real-device",
+      "blocking": true,
+      "title": "干净 Windows 环境实际安装 + 完整成片导出",
+      "evidence": "data/release-gate/evidence/e2e-clean-install.json"
+    },
+    {
+      "id": "e2e-upgrade-rollback",
+      "phase": "e2e",
+      "kind": "real-device",
+      "blocking": true,
+      "title": "旧版升级、安装失败、重建安装包、回滚与数据保留",
+      "evidence": "data/release-gate/evidence/e2e-upgrade-rollback.json"
+    },
+    {
+      "id": "e2e-full-chain",
+      "phase": "e2e",
+      "kind": "real-device",
+      "blocking": true,
+      "title": "导入资料 → 真实分镜/语音/渲染 → 交付产物",
+      "evidence": "data/release-gate/evidence/e2e-full-chain.json"
+    },
+    {
+      "id": "e2e-backup-restore-uninstall",
+      "phase": "e2e",
+      "kind": "real-device",
+      "blocking": true,
+      "title": "备份恢复 + 卸载后数据保留",
+      "evidence": "data/release-gate/evidence/e2e-backup-restore-uninstall.json"
+    },
+    {
+      "id": "e2e-failure-injection",
+      "phase": "e2e",
+      "kind": "real-device",
+      "blocking": true,
+      "title": "依赖缺失、故意失败、错误哈希与测试退出码传播专项",
+      "evidence": "data/release-gate/evidence/e2e-failure-injection.json"
+    },
+    {
+      "id": "manual-limitations",
+      "phase": "e2e",
+      "kind": "manual",
+      "blocking": true,
+      "title": "真实人工项记录与已知限制汇总",
+      "evidence": "data/release-gate/evidence/manual-limitations.json"
+    }
+  ]
+}
