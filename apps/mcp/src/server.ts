@@ -12,7 +12,8 @@ import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprot
 
 import { ApiClient, type FetchLike } from './api.js';
 import { createTokenGuard, TOKEN_INVALID_MESSAGE } from './auth.js';
-import { confirmationRequired, hasConfirm, requiresConfirm } from './confirm.js';
+import { CONFIRM_ARGUMENT, confirmationRejected, confirmationRequired, requiresConfirm } from './confirm.js';
+import { ConfirmationGate } from './confirmation.js';
 import { redactToken, resolveTimeoutMs, type McpConfig } from './config.js';
 import { TIMEOUT_ARGUMENT, TOOLS, URL_NOTE, type ToolContext, type ToolDef } from './registry.js';
 import { ERROR_CODES, fail, ok, toFailure, type ToolResult } from './result.js';
@@ -32,7 +33,12 @@ export type CreateServerOptions = {
 
 export function createServer(options: CreateServerOptions): Server {
   const { config, fetchImpl } = options;
-  const context: ToolContext = { api: new ApiClient(config.apiBase, config.timeoutMs, config.token, fetchImpl) };
+  // The confirmation HMAC key is the MCP access token: clients hold that value but
+  // cannot produce a valid signature for a token they mint themselves.
+  const context: ToolContext = {
+    api: new ApiClient(config.apiBase, config.timeoutMs, config.token, fetchImpl),
+    confirmation: new ConfirmationGate(config.token),
+  };
   const tokenGuard = createTokenGuard(config.token);
 
   const server = new Server(
@@ -41,7 +47,8 @@ export function createServer(options: CreateServerOptions): Server {
       capabilities: { tools: {} },
       instructions:
         '知影本地 AI 知识视频工作室的 MCP 工具集。所有工具都会调用本机 Web 服务的现有 REST API，行为与页面操作完全一致。' +
-        '破坏性操作（删除项目/备份/素材、恢复备份、从头重跑、清空分镜等）必须传 confirm: true，否则只返回影响面预览，不会执行。' +
+        '破坏性操作（删除项目/备份/素材、恢复备份、从头重跑、清空分镜等）需两步确认：先调用一次，服务端返回 confirmationToken 与影响面预览，' +
+        '再把该令牌原样作为 confirm 参数、参数完全一致地重调一次才会执行（令牌绑定参数、有效期 10 分钟、一次性）。传 confirm: true 不会放行。' +
         '详见 apps/mcp/TOOLS.md。',
     },
   );
@@ -100,8 +107,20 @@ export async function callTool(
     if (message) return fail(ERROR_CODES.invalidArguments, message);
   }
 
-  if ((await requiresConfirm(tool.sensitive, args, context)) && !hasConfirm(args)) {
-    return confirmationRequired(tool.name, await safePreview(tool, args, context));
+  if ((await requiresConfirm(tool.sensitive, args, context))) {
+    const gate = context.confirmation;
+    const candidate = args[CONFIRM_ARGUMENT];
+    // Any refusal re-issues a fresh token so the legitimate flow can continue;
+    // the credential itself stays bound to these exact arguments.
+    const fresh = () => gate.issue(tool.name, args);
+
+    if (typeof candidate !== 'string' || !candidate) {
+      return confirmationRequired(tool.name, await safePreview(tool, args, context), fresh());
+    }
+    const verdict = gate.verify(candidate, tool.name, args);
+    if (!verdict.ok) {
+      return confirmationRejected(tool.name, await safePreview(tool, args, context), verdict.reason, verdict.message, fresh());
+    }
   }
 
   // Binary endpoints never stream through MCP: hand back a URL instead (#337-A).

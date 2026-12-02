@@ -8,7 +8,8 @@ import { McpConfigError, DEFAULT_API_BASE, readMcpConfig, redactToken } from '..
 import { createTokenGuard, TOKEN_INVALID_MESSAGE } from '../src/auth.js';
 import { callTool, createServer } from '../src/server.js';
 import { ApiClient } from '../src/api.js';
-import { TOOLS } from '../src/registry.js';
+import { ConfirmationGate } from '../src/confirmation.js';
+import { TOOLS, type ToolContext } from '../src/registry.js';
 
 const SECRET = 's3cr3t-token-value';
 
@@ -70,23 +71,24 @@ test('createTokenGuard 恒定时间比对：同值通过，异值/空值拒绝',
 test('callTool 每次请求都校验令牌，令牌不符直接拒绝且不发请求', async () => {
   const guard = createTokenGuard(SECRET);
   let fetches = 0;
-  const context = {
+  const ctx: ToolContext = {
     api: new ApiClient('http://127.0.0.1:3000', 5_000, SECRET, async () => {
       fetches += 1;
       return new Response('{}', { status: 200, headers: { 'content-type': 'application/json' } });
     }),
+    confirmation: new ConfirmationGate(SECRET),
   };
 
-  const wrong = await callTool(context, guard, 'rotated-token', 'zhiying_project_list', {});
+  const wrong = await callTool(ctx, guard, 'rotated-token', 'zhiying_project_list', {});
   assert.equal(wrong.ok, false);
   assert.ok(!wrong.ok && wrong.error.code === 'unauthorized');
   assert.ok(!wrong.ok && wrong.error.message === TOKEN_INVALID_MESSAGE);
   assert.equal(fetches, 0, '令牌无效时不得发起任何上游请求');
 
-  const cleared = await callTool(context, guard, '', 'zhiying_project_list', {});
+  const cleared = await callTool(ctx, guard, '', 'zhiying_project_list', {});
   assert.equal(cleared.ok, false, '运行期被清空的令牌同样拒绝');
 
-  const right = await callTool(context, guard, SECRET, 'zhiying_project_list', {});
+  const right = await callTool(ctx, guard, SECRET, 'zhiying_project_list', {});
   assert.equal(right.ok, true, '令牌正确时正常执行');
   assert.equal(fetches, 1);
 });

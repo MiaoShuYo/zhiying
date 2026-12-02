@@ -4,6 +4,7 @@
  */
 
 import { ApiClient, type FetchLike } from '../src/api.js';
+import { ConfirmationGate, type ConfirmationGateOptions } from '../src/confirmation.js';
 import type { ToolContext } from '../src/registry.js';
 
 export type RecordedCall = { url: string; method: string; body: string | null; form: FormData | null; headers: Record<string, string> };
@@ -36,8 +37,8 @@ export function json(payload: unknown, status = 200): Response {
   return new Response(JSON.stringify(payload), { status, headers: { 'content-type': 'application/json' } });
 }
 
-export function context(recorder: Recorder, token = 'test-token', timeoutMs = 5_000): ToolContext {
-  return { api: new ApiClient('http://127.0.0.1:3000', timeoutMs, token, recorder.fetchImpl) };
+export function context(recorder: Recorder, token = 'test-token', timeoutMs = 5_000, gate: ConfirmationGate = new ConfirmationGate(token)): ToolContext {
+  return { api: new ApiClient('http://127.0.0.1:3000', timeoutMs, token, recorder.fetchImpl), confirmation: gate };
 }
 
 /** Every URL path seen so far, without query string — handy for assertions. */

@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
+import { confirmFetch } from '@/lib/confirm-client';
 
 type Masked = { defaultProvider: 'local' | 'mimo'; baseUrl: string; model: string; configured: boolean; apiKeyMask: string };
 type TestResult = { ok: boolean; type: string; message: string; models?: string[] } | null;
@@ -35,7 +36,7 @@ export function VoiceCloneSettings() {
       const body: Record<string, unknown> = { defaultProvider: settings.defaultProvider, baseUrl: settings.baseUrl };
       if (keyAction === 'clear') body.apiKey = null;
       else if (keyAction === 'replace') body.apiKey = apiKeyDraft.trim();
-      const response = await fetch('/api/settings/mimo-tts', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+      const response = await confirmFetch('/api/settings/mimo-tts', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error ?? '保存语音克隆设置失败');
       setSettings(result);

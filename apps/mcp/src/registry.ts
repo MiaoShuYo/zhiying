@@ -13,6 +13,7 @@
 
 import type { ApiClient } from './api.js';
 import type { Impact } from './confirm.js';
+import type { ConfirmationGate } from './confirmation.js';
 import { LONG_TIMEOUT_MS } from './config.js';
 
 export type JsonSchema = { type?: string; description?: string; [key: string]: unknown };
@@ -26,7 +27,11 @@ export type RequestPlan = {
   headers?: Record<string, string>;
 };
 
-export type ToolContext = { api: ApiClient };
+export type ToolContext = {
+  api: ApiClient;
+  /** Signs and verifies destructive-operation confirmations (#368). */
+  confirmation: ConfirmationGate;
+};
 
 export type ToolDef = {
   /** `zhiying_<domain>_<action>` */
@@ -40,7 +45,7 @@ export type ToolDef = {
   inputSchema: JsonSchema;
   /** `true`, or a predicate for tools that are only destructive for some args. */
   sensitive?: boolean | ((args: Record<string, unknown>, ctx: ToolContext) => boolean | Promise<boolean>);
-  /** Impact preview shown when a sensitive call arrives without `confirm: true`. */
+  /** Impact preview shown when a sensitive call arrives without a valid confirmation token. */
   preview?: (args: Record<string, unknown>, ctx: ToolContext) => Promise<Impact> | Impact;
   /** Extra semantic validation beyond the JSON Schema; returns a Chinese message. */
   validate?: (args: Record<string, unknown>) => string | null;
@@ -118,8 +123,15 @@ const filePayload = (description: string): JsonSchema => obj(
   ['name', 'base64'],
 );
 
-/** A confirm flag only makes sense on tools that can be destructive. */
-const CONFIRM = bool('破坏性操作确认。必须显式传 true 才会执行；不传或传 false 时只返回影响面预览');
+/**
+ * Destructive-operation credential (#368). Deliberately has no `type`: a bare
+ * `confirm: true` must reach the gate (which refuses it and issues a token) rather
+ * than fail schema validation with a less actionable error.
+ */
+const CONFIRM: JsonSchema = {
+  description:
+    '破坏性操作确认凭据。首次调用不带它会返回 confirmationToken；把该令牌原样作为本参数再次调用才会执行。传 true 不再放行（#368 参数绑定 + 时效）',
+};
 
 // ---------------------------------------------------------------------------
 // Shared impact previews (they read the current state so the preview is real)
@@ -237,7 +249,7 @@ const RAW_TOOLS: ToolDef[] = [
     name: 'zhiying_project_delete',
     page: '首页 dashboard · 项目设置',
     route: 'DELETE /api/projects/{id}',
-    description: '删除项目及其全部场景、素材、语音与导出文件。破坏性操作，必须 confirm: true',
+    description: '删除项目及其全部场景、素材、语音与导出文件。破坏性操作，必须两步确认（回传 confirmationToken）',
     inputSchema: obj({ id: projectId(), confirm: CONFIRM }, ['id']),
     sensitive: true,
     preview: (args, ctx) => projectImpact(args, ctx, '将永久删除项目'),
@@ -263,7 +275,7 @@ const RAW_TOOLS: ToolDef[] = [
     name: 'zhiying_project_retry',
     page: '项目编辑器 · 失败重试卡片',
     route: 'POST /api/projects/{id}/retry',
-    description: '重新执行项目任务。mode=step 从失败步骤继续；mode=restart 从头重新执行（会清空当前分镜，属破坏性操作，需 confirm: true）',
+    description: '重新执行项目任务。mode=step 从失败步骤继续；mode=restart 从头重新执行（会清空当前分镜，属破坏性操作，需两步确认）',
     inputSchema: obj({ id: projectId(), mode: str('step（默认，从失败步骤继续）/ restart（从头重新执行，需 confirm）', { enum: ['step', 'restart'] }), confirm: CONFIRM }, ['id']),
     sensitive: args => args.mode === 'restart',
     preview: (args, ctx) => projectImpact(args, ctx, '将从头重新执行，清空当前分镜并重新生成'),
@@ -306,7 +318,7 @@ const RAW_TOOLS: ToolDef[] = [
     name: 'zhiying_project_storage_clean',
     page: '项目编辑器 · 素材管理',
     route: 'DELETE /api/projects/{id}/storage',
-    description: '按路径批量清理项目素材（被场景或背景音乐引用的会被跳过）。破坏性操作，必须 confirm: true',
+    description: '按路径批量清理项目素材（被场景或背景音乐引用的会被跳过）。破坏性操作，必须两步确认（回传 confirmationToken）',
     inputSchema: obj({ id: projectId(), paths: arr('要清理的素材路径列表，例如 projects/<id>/assets/x.png', str('素材路径')), confirm: CONFIRM }, ['id', 'paths']),
     sensitive: true,
     preview: args => ({
@@ -347,7 +359,7 @@ const RAW_TOOLS: ToolDef[] = [
     name: 'zhiying_storyboard_save',
     page: '项目编辑器 · 故事板',
     route: 'PUT /api/projects/{id}/storyboard',
-    description: '整体保存分镜（带 if-match 版本校验）。当提交的场景数少于现有场景数或清空场景时属破坏性操作，需要 confirm: true',
+    description: '整体保存分镜（带 if-match 版本校验）。当提交的场景数少于现有场景数或清空场景时属破坏性操作，需要两步确认',
     inputSchema: obj({
       id: projectId(),
       storyboard: { type: 'object', description: '完整分镜对象（与页面保存分镜的请求体一致）' },
@@ -591,7 +603,7 @@ const RAW_TOOLS: ToolDef[] = [
     name: 'zhiying_backup_restore',
     page: '项目编辑器 · 备份',
     route: 'POST /api/projects/{id}/backups (action=restore)',
-    description: '把项目回滚到指定备份快照（覆盖当前内容）。破坏性操作，必须 confirm: true',
+    description: '把项目回滚到指定备份快照（覆盖当前内容）。破坏性操作，必须两步确认（回传 confirmationToken）',
     inputSchema: obj({ id: projectId(), snapshotId: str('要恢复的备份快照 ID', { minLength: 1 }), confirm: CONFIRM }, ['id', 'snapshotId']),
     sensitive: true,
     preview: args => ({ summary: '将用备份快照覆盖当前项目的分镜与素材，当前未备份的改动会丢失', affected: [`项目 ${String(args.id)}`, `备份快照 ${String(args.snapshotId)}`] }),
@@ -662,7 +674,7 @@ const RAW_TOOLS: ToolDef[] = [
     name: 'zhiying_asset_purge',
     page: '项目编辑器 · 素材管理',
     route: 'PATCH /api/projects/{id}/assets (action=purge)',
-    description: '彻底删除已归档素材的文件（不可恢复）。破坏性操作，必须 confirm: true',
+    description: '彻底删除已归档素材的文件（不可恢复）。破坏性操作，必须两步确认（回传 confirmationToken）',
     inputSchema: obj({ id: projectId(), path: str('素材路径', { minLength: 1 }), confirm: CONFIRM }, ['id', 'path']),
     sensitive: true,
     preview: idImpact('将彻底删除素材文件，磁盘上不再保留副本', '素材'),
@@ -672,7 +684,7 @@ const RAW_TOOLS: ToolDef[] = [
     name: 'zhiying_asset_delete',
     page: '项目编辑器 · 素材管理',
     route: 'DELETE /api/projects/{id}/assets',
-    description: '删除素材记录与文件（被场景或背景音乐引用时会被拒绝）。破坏性操作，必须 confirm: true',
+    description: '删除素材记录与文件（被场景或背景音乐引用时会被拒绝）。破坏性操作，必须两步确认（回传 confirmationToken）',
     inputSchema: obj({ id: projectId(), path: str('素材路径', { minLength: 1 }), confirm: CONFIRM }, ['id', 'path']),
     sensitive: true,
     preview: idImpact('将删除素材记录及其磁盘文件', '素材'),
@@ -763,7 +775,7 @@ const RAW_TOOLS: ToolDef[] = [
     name: 'zhiying_job_retry',
     page: '任务中心 · 重试渲染',
     route: 'POST /api/jobs/{id}',
-    description: '重试失败或取消的渲染任务。mode=resume 复用片段缓存；mode=restart 忽略缓存从头渲染（破坏性，需 confirm: true）',
+    description: '重试失败或取消的渲染任务。mode=resume 复用片段缓存；mode=restart 忽略缓存从头渲染（破坏性，需两步确认）',
     inputSchema: obj({ id: jobId(), mode: str('resume（默认）或 restart（从头渲染，需 confirm）', { enum: ['resume', 'restart'] }), allowIssues: bool('存在阻断项时仍继续'), confirmRisks: bool('确认接受渲染风险'), confirm: CONFIRM }, ['id']),
     sensitive: args => args.mode === 'restart',
     preview: idImpact('将忽略已有片段缓存，从头重新渲染', '任务'),
@@ -815,7 +827,7 @@ const RAW_TOOLS: ToolDef[] = [
     name: 'zhiying_brandkit_delete',
     page: '设置页 · 品牌套件',
     route: 'DELETE /api/settings/brand-kits?id=',
-    description: '删除 Brand Kit。破坏性操作，必须 confirm: true',
+    description: '删除 Brand Kit。破坏性操作，必须两步确认（回传 confirmationToken）',
     inputSchema: obj({ id: str('Brand Kit ID', { minLength: 1 }), confirm: CONFIRM }, ['id']),
     sensitive: true,
     preview: idImpact('将删除该 Brand Kit，已使用它的项目会失去该品牌配置', 'Brand Kit'),
@@ -861,7 +873,7 @@ const RAW_TOOLS: ToolDef[] = [
     name: 'zhiying_exportpreset_delete',
     page: '设置页 · 导出预设',
     route: 'DELETE /api/settings/export-presets?id=',
-    description: '删除导出预设。破坏性操作，必须 confirm: true',
+    description: '删除导出预设。破坏性操作，必须两步确认（回传 confirmationToken）',
     inputSchema: obj({ id: str('预设 ID', { minLength: 1 }), confirm: CONFIRM }, ['id']),
     sensitive: true,
     preview: idImpact('将删除该导出预设', '导出预设'),
@@ -895,11 +907,47 @@ const RAW_TOOLS: ToolDef[] = [
     name: 'zhiying_productiontemplate_delete',
     page: '设置页 · 制作模板',
     route: 'DELETE /api/settings/production-templates?id=',
-    description: '删除制作模板。破坏性操作，必须 confirm: true',
+    description: '删除制作模板。破坏性操作，必须两步确认（回传 confirmationToken）',
     inputSchema: obj({ id: str('模板 ID', { minLength: 1 }), confirm: CONFIRM }, ['id']),
     sensitive: true,
     preview: idImpact('将删除该制作模板', '制作模板'),
     build: args => ({ method: 'DELETE', path: '/api/settings/production-templates', query: { id: args.id } }),
+  },
+  {
+    name: 'zhiying_mimo_settings_get',
+    page: '设置页 · 语音克隆（在线方案）',
+    route: 'GET /api/settings/mimo-tts',
+    description: '读取语音克隆设置（默认方案、服务地址、Key 掩码与配置状态）。服务端只返回掩码，永远不回显明文 Key',
+    inputSchema: obj({}),
+    build: () => ({ method: 'GET', path: '/api/settings/mimo-tts' }),
+  },
+  {
+    name: 'zhiying_mimo_settings_update',
+    page: '设置页 · 语音克隆（在线方案）',
+    route: 'PUT /api/settings/mimo-tts',
+    description: '保存语音克隆设置。apiKey 语义：省略=保持不变；空串=清除；新值=替换。选 mimo 方案时必须已有 Key',
+    inputSchema: obj({
+      defaultProvider: str('默认克隆方案：local 或 mimo', { enum: ['local', 'mimo'] }),
+      baseUrl: str('在线服务地址（含协议与端口）'),
+      apiKey: str('MiMo API Key。省略表示不修改，传空串表示清除'),
+    }),
+    build: args => ({
+      method: 'PUT',
+      path: '/api/settings/mimo-tts',
+      json: {
+        ...(args.defaultProvider !== undefined ? { defaultProvider: args.defaultProvider } : {}),
+        ...(args.baseUrl !== undefined ? { baseUrl: args.baseUrl } : {}),
+        ...(Object.prototype.hasOwnProperty.call(args, 'apiKey') ? { apiKey: args.apiKey ?? '' } : {}),
+      },
+    }),
+  },
+  {
+    name: 'zhiying_mimo_connection_test',
+    page: '设置页 · 语音克隆（在线方案）',
+    route: 'POST /api/settings/mimo-tts/test',
+    description: '测试在线语音服务连通性（只 GET /models 检查地址与鉴权，不发送旁白/录音、不回显 Key），返回 ok/type/message',
+    inputSchema: obj({}),
+    build: () => ({ method: 'POST', path: '/api/settings/mimo-tts/test' }),
   },
   {
     name: 'zhiying_pronunciation_get',

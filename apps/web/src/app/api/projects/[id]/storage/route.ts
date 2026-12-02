@@ -5,6 +5,7 @@ import { db } from '@/lib/db';
 import { mutateProjectAssets } from '@/lib/project-assets';
 import { getProjectLock, projectLockedResponse } from '@/lib/project-lock';
 import { listSnapshots } from '@/lib/backups';
+import { resolveInsideRoot } from '@/lib/path-guard';
 
 export const runtime = 'nodejs';
 const root = resolve(process.cwd(), '..', '..', 'data', 'projects');
@@ -57,7 +58,13 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
     directoryBytes(resolve(root, id, 'pages')),
     listSnapshots(id),
   ]);
-  const source = project.sourcePath ? await bytesOf(resolve(process.cwd(), '..', '..', project.sourcePath)) : 0;
+  // #368: sourcePath is stored data; a poisoned value must not read outside the
+  // repo. The guard audits the rejection; the panel then reports 0 bytes.
+  let source = 0;
+  if (project.sourcePath) {
+    try { source = await bytesOf(resolveInsideRoot(resolve(process.cwd(), '..', '..'), project.sourcePath, 'storage.source_read')); }
+    catch { source = 0; }
+  }
   const backups = snapshots.reduce((sum, snapshot) => sum + snapshot.bytes, 0);
   const assetBytes = assets.reduce((sum, asset) => sum + asset.bytes, 0);
   return NextResponse.json({

@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { hasConfirm, requiresConfirm, confirmationRequired } from '../src/confirm.js';
+import { requiresConfirm, confirmationRequired } from '../src/confirm.js';
 import { callTool } from '../src/server.js';
 import { createTokenGuard } from '../src/auth.js';
 import { context, json, paths, recordingFetch } from './helpers.js';
@@ -12,18 +12,31 @@ import { context, json, paths, recordingFetch } from './helpers.js';
 const GUARD = createTokenGuard('test-token');
 const TOKEN = 'test-token';
 
-async function call(name: string, args: Record<string, unknown>, respond?: Parameters<typeof recordingFetch>[0]) {
+async function call(name: string, args: Record<string, unknown>, respond?: Parameters<typeof recordingFetch>[0], ctx?: ReturnType<typeof context>) {
   const recorder = recordingFetch(respond ?? (() => json({ ok: true, deleted: true })));
-  const result = await callTool(context(recorder), GUARD, TOKEN, name, args);
+  const result = await callTool(ctx ?? context(recorder), GUARD, TOKEN, name, args);
   return { result, recorder };
 }
 
-test('hasConfirm 只认显式 true，其它一律不算确认', () => {
-  assert.equal(hasConfirm({ confirm: true }), true);
-  assert.equal(hasConfirm({ confirm: false }), false);
-  assert.equal(hasConfirm({}), false);
-  assert.equal(hasConfirm({ confirm: 'true' }), false, '字符串 "true" 不等于确认');
-  assert.equal(hasConfirm({ confirm: 1 }), false);
+/** Two-step flow: refuse to obtain a token, then repeat with it. */
+async function confirmThen(name: string, args: Record<string, unknown>, respond?: Parameters<typeof recordingFetch>[0]) {
+  const first = await call(name, args, respond);
+  assert.equal(first.result.ok, false, `第一步应被拒绝：${JSON.stringify(first.result)}`);
+  const details = (first.result as { error: { details?: { confirmationToken?: string } } }).error.details;
+  const token = details?.confirmationToken;
+  assert.ok(token && typeof token === 'string', '拒绝时必须签发 confirmationToken');
+  const second = await call(name, { ...args, confirm: token }, respond);
+  return { token, ...second };
+}
+
+test('confirm: true 不再放行——只认服务端签发的令牌（#368）', async () => {
+  const { result, recorder } = await call('zhiying_project_delete', { id: 'p1', confirm: true }, () => json({ name: '演示项目', storyboard: { scenes: [] } }));
+  assert.equal(result.ok, false, '裸 true 必须被拒绝，否则注入文本可自行授权');
+  assert.ok(!result.ok && result.error.code === 'confirmationRequired');
+  const details = result.error.details as { confirmationToken?: string; reason?: string };
+  assert.ok(details.confirmationToken, '拒绝时要给出可用的令牌，否则合法流程无法完成');
+  assert.match((result as { error: { message: string } }).error.message, /不再放行/);
+  assert.ok(!recorder.calls.some(call_ => call_.method === 'DELETE'), '不得执行删除');
 });
 
 test('confirmationRequired 返回影响面预览，且结构符合契约', () => {
@@ -54,11 +67,12 @@ test('破坏性工具未带 confirm 时只返回预览，绝不发出删除请�
   assert.deepEqual(paths(recorder), ['/api/projects/p1'], '只允许为了生成预览而读取项目');
 });
 
-test('破坏性工具带 confirm: true 时正常执行', async () => {
-  const { result, recorder } = await call('zhiying_project_delete', { id: 'p1', confirm: true }, () => json({}));
-  assert.equal(result.ok, true);
+test('破坏性工具两步确认后才执行，且令牌只对原参数有效', async () => {
+  const { token, result, recorder } = await confirmThen('zhiying_project_delete', { id: 'p1' }, () => json({}));
+  assert.equal(result.ok, true, JSON.stringify(result));
   assert.deepEqual(paths(recorder), ['/api/projects/p1']);
-  assert.equal(recorder.calls[0].method, 'DELETE');
+  assert.equal(recorder.calls.at(-1)?.method, 'DELETE');
+  assert.ok(token.startsWith('v1.'), '令牌应带版本前缀');
 });
 
 test('条件敏感：retry 仅 mode=restart 需要确认', async () => {
@@ -70,8 +84,9 @@ test('条件敏感：retry 仅 mode=restart 需要确认', async () => {
   assert.equal(restart.result.ok, false);
   assert.ok(!restart.result.ok && restart.result.error.code === 'confirmationRequired');
 
-  const confirmed = await call('zhiying_project_retry', { id: 'p1', mode: 'restart', confirm: true });
-  assert.equal(confirmed.result.ok, true);
+  const confirmed = await confirmThen('zhiying_project_retry', { id: 'p1', mode: 'restart' });
+  assert.equal(confirmed.result.ok, true, JSON.stringify(confirmed.result));
+  assert.equal(confirmed.recorder.calls.at(-1)?.method, 'POST');
 });
 
 test('条件敏感：渲染任务 restart 需确认，resume 不需要', async () => {
@@ -103,9 +118,9 @@ test('条件敏感：保存分镜只在删场景/清空时要求确认', async (
   assert.equal(cleared.result.ok, false);
   assert.ok(!cleared.result.ok && /清空 3 个现有场景/.test(cleared.result.error.message));
 
-  // 带确认后可以清空（页面也允许保存空分镜）。
-  const clearedOk = await call('zhiying_storyboard_save', { id: 'p1', storyboard: { scenes: [] }, confirm: true }, current);
-  assert.equal(clearedOk.result.ok, true);
+  // 拿到令牌后可以清空（页面也允许保存空分镜）。
+  const clearedOk = await confirmThen('zhiying_storyboard_save', { id: 'p1', storyboard: { scenes: [] } }, current);
+  assert.equal(clearedOk.result.ok, true, JSON.stringify(clearedOk.result));
   assert.equal(clearedOk.recorder.calls.at(-1)?.method, 'PUT');
 });
 

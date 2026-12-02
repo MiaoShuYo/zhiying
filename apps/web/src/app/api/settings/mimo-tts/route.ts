@@ -7,6 +7,7 @@ import {
   readMimoSettings,
   writeMimoSettings,
 } from '@/lib/mimo-tts';
+import { requireConfirmation } from '@/lib/confirm';
 
 export const runtime = 'nodejs';
 
@@ -30,6 +31,17 @@ export async function PUT(request: Request) {
     const current = await readMimoSettings();
     const defaultProvider = body.defaultProvider === undefined ? current.defaultProvider : body.defaultProvider === 'mimo' ? 'mimo' : body.defaultProvider === 'local' ? 'local' : (() => { throw new MimoSettingsError('默认克隆方案只能是 local 或 mimo'); })();
     const baseUrl = body.baseUrl === undefined ? current.baseUrl : normalizeBaseUrl(body.baseUrl);
+    // #368: changing the outbound destination redirects where the API key and
+    // narration go — confirmed at the execution layer, bound to the exact new
+    // address. apiKey itself never enters the bound parameters (only its hash
+    // of purpose: destination + provider), so no secret material is involved.
+    if (baseUrl !== current.baseUrl || defaultProvider !== current.defaultProvider) {
+      const confirmation = requireConfirmation(request, 'settings.mimo_update', { baseUrl, defaultProvider }, {
+        summary: '更改在线语音服务地址或默认方案（后续请求将把 Key 与旁白发送到该目标）',
+        affected: [baseUrl],
+      });
+      if (!confirmation.ok) return confirmation.response;
+    }
     let apiKey = current.apiKey;
     if (body.apiKey === null || body.apiKey === '') apiKey = '';
     else if (body.apiKey !== undefined) apiKey = assertApiKey(body.apiKey);
