@@ -22,6 +22,7 @@ import {
   deliverStageNotifications,
   markAsked,
   notificationGuidance,
+  notificationTroubleshooting,
   parseSentKeys,
   permissionState,
   readAsked,
@@ -391,4 +392,37 @@ test('[#335-3] a blocked notification is counted as skipped and not marked sent'
   assert.deepEqual(result.delivered, []);
   assert.deepEqual(result.skipped, ['job']);
   assert.deepEqual(readSentKeys(storage), []);
+});
+
+// ─────────────────────────── #369 排查提示 ───────────────────────────
+
+test('[#369] granted 状态给出系统侧排查：通知开关、勿扰/专注助手、站点权限、通知中心', () => {
+  const entries = notificationTroubleshooting('granted');
+  assert.ok(entries.length >= 4, `granted 至少 4 条排查步骤，实际 ${entries.length}`);
+  const text = entries.map(entry => `${entry.title} ${entry.detail}`).join('\n');
+  assert.match(text, /设置 → 系统 → 通知/, '含 Windows 通知设置路径（Win11/Win10 写法兼容）');
+  assert.match(text, /勿扰|焦点助手/, '含勿扰/专注助手定位');
+  assert.match(text, /Edge.*Chrome|Chrome.*Edge|锁形图标|站点/i, '含浏览器站点设置路径');
+  assert.match(text, /通知中心|Win\+N/, '含“进了通知中心没弹横幅”的核对方法');
+  for (const entry of entries) {
+    assert.ok(entry.title.trim() && entry.detail.trim(), '每条步骤都要有标题与可操作细节');
+  }
+});
+
+test('[#369] denied 状态给出浏览器侧恢复步骤；default/unsupported 不给排查（走授权按钮或 guidance）', () => {
+  const denied = notificationTroubleshooting('denied');
+  assert.ok(denied.length >= 1);
+  const deniedText = denied.map(entry => `${entry.title} ${entry.detail}`).join('\n');
+  assert.match(deniedText, /站点|网站设置/, 'denied 先指引浏览器站点设置');
+  assert.match(deniedText, /刷新/, '恢复动作要写明刷新');
+
+  assert.deepEqual(notificationTroubleshooting('default'), [], 'default 走「开启桌面通知」按钮');
+  assert.deepEqual(notificationTroubleshooting('unsupported'), [], 'unsupported 由 guidance 说明，不给无效步骤');
+});
+
+test('[#369] 排查文案不承诺绕过系统限制、不误导为“通知坏了”', () => {
+  const all = [...notificationTroubleshooting('granted'), ...notificationTroubleshooting('denied')].map(entry => `${entry.title} ${entry.detail}`).join('\n');
+  assert.ok(!/绕过|破解|强制弹出/.test(all), '不得承诺绕过系统勿扰');
+  assert.ok(!/任务失败|通知坏了/.test(all), '不得暗示任务受影响');
+  assert.match(all, /任务/, '应说明任务本身不受影响或给出验证方式');
 });
