@@ -24,6 +24,7 @@ import {
   browserStorage,
   markAsked,
   notificationGuidance,
+  notificationTroubleshooting,
   permissionState,
   readAsked,
   requestNotificationPermission,
@@ -404,6 +405,8 @@ export function TaskCenter() {
 
   const projects = [...new Map(payload.tasks.map(task => [task.projectId, task.projectName])).entries()];
   const notificationHint = notificationPermission ? notificationGuidance(notificationPermission, notificationAsked) : null;
+  // #369: 已授权/被拒时给出系统与浏览器侧排查步骤（default 走授权按钮，unsupported 由 guidance 说明）。
+  const troubleshooting = notificationPermission ? notificationTroubleshooting(notificationPermission) : [];
   return (
     <div className="task-center">
       <div className="task-filters">
@@ -430,6 +433,17 @@ export function TaskCenter() {
             : null}
       </div>
       {notificationHint && <p className="muted" role="status">{notificationHint}</p>}
+      {troubleshooting.length > 0 && (
+        <details className="notification-troubleshooting">
+          <summary className="text-button">通知没收到？查看排查步骤</summary>
+          <ul>
+            {troubleshooting.map(entry => (
+              <li key={entry.title}><b>{entry.title}</b>：{entry.detail}</li>
+            ))}
+          </ul>
+          <p className="hint">排查后重新完成一个任务验证；任务进度始终可在本页查看，排查通知不影响任务执行。</p>
+        </details>
+      )}
       {notice && <p className="notice-box">{notice}</p>}
       {error && <p className="error-box">{error}</p>}
       {loading ? <p className="muted">正在读取任务…</p> : payload.tasks.length ? (

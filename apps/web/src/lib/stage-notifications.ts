@@ -132,6 +132,49 @@ export function notificationGuidance(permission: PermissionState, asked: boolean
   return null;
 }
 
+// ---------------------------------------------------------------------------
+// #369: 排查步骤（真机收不到通知时的用户可读指引）
+// ---------------------------------------------------------------------------
+
+export type TroubleshootingEntry = { title: string; detail: string };
+
+/**
+ * 「已授权但收不到」与「被拒绝」两种状态下的排查步骤：先系统侧（真机最常见原因——
+ * Windows 通知总开关/勿扰），再浏览器站点设置。`default` 不需要排查（走授权按钮），
+ * `unsupported` 直接由 guidance 说明。路径按 Win10/11 通用写法，执行者按实际系统版本对照矩阵 F 组验证。
+ */
+export function notificationTroubleshooting(permission: PermissionState): TroubleshootingEntry[] {
+  if (permission === 'unsupported' || permission === 'default') return [];
+  const browserSteps: TroubleshootingEntry = {
+    title: '浏览器站点通知权限',
+    detail: 'Edge：地址栏右侧图标 → 「允许」，或 设置 → Cookie 和网站权限 → 通知；Chrome：地址栏锁形图标 → 网站设置 → 通知。确认本站点不是「阻止」，改完刷新页面。',
+  };
+  if (permission === 'denied') {
+    return [
+      browserSteps,
+      {
+        title: '重新发起授权',
+        detail: '若浏览器里已改为「允许」仍不行，清除本站点数据（浏览器设置 → 隐私 → 网站数据）后刷新，任务中心会重新出现「开启桌面通知」按钮。',
+      },
+    ];
+  }
+  return [
+    {
+      title: 'Windows 系统通知开关',
+      detail: 'Windows 11：设置 → 系统 → 通知；Windows 10：设置 → 系统 → 通知和操作。确认总开关为「开」，并在下方应用列表里允许当前浏览器（或知影）。',
+    },
+    {
+      title: '勿扰 / 专注助手',
+      detail: 'Windows 11：设置 → 系统 → 通知 → 勿扰；Windows 10：设置 → 系统 → 焦点助手。勿扰开启时通知只会进通知中心不弹横幅——关闭勿扰，或把允许优先级列表加入浏览器后重试。',
+    },
+    browserSteps,
+    {
+      title: '确认没有被系统「静音」',
+      detail: '任务完成后打开 Windows 通知中心（Win+N）查看通知是否只是进了列表未弹横幅；若列表里也没有，按前两步检查开关后重新完成一个任务验证。',
+    },
+  ];
+}
+
 export function readAsked(storage: NotificationStorage | null = browserStorage()): boolean {
   try {
     return storage?.getItem(ASKED_STORAGE_KEY) === '1';

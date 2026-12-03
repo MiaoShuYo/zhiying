@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { styles } from '@m2v/styles';
 import type { BrandKit, StyleId } from '@m2v/schema';
 import { brandKitOptionLabel } from '@/lib/brand-kit-ui';
+import { confirmFetch } from '@/lib/confirm-client';
 
 type ProjectRow = { id: string; name: string; status: string; styleId: string; createdAt: string; sceneCount: number; busy: boolean; busyStage: string | null };
 const styleIds: StyleId[] = ['minimal-tech', 'clean-light', 'academic', 'social-short', 'whiteboard'];
@@ -86,7 +87,7 @@ export function Dashboard({ initialProjects }: { initialProjects: ProjectRow[] }
     try {
       const response = manageMode === 'rename'
         ? await fetch(`/api/projects/${manageProject.id}`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: manageName.trim() }) })
-        : await fetch(`/api/projects/${manageProject.id}`, { method: 'DELETE' });
+        : await confirmFetch(`/api/projects/${manageProject.id}`, { method: 'DELETE' });
       const result = response.status === 204 ? null : await response.json();
       if (!response.ok) throw new Error(result?.error ?? (manageMode === 'rename' ? '修改项目失败' : '删除项目失败'));
       setProjects(current => manageMode === 'rename' ? current.map(item => item.id === manageProject.id ? { ...item, name: result.name } : item) : current.filter(item => item.id !== manageProject.id));

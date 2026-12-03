@@ -24,6 +24,8 @@ export function pageRecord(page: ExtractedPage): PageInfo {
 
 export type ExtractionMeta = {
   kind: 'pdf' | 'pptx' | 'markdown' | 'url' | 'text';
+  /** #368: provenance kept at intake — imported material is never trusted instruction. */
+  trust?: 'user' | 'untrusted';
   filename?: string;
   pages?: number;
   ocrPages?: number[];

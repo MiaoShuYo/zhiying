@@ -10,6 +10,8 @@ export { structuredSceneHtml } from './scene-html-builder';
 import { applyPendingBrandSnapshot, consumePendingBrandKitId, readImportSettings, resolveCreationBrandKitId, writeImportSettings } from './brand-kit-pending';
 import { pageBody } from './extraction';
 import type { ExtractionMeta, PageInfo } from './extraction';
+import { trustMarkerLine } from './content-trust';
+import { resolveInsideRoot } from './path-guard';
 import { readLocalLlmConfig } from './local-llm-config';
 import { readLlmConfig } from './llm/config';
 import { createLlmGateway } from './llm/gateway';
@@ -410,7 +412,7 @@ export function buildRegenerateScenePrompt(input: {
   const codeReference = sourceContext.codeBlocks?.length
     ? `\n代码块参考资料：${JSON.stringify({ text: sourceContext.text, strategy: sourceContext.strategy, codeBlocks: sourceContext.codeBlocks })}`
     : '';
-  const reference = `旧场景：${oldScene}\n对应章节参考资料（定位策略：${sourceContext.strategy}）：${sourceNarration(sourceContext.text) || sourceContext.text}${codeReference}${input.table ? `\n原表数据：${JSON.stringify(input.table)}` : ''}${input.related?.length ? `\n相邻章节参考（用于理解当前章节提及的对象）：${JSON.stringify(input.related)}` : ''}\n/no_think`;
+  const reference = `${trustMarkerLine()}\n旧场景：${oldScene}\n对应章节参考资料（定位策略：${sourceContext.strategy}）：${sourceNarration(sourceContext.text) || sourceContext.text}${codeReference}${input.table ? `\n原表数据：${JSON.stringify(input.table)}` : ''}${input.related?.length ? `\n相邻章节参考（用于理解当前章节提及的对象）：${JSON.stringify(input.related)}` : ''}\n/no_think`;
   const chooseType = input.chooseType ?? (scene.type === 'html' || typeof scene.visual.html === 'string');
   // A fixed/optional code scene must follow the same mode selection policy as storyboard generation.
   const modeRule = scene.type === 'code' || chooseType ? CODE_MODE_RULE : '';
@@ -1063,22 +1065,22 @@ async function extractText(file: File | null, rawText: string, projectId: string
     const result = await response.json().catch(() => ({})) as { text?: string; error?: string; detail?: string; pages?: number };
     if (!response.ok || !result.text) throw new Error(result.error ?? result.detail ?? '网页正文提取失败');
     // A web page is still one page; without it the review panel reports 0 pages.
-    return { text: result.text, path: null as string | null, assets: [] as { path: string; name: string }[], meta: { kind: 'url', pages: result.pages ?? 1, extractedAt } };
+    return { text: result.text, path: null as string | null, assets: [] as { path: string; name: string }[], meta: { kind: 'url', trust: 'untrusted', pages: result.pages ?? 1, extractedAt } };
   }
-  if (!file) return { text: rawText, path: null as string | null, assets: [] as { path: string; name: string }[], meta: { kind: 'text', extractedAt } };
+  if (!file) return { text: rawText, path: null as string | null, assets: [] as { path: string; name: string }[], meta: { kind: 'text', trust: 'user', extractedAt } };
   const fileName = file.name.toLowerCase();
   if (fileName.endsWith('.md') || fileName.endsWith('.markdown')) {
     if (file.size > 5 * 1024 * 1024) throw new Error('Markdown 文件不能超过 5 MB');
     const text = normalizeMarkdown((await file.text()).replace(/^\uFEFF/, ''));
     if (!text.trim()) throw new Error('Markdown 文件内容为空');
-    return { text, path: null as string | null, assets: [] as { path: string; name: string }[], meta: { kind: 'markdown', filename: file.name, extractedAt } };
+    return { text, path: null as string | null, assets: [] as { path: string; name: string }[], meta: { kind: 'markdown', trust: 'untrusted', filename: file.name, extractedAt } };
   }
   if (fileName.endsWith('.pptx')) {
     const form = new FormData(); form.set('file', file); form.set('projectId', projectId); form.set('mode', importMode);
     const response = await fetch(`${service}/extract/pptx`, { method: 'POST', body: form, signal: AbortSignal.timeout(180_000) });
     const result = await response.json().catch(() => ({})) as { text?: string; assets?: { path: string; name: string }[]; pages?: number; error?: string; detail?: string };
     if (!response.ok || !result.text) throw new Error(result.error ?? result.detail ?? 'PPTX 解析失败');
-    return { text: result.text, path: null as string | null, assets: result.assets ?? [], meta: { kind: 'pptx', filename: file.name, pages: result.pages, extractedAt } };
+    return { text: result.text, path: null as string | null, assets: result.assets ?? [], meta: { kind: 'pptx', trust: 'untrusted', filename: file.name, pages: result.pages, extractedAt } };
   }
   if (!fileName.endsWith('.pdf')) throw new Error('目前支持 PDF、PPTX、Markdown 文件或直接输入文本');
   const form = new FormData(); form.set('file', file);
@@ -1088,7 +1090,7 @@ async function extractText(file: File | null, rawText: string, projectId: string
     responseReceived = true;
     const result = await response.json().catch(() => ({})) as { text?: string; detail?: string; pages?: number; ocrPages?: number[]; failedPages?: { page: number; error: string }[]; pageInfo?: PageInfo[] };
     if (!response.ok) throw new Error(result.detail ?? 'PDF 解析失败');
-    if (result.text?.trim()) return { text: result.text, path: null, assets: [] as { path: string; name: string }[], meta: { kind: 'pdf' as const, filename: file.name, pages: result.pages, ocrPages: result.ocrPages, failedPages: result.failedPages, pageInfo: result.pageInfo, extractedAt } };
+    if (result.text?.trim()) return { text: result.text, path: null, assets: [] as { path: string; name: string }[], meta: { kind: 'pdf' as const, trust: 'untrusted', filename: file.name, pages: result.pages, ocrPages: result.ocrPages, failedPages: result.failedPages, pageInfo: result.pageInfo, extractedAt } };
     throw new Error('此 PDF 未检测到可选中的文本。请在环境自检中检查 OCR 依赖，或粘贴识别后的文字。');
   } catch (error) {
     if (responseReceived && error instanceof Error) throw error;
@@ -1113,18 +1115,18 @@ export function buildStoryboardPrompt(title: string, chapters: Chapter[], genera
     };
   });
   if (narrationOnly) {
-    return `为知识视频生成表格章节旁白。输入包含 ${chapters.length} 个章节，必须按顺序每章只生成一个 JSON 对象。只返回 {"scenes":[{"narration":"..."}]}，不要 Markdown；每个对象只包含 narration，不得输出 type、visual、headers、rows 或表格副本。表格由系统原样渲染。${NARRATION_RULE}${TABLE_NARRATION_RULE}主题：${title}\n章节资料：${JSON.stringify(chapterInput)}\n/no_think`;
+    return `为知识视频生成表格章节旁白。输入包含 ${chapters.length} 个章节，必须按顺序每章只生成一个 JSON 对象。只返回 {"scenes":[{"narration":"..."}]}，不要 Markdown；每个对象只包含 narration，不得输出 type、visual、headers、rows 或表格副本。表格由系统原样渲染。${NARRATION_RULE}${TABLE_NARRATION_RULE}主题：${title}\n${trustMarkerLine()}\n章节资料：${JSON.stringify(chapterInput)}\n/no_think`;
   }
   const htmlDesignBrief = generationMode === 'html' ? 'HTML 是画面渲染方式，不是场景语义类型。必须按内容选择真实场景类型并输出对应的结构化 visual 数据；不要输出 HTML 字符串，画面 HTML 会由系统生成。充分覆盖关键概念、关系、步骤、证据和结论，不要压缩成少数标签，也不要捏造资料没有的事实。' : '';
   const codeRule = hasCodeBlocks
     ? `章节资料含 codeBlocks 时：当代码对理解核心内容重要，可选择 type=code，此时 visual.code 必须逐字取自输入 codeBlocks（不得改写、补全、优化或创造源码），可另给 language、filename 与 mode；beats 最多 10 个，每个 beats[].lines 为 1 起始的代码行号（不得重复或超出该段代码行数），label 简短，narrationText 用于旁白时间对齐；narration 不朗读、不复述整段源码。代码只是附带示例时仍可选择 text/bullets/chart。${CODE_MODE_RULE}`
     : '';
-  return `${htmlDesignBrief}${codeRule}按输入顺序每章生成一个知识视频分镜。只返回 JSON {"scenes":[...]}；每项只含 type,narration,visual，不含 id/title/duration，visual 遵守 JSON Schema。${NARRATION_RULE}${VISUAL_RULE}有 markdownTable 时，${TABLE_NARRATION_RULE}清单逐项保留，有演讲者备注时优先参考。主题：${title}\n章节资料：${JSON.stringify(chapterInput)}\n/no_think`;
+  return `${htmlDesignBrief}${codeRule}按输入顺序每章生成一个知识视频分镜。只返回 JSON {"scenes":[...]}；每项只含 type,narration,visual，不含 id/title/duration，visual 遵守 JSON Schema。${NARRATION_RULE}${VISUAL_RULE}有 markdownTable 时，${TABLE_NARRATION_RULE}清单逐项保留，有演讲者备注时优先参考。主题：${title}\n${trustMarkerLine()}\n章节资料：${JSON.stringify(chapterInput)}\n/no_think`;
 }
 
 export function buildPreserveNarrationPrompt(title: string, chapters: Chapter[]): string {
   const chapterInput = chapters.map((chapter, index) => ({ order: index + 1, title: chapter.title, content: modelChapterExcerpt(chapter).text }));
-  return `为保留原始幻灯片画面的知识视频生成口播旁白。输入包含 ${chapters.length} 页，必须按输入顺序每页生成且仅生成一段旁白。只返回 JSON {"scenes":[{"narration":"..."}]}，每项严格只包含 narration；不要输出 type、visual、id、title、duration、画面建议或 Markdown。每段旁白应适合直接口播，准确覆盖本页重点，优先遵循演讲者备注，页面正文作为补充；不朗读页码、模板噪声、页眉页脚。只使用资料中的事实，不补造内容；控制在 80 到 180 个汉字。主题：${title}\n幻灯片资料：${JSON.stringify(chapterInput)}\n/no_think`;
+  return `为保留原始幻灯片画面的知识视频生成口播旁白。输入包含 ${chapters.length} 页，必须按输入顺序每页生成且仅生成一段旁白。只返回 JSON {"scenes":[{"narration":"..."}]}，每项严格只包含 narration；不要输出 type、visual、id、title、duration、画面建议或 Markdown。每段旁白应适合直接口播，准确覆盖本页重点，优先遵循演讲者备注，页面正文作为补充；不朗读页码、模板噪声、页眉页脚。只使用资料中的事实，不补造内容；控制在 80 到 180 个汉字。主题：${title}\n${trustMarkerLine()}\n幻灯片资料：${JSON.stringify(chapterInput)}\n/no_think`;
 }
 
 export function buildPreserveNarrationRequestPayload(title: string, chapters: Chapter[], model = readLocalLlmConfig().model) {
@@ -1429,7 +1431,8 @@ async function runProject(projectId: string, startAt: ProjectStage, preferLocalA
     if (startAt === 'extracting') {
       let sourceFile: File | null = null;
       if (current.sourcePath) {
-        const sourcePath = resolve(process.cwd(), '../..', current.sourcePath);
+        // #368: sourcePath is stored data; reading it may not climb outside the repo.
+        const sourcePath = resolveInsideRoot(resolve(process.cwd(), '../..'), current.sourcePath, 'source.read');
         const bytes = await readFile(sourcePath);
         const fileName = basename(sourcePath);
         sourceFile = new File([new Uint8Array(bytes)], fileName, { type: fileName.endsWith('.pdf') ? 'application/pdf' : fileName.endsWith('.pptx') ? 'application/vnd.openxmlformats-officedocument.presentationml.presentation' : 'text/markdown' });

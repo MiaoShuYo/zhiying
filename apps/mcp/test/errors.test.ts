@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { ApiClient } from '../src/api.js';
+import { ApiClient, CONFIRMATION_HEADER } from '../src/api.js';
 import { LONG_TIMEOUT_MS, resolveTimeoutMs } from '../src/config.js';
 import { ERROR_CODES } from '../src/result.js';
 import { json, recordingFetch } from './helpers.js';
@@ -135,6 +135,80 @@ test('任何错误消息里都不会出现令牌', async () => {
   });
   const failed = await leaky.request('GET', '/api/tasks');
   assert.ok(!failed.ok && !failed.error.message.includes(SECRET));
+});
+
+test('409 confirmation_required 自动带 x-confirmation 重试一次', async () => {
+  const token = 'v1.web-issued-token';
+  let round = 0;
+  const recorder = recordingFetch(() => {
+    round += 1;
+    if (round === 1) {
+      return json({ error: '删除项目需要确认', code: 'confirmation_required', reason: 'missing', operation: 'project.delete', confirmationToken: token, expiresAt: Date.now() + 600_000 }, 409);
+    }
+    return json({ ok: true, deleted: true });
+  });
+
+  const client = new ApiClient('http://127.0.0.1:3000', 5_000, SECRET, recorder.fetchImpl);
+  const result = await client.request('DELETE', '/api/projects/p1', { json: { id: 'p1' } });
+
+  assert.equal(result.ok, true, JSON.stringify(result));
+  assert.equal(recorder.calls.length, 2, '应当恰好重试一次');
+  assert.equal(recorder.calls[0]!.headers[CONFIRMATION_HEADER], undefined, '首次请求不带确认头');
+  assert.equal(recorder.calls[1]!.headers[CONFIRMATION_HEADER], token, '重试必须原样带上服务端签发的令牌');
+  assert.equal(recorder.calls[1]!.body, recorder.calls[0]!.body, '重试必须回放完全相同的请求体');
+  assert.equal(recorder.calls[1]!.method, 'DELETE');
+  assert.equal(recorder.calls[1]!.url, recorder.calls[0]!.url);
+});
+
+test('重试仍被拒时只重试一次并如实报错（reason/operation 透出）', async () => {
+  const recorder = recordingFetch(() =>
+    json({ error: '确认凭据已被使用过', code: 'confirmation_required', reason: 'replayed', operation: 'project.delete', confirmationToken: 'v1.stale' }, 409));
+
+  const client = new ApiClient('http://127.0.0.1:3000', 5_000, SECRET, recorder.fetchImpl);
+  const result = await client.request('DELETE', '/api/projects/p1', { json: { id: 'p1' } });
+
+  assert.equal(result.ok, false);
+  assert.ok(!result.ok);
+  assert.equal(result.error.code, ERROR_CODES.httpError);
+  assert.equal(result.error.details?.serverCode, 'confirmation_required');
+  assert.equal(result.error.details?.reason, 'replayed');
+  assert.equal(result.error.details?.operation, 'project.delete');
+  assert.equal(result.error.details?.status, 409);
+  assert.match(result.error.message, /已被使用过/);
+  assert.equal(recorder.calls.length, 2, '不得无限重试');
+});
+
+test('普通 409（非法状态转换/锁冲突）不触发重试', async () => {
+  const recorder = recordingFetch(() => json({ ok: false, error: '任务当前状态为「completed」，不能取消', code: 'invalid_transition' }, 409));
+  const client = new ApiClient('http://127.0.0.1:3000', 5_000, SECRET, recorder.fetchImpl);
+  const result = await client.request('POST', '/api/jobs/j1/cancel');
+
+  assert.equal(result.ok, false);
+  assert.ok(!result.ok);
+  assert.equal(result.error.details?.serverCode, 'invalid_transition');
+  assert.equal(result.error.details?.reason, undefined, '普通 409 没有确认语义');
+  assert.equal(recorder.calls.length, 1, '没有 confirmationToken 就绝不重试');
+  assert.equal(recorder.calls[0]!.headers[CONFIRMATION_HEADER], undefined);
+});
+
+test('409 有 code 但缺 confirmationToken 时不重试', async () => {
+  const recorder = recordingFetch(() => json({ error: '项目有正在运行的任务', code: 'confirmation_required' }, 409));
+  const client = new ApiClient('http://127.0.0.1:3000', 5_000, SECRET, recorder.fetchImpl);
+  const result = await client.request('DELETE', '/api/projects/p1');
+
+  assert.equal(result.ok, false);
+  assert.equal(recorder.calls.length, 1, '缺令牌无法重试，只报一次');
+  assert.ok(!result.ok && result.error.details?.serverCode === 'confirmation_required');
+});
+
+test('2xx 成功路径不受影响：不会凭空多发一次请求', async () => {
+  const recorder = recordingFetch(() => json({ ok: true, job: { id: 'j1' } }, 200));
+  const client = new ApiClient('http://127.0.0.1:3000', 5_000, SECRET, recorder.fetchImpl);
+  const result = await client.request('POST', '/api/jobs/j1/pause', { json: {} });
+
+  assert.equal(result.ok, true);
+  assert.equal(recorder.calls.length, 1);
+  assert.equal(recorder.calls[0]!.headers[CONFIRMATION_HEADER], undefined);
 });
 
 test('2xx 但上游自报 ok:false 时不得误报成功', async () => {

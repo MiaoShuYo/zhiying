@@ -9,6 +9,7 @@ import { DraftNumberInput } from './draft-number-input';
 import { StructureReview } from './source-structure';
 import { normalizePageInfo, type ExtractionMeta, type PageInfo } from '@/lib/extraction';
 import { SnapshotVerifier, StoragePanel } from './maintenance-panel';
+import { confirmFetch } from '@/lib/confirm-client';
 import type { VisualQaFinding, VisualQaRenderEvidence } from '@m2v/schema';
 
 type Asset = { path: string; name: string; displayName?: string; kind?: string; attribution?: string; license?: string; licenseUrl?: string; sourceUrl?: string; licenseClass?: string; requiresAttribution?: boolean; warnings?: string[] };
@@ -188,7 +189,7 @@ export const licenseLabels: Record<string, string> = { 'public-domain': '公有�
   function updateSoundSettings(patch: Partial<NonNullable<Storyboard['soundEffects']>>) { onChange({ ...board, soundEffects: { ...soundSettings, ...patch } }); }
   async function loadSnapshots() { setSnapshots(await json(await fetch(`/api/projects/${id}/backups`))); }
   async function backup(action: string, extra: object = {}) {
-    await saved(); const result = await json(await fetch(`/api/projects/${id}/backups`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action, ...extra }) }));
+    await saved(); const result = await json(await confirmFetch(`/api/projects/${id}/backups`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action, ...extra }) }));
     if (result.id) location.assign(`/project/${result.id}`); else { await loadSnapshots(); if (action === 'download') location.assign(`/api/projects/${id}/backups?download=${result.snapshotId}`); }
   }
   const warnings = storyboardWarnings(board);
@@ -496,7 +497,7 @@ export function RestoreProject() {
   async function submit(file: File) {
     setBusy(true); setFailure(null);
     try {
-      const response = await fetch('/api/backups/restore', { method: 'POST', headers: { 'content-type': 'application/octet-stream' }, body: file });
+      const response = await confirmFetch('/api/backups/restore', { method: 'POST', headers: { 'content-type': 'application/octet-stream' }, body: file });
       if (!response.ok) {
         const data = await response.json().catch(() => ({})) as { error?: string; step?: string; missing?: string[] };
         setFailure({ step: data.step ?? '', message: data.error ?? '恢复失败', missing: data.missing ?? [] });

@@ -5,6 +5,8 @@
  */
 import { findLlmModel, findLlmProvider, parseLlmTask, readLlmConfig, resolveLlmCapabilities, resolveLlmModelRef } from './config';
 import { createOllamaAdapter } from './ollama-adapter';
+import { assertMessagesTrustworthy, LlmTrustError } from '../content-trust';
+import { auditEvent } from '../audit';
 import type { LlmAdapter, LlmCapability, LlmConfig, LlmGateway, LlmGenerateInput, LlmProviderType, LlmResult } from './types';
 
 export type LlmGatewayDeps = { fetch?: typeof fetch };
@@ -22,6 +24,16 @@ export function createLlmGateway(config: LlmConfig = readLlmConfig(), deps: LlmG
   ]);
   return {
     async generate<T = unknown>(input: LlmGenerateInput): Promise<LlmResult<T>> {
+      // #368 execution-layer check: external material may only travel as user
+      // data; a system-role message carrying an untrusted block never leaves.
+      try {
+        assertMessagesTrustworthy(input.messages);
+      } catch (error) {
+        if (error instanceof LlmTrustError) {
+          auditEvent({ operation: `llm.generate:${input.task}`, decision: 'llm_request_rejected', reason: error.code, source: 'llm-gateway' });
+        }
+        throw error;
+      }
       const task = parseLlmTask(input.task);
       const modelRef = resolveLlmModelRef(config, input.model);
       const provider = findLlmProvider(config, modelRef.providerId);

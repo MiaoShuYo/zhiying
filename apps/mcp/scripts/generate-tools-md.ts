@@ -53,7 +53,7 @@ function render(): string {
   }
 
   lines.push('');
-  lines.push(`> 敏感列含义：**是** = 必须传 \`confirm: true\` 才执行；**条件** = 仅在特定参数下需要确认（见工具描述）；否 = 普通操作。`);
+  lines.push(`> 敏感列含义：**是** = 破坏性操作，需两步确认（先取 \`confirmationToken\` 再回传，见 §4）；**条件** = 仅在特定参数下需要确认（见工具描述）；否 = 普通操作。`);
   lines.push(`> 路由列标注 **URL，不拉流** 的工具只返回下载地址、不请求资源体；**JSON + URL** 表示先走 JSON 探测（保留 404/409/过期语义）再附上下载地址。`);
   lines.push(`> 上表由 \`pnpm --filter @m2v/mcp tools:md\` 从 \`src/registry.ts\` 生成，请勿手工编辑表格内容。`);
   return lines.join('\n');

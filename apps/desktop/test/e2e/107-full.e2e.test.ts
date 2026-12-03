@@ -20,9 +20,10 @@ import { makeManifest, makeHttpEntry } from '../_helpers/fixtures';
 import { deterministicBytes } from '../_helpers/fsx';
 import { loadInstallConfig, resolveInstallLayout, writeInstallConfig } from '../../src/install-layout';
 import { writeFakeServiceScript } from '../_helpers/fake-service';
-import { readPeInfo, spawnVisible, waitForChildWindow, captureWindowScreenshot, closeMainWindow, answerInnoExitDialog, createStagingDir, removeStagingDir } from '../_helpers/gui';
+import { readPeInfo, readExeVersionInfo, spawnVisible, waitForChildWindow, captureWindowScreenshot, closeMainWindow, answerInnoExitDialog, createStagingDir, removeStagingDir } from '../_helpers/gui';
 import { installWithInno, uninstallWithInno, innoArtifactReady, readInnoReleaseInfo, stageInnoSetup, cleanupInnoTestState } from '../_helpers/inno';
 import { findUninstallEntriesForInstallLocation, deleteUninstallEntry } from '../_helpers/registry';
+import { productVersionPattern } from '../_helpers/dist-version';
 
 const BUILD_DESKTOP = path.join(REPO_ROOT, 'scripts', 'build-desktop.mjs');
 const BUILD_INSTALLER = path.join(REPO_ROOT, 'scripts', 'build-installer.mjs');
@@ -716,8 +717,21 @@ test('[#107-7] E2E 构建不改变 dist/ 发布产物（运行期间 sha256 不�
   // 内部一致性（任何框架/重建都应满足）
   assert.equal(releaseInfo.setup?.sha256, current, 'release-info.setup.sha256 与发布产物不一致');
   assert.equal(releaseInfo.setup?.sizeBytes, fs.statSync(distExe).size, 'release-info.setup.sizeBytes 与实际文件不一致');
-  assert.equal(releaseInfo.version, '1.8.0');
-  if (releaseInfo.assemblyVersion !== undefined) assert.equal(releaseInfo.assemblyVersion, '1.8.0.0');
+  // 版本动态锚点（#423）：不与写死的版本串比较，改为断言各自独立写入的产物彼此一致——
+  // release-info.version ↔ 版本化目录名 ↔ Setup.exe PE FileVersion/assemblyVersion。
+  const version = releaseInfo.version;
+  assert.ok(version, 'release-info 缺少 version 字段');
+  const desktopRoot = path.join(REPO_ROOT, 'dist', 'desktop');
+  const productDirs = fs.existsSync(desktopRoot) ? fs.readdirSync(desktopRoot) : [];
+  assert.ok(
+    productDirs.includes(`Zhiying-${version}-lite`),
+    `版本化运行目录与 release-info.version 不一致：期望 Zhiying-${version}-lite，实际 ${productDirs.join(', ') || '（无）'}`,
+  );
+  const peVersion = readExeVersionInfo(distExe);
+  assert.match(peVersion.fileVersion ?? '', productVersionPattern(version), `Setup.exe FileVersion 应为 ${version}.x: ${peVersion.fileVersion}`);
+  if (releaseInfo.assemblyVersion !== undefined) {
+    assert.match(releaseInfo.assemblyVersion, productVersionPattern(version), `release-info.assemblyVersion 应为 ${version} 起的四段版本: ${releaseInfo.assemblyVersion}`);
+  }
   // E2E 运行期间不得改 dist
   if (state.distSetupSha && state.distSetupSha !== current) {
     assert.fail(`E2E 运行期间 dist/Zhiying-Setup.exe 发生变化: ${state.distSetupSha} -> ${current}`);

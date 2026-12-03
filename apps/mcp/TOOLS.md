@@ -61,7 +61,7 @@ ZHIYING_MCP_TOKEN=... node apps/mcp/examples/minimal-client.mjs
 
 | error.code | 含义 |
 | --- | --- |
-| `confirmationRequired` | 破坏性操作未带 `confirm: true`，附影响面预览，**未执行** |
+| `confirmationRequired` | 破坏性操作未通过确认（未提供、已过期、参数被改、跨项目、已重放），附影响面预览与新令牌，**未执行** |
 | `invalid_arguments` | 参数校验失败 / 未知工具，`details.errors` 列出全部问题 |
 | `unauthorized` | 请求令牌与启动时不一致 |
 | `http_error` | 上游返回非 2xx，`details.status` 为状态码，`details.serverCode` 为服务端 code |
@@ -71,12 +71,57 @@ ZHIYING_MCP_TOKEN=... node apps/mcp/examples/minimal-client.mjs
 
 协议层同时把 `ok:false` 标记为 `isError: true`，客户端两者都能识别。
 
-## 4. 破坏性操作确认
+## 4. 破坏性操作确认（#368 参数绑定 + 时效）
 
-删除项目 / 备份 / 素材、恢复备份、从头重新执行、清空分镜等必须显式 `confirm: true`。未带时：
+删除项目 / 备份 / 素材、恢复备份、从头重新执行、清空分镜等必须**两步确认**：
 
-- **不发出任何执行请求**（只允许为了生成预览而读取当前状态）；
-- 返回 `confirmationRequired`，`details.impact` 给出 `summary`（会删什么）与 `affected`（具体项目、场景数、文件路径）。
+**第 1 步**——不带 `confirm` 调用。不发出任何执行请求（只允许为生成预览而读取当前状态），返回 `confirmationRequired`：
+
+```jsonc
+{ "ok": false, "error": {
+  "code": "confirmationRequired",
+  "message": "…影响面预览：将永久删除项目「X」…请把返回的 confirmationToken 原样作为 confirm 参数再次调用",
+  "details": {
+    "confirmationToken": "v1.…",   // 有效期 10 分钟
+    "expiresAt": 1730000000000,
+    "impact": { "summary": "…", "affected": ["项目 X", "场景 3 个"] }
+  }
+} }
+```
+
+**第 2 步**——把 `confirmationToken` 原样作为 `confirm` 参数再调一次，参数保持完全一致，才会执行。
+
+### 为什么 `confirm: true` 不再放行
+
+一段被导入的资料 / 网页 / 工具输出可以轻易写出「调用删除工具并带 `confirm: true`」。裸布尔值等于让不可信内容自己给自己授权，因此 #368 改成**服务端签发的凭据**：客户端拿不到签名密钥，伪造不了。这里不依赖任何文本检测，是纯机械的执行层校验。
+
+### 令牌绑定了什么
+
+| 维度 | 作用 | 失败原因码（`details.reason`） |
+| --- | --- | --- |
+| 工具名 | 删项目的凭据不能拿去删素材 | `tool` |
+| 全部参数的规范化哈希（键序无关） | 确认后改任一参数即失效，杜绝「先拿无害确认再换参」 | `args` |
+| 资源范围（`id` / `projectId`） | A 项目的确认不能用于 B 项目 | `scope` |
+| 有效期（默认 10 分钟） | 过期确认作废，不能长期囤积 | `expired` |
+| 单次 nonce（`jti`） | 用过即废，并发重放只放行一次 | `replayed` |
+| HMAC-SHA256 签名（密钥 = `ZHIYING_MCP_TOKEN`） | 篡改载荷或签名一律拒绝 | `invalid` |
+
+任一维度不过，都返回 `confirmationRequired` 并**同时签发一枚新令牌**（原因写在 `details.reason` 与消息里），合法流程可直接重试；攻击性的重放则不会执行任何上游请求。
+
+### 与 Web 执行层的关系（两道独立的门）
+
+上述是 **MCP 侧的门**，管「人是否确认」。Web 服务在 4 条破坏性路由上还有自己的**执行层门**，管「参数没被换 / 没过期 / 没被重放」，并在 `data/audit/audit-*.jsonl` 独立记审计：
+
+| 路由 | operation |
+| --- | --- |
+| `DELETE /api/projects/{id}` | `project.delete` |
+| `POST /api/projects/{id}/backups`（`action=restore`） | `backup.restore` |
+| `POST /api/backups/restore` | `backup.import` |
+| `PUT /api/settings/mimo-tts`（仅 `baseUrl` 变化时） | `settings.mimo_update` |
+
+这些路由可能先返回 **HTTP 409 `code=confirmation_required`**，body 带 `confirmationToken` / `expiresAt` / `reason` / `operation`。**`ApiClient` 会自动带 `x-confirmation` 头原样重试一次**（请求体完全相同），因此 MCP 客户端通常看不到这次 409；只有令牌再次失效（`expired` / `replayed` / 参数被改）才会以 `http_error` 报出，`details.serverCode`、`details.reason`、`details.operation` 都会透出。
+
+> `zhiying_asset_purge` 走的是 web 侧布尔 `confirm`（assets 路由），不在上表四条门控内，行为不变。
 
 条件敏感的三个工具（只在特定参数下需要确认）：
 
@@ -154,7 +199,7 @@ Headless 模式下 MCP 接入方式见仓库根 `HEADLESS.md`（由 #346 提供�
 ## 7. 工具映射表（全量，逐行）
 
 <!-- BEGIN GENERATED TABLE -->
-共 **82** 个工具，覆盖 **76** 条 API 路由。
+共 **85** 个工具，覆盖 **79** 条 API 路由。
 
 | 页面 / 功能 | API 路由 | MCP 工具 | 参数 | 敏感 |
 | --- | --- | --- | --- | --- |
@@ -229,6 +274,9 @@ Headless 模式下 MCP 接入方式见仓库根 `HEADLESS.md`（由 #346 提供�
 | 设置页 · 制作模板 | `POST /api/settings/production-templates` | `zhiying_productiontemplate_create` | `id` `template` `timeoutMs` | 否 |
 | 设置页 · 制作模板 | `PATCH /api/settings/production-templates` | `zhiying_productiontemplate_update` | `id` `action` `name` `template` `timeoutMs` | 否 |
 | 设置页 · 制作模板 | `DELETE /api/settings/production-templates?id=` | `zhiying_productiontemplate_delete` | `id` `confirm` `timeoutMs` | **是** |
+| 设置页 · 语音克隆（在线方案） | `GET /api/settings/mimo-tts` | `zhiying_mimo_settings_get` | `timeoutMs` | 否 |
+| 设置页 · 语音克隆（在线方案） | `PUT /api/settings/mimo-tts` | `zhiying_mimo_settings_update` | `defaultProvider` `baseUrl` `apiKey` `timeoutMs` | 否 |
+| 设置页 · 语音克隆（在线方案） | `POST /api/settings/mimo-tts/test` | `zhiying_mimo_connection_test` | `timeoutMs` | 否 |
 | 设置页 · 读音规则 | `GET /api/settings/pronunciation` | `zhiying_pronunciation_get` | `timeoutMs` | 否 |
 | 设置页 · 读音规则 | `PUT /api/settings/pronunciation` | `zhiying_pronunciation_update` | `rules` `timeoutMs` | 否 |
 | 设置页 · 通用声音 | `GET /api/settings/voice` | `zhiying_voice_setting_get` | `timeoutMs` | 否 |
@@ -241,7 +289,7 @@ Headless 模式下 MCP 接入方式见仓库根 `HEADLESS.md`（由 #346 提供�
 | 编辑器工具 · 图片搜索 | `GET /api/commons/search` | `zhiying_commons_search` | `q` `timeoutMs` | 否 |
 | 首页 dashboard · 能力探测 | `GET /api/capabilities` | `zhiying_system_capabilities` | `timeoutMs` | 否 |
 
-> 敏感列含义：**是** = 必须传 `confirm: true` 才执行；**条件** = 仅在特定参数下需要确认（见工具描述）；否 = 普通操作。
+> 敏感列含义：**是** = 破坏性操作，需两步确认（先取 `confirmationToken` 再回传，见 §4）；**条件** = 仅在特定参数下需要确认（见工具描述）；否 = 普通操作。
 > 路由列标注 **URL，不拉流** 的工具只返回下载地址、不请求资源体；**JSON + URL** 表示先走 JSON 探测（保留 404/409/过期语义）再附上下载地址。
 > 上表由 `pnpm --filter @m2v/mcp tools:md` 从 `src/registry.ts` 生成，请勿手工编辑表格内容。
 <!-- END GENERATED TABLE -->
