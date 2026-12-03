@@ -22,14 +22,14 @@ test('invalid aspect ratios, empty names and unknown transitions are rejected', 
   assert.throws(() => preset({ aspectRatio: '1:1' }));
   assert.throws(() => preset({ name: '   ' }), '空白名称不能保存');
   assert.throws(() => preset({ name: 'x'.repeat(41) }), '名称最长 40 字');
-  assert.throws(() => preset({ transition: 'slide' }));
+  assert.throws(() => preset({ transition: 'warp' }), '未知转场不能保存');
   assert.throws(() => preset({ renderPreset: 'high' }));
   assert.throws(() => preset({ subtitles: { fontSize: 12 } }), '字幕字号有下限');
 });
 
 test('presetBoardPatch only carries delivery settings', () => {
   const patch = presetBoardPatch(preset({ intro: { enabled: true, title: '片头' }, transition: 'fade' }));
-  assert.deepEqual(Object.keys(patch).sort(), ['aspectRatio', 'intro', 'outro', 'subtitles', 'transition']);
+  assert.deepEqual(Object.keys(patch).sort(), ['aspectRatio', 'intro', 'outro', 'subtitles', 'transition', 'transitionDuration']);
   assert.equal(patch.aspectRatio, '9:16');
   assert.equal(patch.transition, 'fade');
   assert.equal(patch.intro?.title, '片头');

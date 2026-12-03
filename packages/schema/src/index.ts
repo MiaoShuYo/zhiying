@@ -70,9 +70,9 @@ const BaseSceneSchema = z.object({
   subtitleCues: z.array(SubtitleCueSchema).max(60).optional(),
   sourcePage: z.number().int().min(1).optional(),
   sourceRef: SceneSourceRefSchema.optional(),
-  visual: z.record(z.unknown()).default({}),
+  visual: z.record(z.string(), z.unknown()).default({}),
   animation: z.string().optional(),
-  styleOverride: z.record(z.unknown()).optional(),
+  styleOverride: z.record(z.string(), z.unknown()).optional(),
   /** Bounded renderer scale applied only by a reversible visual-overflow repair. */
   visualFitScale: z.number().min(0.78).max(1).optional(),
   /** Automatic QA may persist a static-motion fallback without changing source content. */

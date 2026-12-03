@@ -6,3 +6,22 @@ allowBuilds:
   '@prisma/engines': true
   esbuild: true
   prisma: true
+# V1.9.4 依赖升级专项（#424 供应链）：把传递依赖钉到修复 advisory 的最小跨度版本。
+# 逐条对应 scripts/supply-chain.mjs scan 的 critical/high；升级跨度与理由见 issue #469。
+overrides:
+  # critical：Windows 批文件命令注入（MCP SDK / execa@5 链上），7.0.6 -> 7.1.0
+  cross-spawn: ^7.1.0
+  # high ×2 + moderate ×2：sourceMappingURL 任意文件读取（next 内嵌 8.4.31），升到 >=8.5.23
+  postcss: ^8.5.23
+  # high：无界自动 pong 内存耗尽（@remotion/renderer），8.x 内兼容
+  ws: ^8.23.0
+  # high：递归对象图栈耗尽（@prisma/config），7 -> 8 major，用 prisma CLI 实测兜底
+  deepmerge-ts: ^8.0.2
+  # high：Schema.TemplateLiteral ReDoS（@prisma/config），3.21 -> 3.22+，不跨 major
+  effect: ^3.22.1
+  # moderate：sourcemap sourcesContent 泄露（terser-webpack-plugin 链）
+  terser: ^5.51.3
+  # moderate/low ×4：URI 伪 scheme/host 混淆（ajv 链），3.1.8 -> 3.1.9，不跨 major
+  fast-uri: ^3.1.9
+  # high：超大约束集合内存耗尽（全仓统一到修复版；schema/web 直依赖同步 ^4.6.7）
+  zod: ^4.6.7

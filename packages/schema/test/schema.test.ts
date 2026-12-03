@@ -44,8 +44,9 @@ test('validates timeline and math scenes', () => {
 
 test('keeps dense text legible on both canvases and stacks portrait layouts', () => {
   const dense = SceneSchema.parse({ id: 'dense', type: 'title', title: '密集', narration: '正文'.repeat(400) });
-  assert.equal(layoutMetrics(dense, true).density, .85);
-  assert.equal(layoutMetrics(dense, false).density, .85);
+  // 超出可读性预算的场景保留作者字号（density=1），由密度诊断/分步显示接管，不再压缩到 0.85。
+  assert.equal(layoutMetrics(dense, true).density, 1);
+  assert.equal(layoutMetrics(dense, false).density, 1);
   assert.ok(layoutMetrics(dense, true).warnings.length > 0);
   const medium = SceneSchema.parse({ id: 'medium', type: 'title', title: '中等', narration: '正文'.repeat(200) });
   assert.equal(layoutMetrics(medium, false).density, 1);
