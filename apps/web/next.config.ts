@@ -1,5 +1,7 @@
 import type { NextConfig } from 'next';
 const nextConfig: NextConfig = {
+  // #470 full profile：安装包需要可移植的服务端产物（Chief 23:0x 正式下令）。
+  output: 'standalone',
   transpilePackages: ['@m2v/schema', '@m2v/styles', '@m2v/video'],
   webpack(config, { nextRuntime }) {
     if (nextRuntime === 'edge') {
