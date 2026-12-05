@@ -1,0 +1,223 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://zhiying.local/schemas/v1.9.4/dryrun-plan.json",
+  "title": "知影 DryRun 执行计划",
+  "description": "#370 通用 DryRun 计划契约（Web 与 MCP 共用）。权威定义见 doc/V1.9.4_370_dryrun_design.md；任何字段变更必须同步 planContractVersion 与 CHANGELOG。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "planContractVersion",
+    "fingerprint",
+    "issuedAt",
+    "expiresAt",
+    "workflow",
+    "inputs",
+    "stateDigest",
+    "steps",
+    "diagnostics",
+    "sideEffectFree",
+    "maxCapability"
+  ],
+  "properties": {
+    "planContractVersion": {
+      "type": "string",
+      "pattern": "^\\d+\\.\\d+\\.\\d+$",
+      "description": "计划 schema 版本，独立于工具契约 contractVersion"
+    },
+    "fingerprint": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "description": "计划指纹：sha256(排序后的执行语义字段)，确认执行时必须回传且一致"
+    },
+    "issuedAt": { "type": "string", "format": "date-time" },
+    "expiresAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "计划过期时间；过期或指纹不符一律拒绝执行"
+    },
+    "workflow": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "version"],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": ["auto-video", "batch", "template-apply", "review-resume"],
+          "description": "工作流类型；新增类型=计划契约 MINOR"
+        },
+        "version": { "type": "string", "description": "该工作流的步骤编排版本" }
+      }
+    },
+    "inputs": {
+      "type": "object",
+      "description": "归一化后的入参，参与指纹计算；与预览请求的入参一一对应"
+    },
+    "stateDigest": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "description": "预览时只读观测到的状态摘要（项目 revision、可复用产物、模型可用性、模板版本、令牌档位）；执行时重算，不一致即 plan_stale"
+    },
+    "steps": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/step" },
+      "description": "有序步骤；dependsOn 必须构成 DAG，成环则 diagnostics.cycles 非空且不可执行"
+    },
+    "diagnostics": { "$ref": "#/$defs/diagnostics" },
+    "sideEffectFree": {
+      "type": "boolean",
+      "const": true,
+      "description": "预览零副作用；由测试断言（零写请求 + revision/job/mtime 不变），非自我声明"
+    },
+    "maxCapability": {
+      "type": "string",
+      "enum": ["read", "export", "write", "execute", "delete"],
+      "description": "计划内步骤的最大能力；执行时按当前令牌档位校验，见设计稿 §7"
+    }
+  },
+  "$defs": {
+    "capability": {
+      "type": "string",
+      "enum": ["read", "export", "write", "execute", "delete"]
+    },
+    "estimate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind"],
+      "oneOf": [
+        {
+          "required": ["kind", "ms", "basis"],
+          "properties": {
+            "kind": { "const": "time" },
+            "ms": { "type": "integer", "minimum": 0 },
+            "basis": { "type": "string", "minLength": 1, "description": "估算依据，如「近 30 个同类 job 中位数」" }
+          }
+        },
+        {
+          "required": ["kind", "reason"],
+          "properties": {
+            "kind": { "const": "unknown" },
+            "reason": { "type": "string", "minLength": 1, "description": "估不了的原因；禁止给出假数字" }
+          }
+        }
+      ]
+    },
+    "step": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["index", "id", "title", "dependsOn", "action", "creates", "modifies", "reuses", "external", "estimate", "risk", "unknown", "capability"],
+      "properties": {
+        "index": { "type": "integer", "minimum": 1, "description": "执行顺序（拓扑排序后的稳定序号）" },
+        "id": { "type": "string", "minLength": 1, "description": "稳定 id，指纹与 dependsOn 都用它" },
+        "title": { "type": "string", "minLength": 1 },
+        "dependsOn": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "description": "前置步骤 id；引用不存在的 id = unknown_dependency 错误"
+        },
+        "capability": { "$ref": "#/$defs/capability", "description": "该步骤所需能力；maxCapability 是其最大值" },
+        "action": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["method", "path", "params"],
+          "description": "将要发起的调用——DryRun 只描述，绝不发起",
+          "properties": {
+            "method": { "type": "string", "enum": ["GET", "POST", "PUT", "PATCH", "DELETE"] },
+            "path": { "type": "string", "pattern": "^/api/", "description": "相对 Web 服务的路径" },
+            "params": { "type": "object" }
+          }
+        },
+        "creates": { "type": "array", "items": { "$ref": "#/$defs/artifact" } },
+        "modifies": { "type": "array", "items": { "$ref": "#/$defs/artifact" } },
+        "reuses": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/artifact" },
+          "description": "可复用产物（风格、片段缓存、已有音频…），用于解释为什么成本低于直觉"
+        },
+        "external": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["kind", "target", "charged"],
+            "properties": {
+              "kind": { "type": "string", "enum": ["local-model", "online-api", "filesystem", "network"] },
+              "target": { "type": "string", "minLength": 1 },
+              "charged": { "type": "boolean", "description": "是否可能产生费用；预览期绝不发起" }
+            }
+          }
+        },
+        "estimate": { "$ref": "#/$defs/estimate" },
+        "risk": { "type": "string", "enum": ["low", "medium", "high"] },
+        "unknown": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "description": "本步骤明确未知的项；不许把未知藏起来"
+        }
+      }
+    },
+    "artifact": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type"],
+      "properties": {
+        "type": { "type": "string", "minLength": 1, "description": "project/storyboard/audio/render-asset/export/style/template/…" },
+        "name": { "type": "string" },
+        "id": { "type": "string" },
+        "projectId": { "type": "string" },
+        "reason": { "type": "string" },
+        "count": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "diagnostics": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["errors", "warnings", "missing", "conflicts", "cycles"],
+      "description": "errors 非空即不可确认执行（plan_has_errors）",
+      "properties": {
+        "errors": { "type": "array", "items": { "$ref": "#/$defs/diagnostic" } },
+        "warnings": { "type": "array", "items": { "$ref": "#/$defs/diagnostic" } },
+        "missing": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["models", "files", "permissions"],
+          "properties": {
+            "models": { "type": "array", "items": { "type": "string" } },
+            "files": { "type": "array", "items": { "type": "string" } },
+            "permissions": { "type": "array", "items": { "type": "string" } }
+          }
+        },
+        "conflicts": { "type": "array", "items": { "$ref": "#/$defs/diagnostic" } },
+        "cycles": {
+          "type": "array",
+          "items": { "type": "array", "items": { "type": "string" }, "minItems": 2 },
+          "description": "依赖成环时非空；有环即拒绝执行"
+        }
+      }
+    },
+    "diagnostic": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["code", "message"],
+      "properties": {
+        "code": {
+          "type": "string",
+          "enum": [
+            "missing_model",
+            "missing_file",
+            "missing_permission",
+            "param_conflict",
+            "unknown_dependency",
+            "cyclic_dependency",
+            "estimate_unknown",
+            "plan_stale",
+            "plan_expired",
+            "plan_has_errors"
+          ]
+        },
+        "message": { "type": "string", "minLength": 1, "description": "中文可读，直接给用户看" },
+        "stepId": { "type": "string" }
+      }
+    }
+  }
+}
