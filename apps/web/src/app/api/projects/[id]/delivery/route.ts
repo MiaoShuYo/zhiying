@@ -3,6 +3,7 @@ import { db } from '@/lib/db';
 import { deliveryRecordView } from '@/lib/delivery-records';
 import { buildDelivery } from '@/lib/delivery';
 import { currentQcView } from '@/lib/qc-report';
+import { checkReviewBlock } from '@/lib/review-gate';
 
 export const runtime = 'nodejs';
 export const maxDuration = 300;
@@ -15,6 +16,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const { id } = await params;
   const project = await db.project.findUnique({ where: { id }, select: { revision: true } });
   if (!project) return NextResponse.json({ error: '项目不存在' }, { status: 404 });
+  // #342：成片启动点拦截——final 开闸在渲染完成点，交付/导出在批准前挂起（只读链式检查）。
+  const finalGate = await checkReviewBlock(id);
+  if (finalGate.hang) return NextResponse.json({ error: `审核节点「${finalGate.state.kind ?? '成片'}」待批准，交付已暂停`, code: 'review_pending', review: finalGate.state }, { status: 409 });
   let jobId = '';
   try {
     jobId = String(((await request.json()) as { jobId?: unknown }).jobId ?? '');

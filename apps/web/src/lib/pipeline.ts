@@ -13,6 +13,7 @@ import type { ExtractionMeta, PageInfo } from './extraction';
 import { trustMarkerLine } from './content-trust';
 import { resolveInsideRoot } from './path-guard';
 import { readLocalLlmConfig } from './local-llm-config';
+import { openReviewGate, checkReviewBlock, REVIEW_GATE_REASON } from './review-gate';
 import { readLlmConfig } from './llm/config';
 import { createLlmGateway } from './llm/gateway';
 import type { LlmMessage, LlmResult } from './llm/types';
@@ -1442,6 +1443,9 @@ async function runProject(projectId: string, startAt: ProjectStage, preferLocalA
       sourceText = extracted.text;
       await db.project.update({ where: { id: projectId }, data: { sourceText, assetsJson: JSON.stringify(extracted.assets), status: 'analyzing' } });
       await writeFile(resolve(process.cwd(), '../../data/projects', projectId, 'extraction.json'), JSON.stringify(extracted.meta)).catch(() => {});
+      // #342：script 文案节点——源解析完成即开闸（PM 裁决：绑既有 awaiting_source_review 闸），
+      // 开闸先于状态翻转，杜绝绕过；开关未启用时 openReviewGate 零副作用直通。
+      await openReviewGate(projectId, 'script', '资料解析完成，文案待人工审核');
       await db.project.update({ where: { id: projectId }, data: { status: 'awaiting_source_review' } });
       await db.job.update({ where: { id: job.id }, data: { status: 'completed', stage: 'awaiting_source_review', progress: JSON.stringify({ message: '请预览并编辑抽取结果，然后生成分镜' }) } });
       return;
@@ -1451,6 +1455,18 @@ async function runProject(projectId: string, startAt: ProjectStage, preferLocalA
       throw new Error(isPdfSource
         ? '此 PDF 未提取到足够的可选中文本。若这是扫描件，请检查 OCR 语言包与扫描质量，或粘贴识别后的文字。'
         : '没有足够的源文本（至少需要 30 个字符），请补充内容后重新执行。');
+    }
+    // #342：分镜启动点拦截（只读链式检查；开闸在各阶段完成点，见 review-store）。
+    // 存在任一 pending（如 script 文案节点已开闸）即挂起本任务；批准由 POST /review 原子续跑
+    // （paused→running 后重新进入本函数），拒绝落 failed。
+    const reviewGate = await checkReviewBlock(projectId);
+    if (reviewGate.hang) {
+      await db.job.update({
+        where: { id: job.id },
+        data: { status: 'paused', progress: JSON.stringify({ reason: REVIEW_GATE_REASON, kind: reviewGate.state.kind ?? 'storyboard', since: reviewGate.state.requestedAt ?? new Date().toISOString() }) },
+      });
+      console.info(`[review-gate] 分镜生成已挂起 project=${projectId}（节点 ${reviewGate.state.kind} 等待人工审核）`);
+      return;
     }
     const project = await db.project.update({ where: { id: projectId }, data: { status: startAt === 'storyboarding' ? 'storyboarding' : 'analyzing' } });
     if (startAt === 'storyboarding') await db.job.update({ where: { id: job.id }, data: { stage: 'storyboarding' } });
@@ -1554,6 +1570,8 @@ async function runProject(projectId: string, startAt: ProjectStage, preferLocalA
       db.project.update({ where: { id: projectId }, data: { status: 'awaiting_review', storyboardJson: JSON.stringify(storyboard) } }),
       db.job.update({ where: { id: job.id }, data: { status: 'completed', stage: 'awaiting_review', error: null, progress: JSON.stringify({ phase: 'completed', message: `已完成 ${chapters.length} 个章节`, completedChapters: chapters.length, chapterCount: chapters.length, percent: 100 }) } }),
     ]);
+    // #342：storyboard 分镜节点——生成完成即开闸，下游语音/渲染在启动点被链式拦住待批。
+    await openReviewGate(projectId, 'storyboard', '分镜生成完成，待人工审核');
     // pending 品牌只注入一次：成功落库后清除，重试时不会用旧选择覆盖用户后来切换的品牌。
     await consumePendingBrandKitId(projectId).catch(() => undefined);
   } catch (error) {

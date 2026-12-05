@@ -50,6 +50,12 @@ export function ReviewBanner({ projectId, fetchImpl, onReviewed }: Props) {
   useEffect(() => {
     setState(null); // 切项目时先清空，避免闪现上一项目的横幅
     void load();
+    // #342 门可能在页面开着时才打开（点生成/渲染/交付被 409 review_pending 拦下）：
+    // 5s 轮询 + 回窗刷新，横幅无需手动刷新页面即可出现/消失（与任务轮询同节奏）。
+    const timer = window.setInterval(() => { void load(); }, 5_000);
+    const onFocus = () => { void load(); };
+    window.addEventListener('focus', onFocus);
+    return () => { window.clearInterval(timer); window.removeEventListener('focus', onFocus); };
   }, [load]);
 
   async function act(action: ReviewAction) {

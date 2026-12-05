@@ -96,6 +96,10 @@ test('#342 源码契约：横幅组件走同一状态机、mock 可注入、重�
   assert.match(banner, /if \(busy\) return;/, '防重复提交');
   assert.match(banner, /response\.ok \? parseReviewState/, '404/失败按 none 静默降级');
 
+  // #342 门可能在页面开着时才打开：轮询 + 回窗刷新，横幅不依赖手动刷新页面。
+  assert.match(banner, /setInterval\(\(\) => \{ void load\(\); \}, 5_000\)/, '5s 轮询刷新');
+  assert.match(banner, /addEventListener\('focus'/, '回窗刷新');
+
   // 项目页挂载：待审横幅出现在编辑器顶部（所有 tab 可见）。
   assert.match(editor, /<ReviewBanner projectId=\{data\.id\} \/>/, '项目页挂载横幅');
   assert.match(editor, /import \{ ReviewBanner \} from '\.\/review-banner'/, '导入存在');

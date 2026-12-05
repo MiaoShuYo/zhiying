@@ -36,6 +36,8 @@ import { JOB_ID_PATTERN, jobLogFileName, openJobLog } from './job-log';
 import { captureVisualQaPreflight, finalizeVisualQaAfterRender, visualQaChromiumOptions } from './visual-qa';
 import { boundedRenderFfmpegThreads, FINAL_AUDIO_LIMITER_FILTER } from './render-ffmpeg';
 import { ensureSegmentDir, pruneSegmentCache, readSegmentIndex, segmentBytes, segmentDir, segmentMetaPath, segmentVideoPath, writeSegmentMeta } from './segment-cache';
+// #342：成片审核节点开闸（零 db 依赖的 store 模块，相对路径导入 web 侧共享实现）。
+import { openReviewGate } from '../../web/src/lib/review-store';
 
 const repo = resolve(process.cwd(), '../..');
 dotenv.config({ path: resolve(repo, 'apps/web/.env') });
@@ -587,6 +589,15 @@ async function finishJob(jobId: string, projectId: string, status: 'completed' |
     });
     if (updated.count) await tx.project.update({ where: { id: projectId }, data: { status: status === 'cancelled' ? 'awaiting_review' : status } });
   });
+  // #342：final 成片节点——渲染完成即开闸（开关未启用零副作用），交付/导出在批准前被拦。
+  // 开闸失败只告警：已渲染完成的任务不能因审核文件写入失败而回滚。
+  if (status === 'completed') {
+    try {
+      await openReviewGate(projectId, 'final', '渲染完成，成片待人工审核');
+    } catch (gateError) {
+      console.warn('[review-gate] 成片节点开闸失败', gateError);
+    }
+  }
 }
 
 const isRenderStage = (value: string | null | undefined): value is RenderStage => Boolean(value) && (RENDER_STAGES as readonly string[]).includes(value as string);
