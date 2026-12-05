@@ -69,6 +69,10 @@ ZHIYING_MCP_TOKEN=... node apps/mcp/examples/minimal-client.mjs
 - **资源归属**：令牌可限定 `projects: [...]`；访问其它项目返回 `forbidden`（跨资源越权）。
 - **错误码**：档位不足/越权 → `forbidden`（附 `tier`、`requiredTier`、`capability`）；令牌无效/撤销/过期 → `unauthorized`（附 `reason`）。两者都不含令牌值。
 
+**能力判定规则**：按「该工具**能造成的最大伤害**」归类，不看它的主要用途——所以 `zhiying_source_replace` 在 `invalidateStoryboard=true` 时会作废分镜，整体归入 `delete` 档（含确认门）；`zhiying_project_retry` 的 `mode=restart`、`zhiying_storyboard_save` 的删场景同理。
+
+**一处已裁决的例外**：`zhiying_source_update`（`POST /source`）会触发重新分析并重建分镜，但归 **write 档、无确认门**——因为它表达的意图是「换资料」，分镜重建是重新分析的既定副作用（与页面「使用此正文生成分镜」同一接口），并非客户端主动选择作废分镜；这与 `zhiying_scene_regenerate`（`execute` 档，同样覆盖场景内容）口径一致。PM 已裁决维持现状（2026-12-05），若将来要收紧需按契约升 MAJOR 版本并写迁移说明。
+
 **管理命令**（明文只在签发时显示一次，不落盘）：
 
 ```bash
