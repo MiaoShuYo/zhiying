@@ -1,6 +1,6 @@
 {
   "schema": "zhiying.mcp.contract/1",
-  "contractVersion": "3.0.0",
+  "contractVersion": "3.1.0",
   "generatedBy": "apps/mcp/scripts/generate-contract-baseline.ts",
   "note": "破坏性变更必须先升 CONTRACT_VERSION 并在 CHANGELOG.md 写迁移说明，再重新生成本文件。",
   "tools": [
@@ -525,6 +525,106 @@
       "required": [
         "id",
         "snapshotId"
+      ]
+    },
+    {
+      "name": "zhiying_batch_cancel",
+      "route": "POST /api/batches/{id}/cancel",
+      "capability": "execute",
+      "sensitive": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "required": true
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": [
+        "id"
+      ]
+    },
+    {
+      "name": "zhiying_batch_retry",
+      "route": "POST /api/batches/{id}/retry",
+      "capability": "execute",
+      "sensitive": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "required": true
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": [
+        "id"
+      ]
+    },
+    {
+      "name": "zhiying_batch_status",
+      "route": "GET /api/batches/{id}",
+      "capability": "read",
+      "sensitive": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "required": true
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": [
+        "id"
+      ]
+    },
+    {
+      "name": "zhiying_batch_submit",
+      "route": "POST /api/batches",
+      "capability": "execute",
+      "sensitive": false,
+      "properties": {
+        "items": {
+          "type": "array",
+          "required": true
+        },
+        "name": {
+          "type": "string",
+          "required": false
+        },
+        "priority": {
+          "type": "integer",
+          "required": false
+        },
+        "concurrency": {
+          "type": "integer",
+          "required": false
+        },
+        "templateId": {
+          "type": "string",
+          "required": false
+        },
+        "allowIssues": {
+          "type": "boolean",
+          "required": false
+        },
+        "confirmRisks": {
+          "type": "boolean",
+          "required": false
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": [
+        "items"
       ]
     },
     {

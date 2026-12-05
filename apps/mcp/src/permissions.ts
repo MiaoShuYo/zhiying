@@ -100,6 +100,10 @@ export const EXECUTE_TOOLS = new Set([
   'zhiying_auto_status',
   // #342：裁决会推进/停止任务链（批准=续跑、拒绝=停链），属任务执行类
   'zhiying_review_decide',
+  // #343：提交/取消/重试都驱动渲染队列（Chief 档位口径：submit/retry/cancel=execute，status=read）
+  'zhiying_batch_submit',
+  'zhiying_batch_cancel',
+  'zhiying_batch_retry',
 ]);
 
 export type ClassifiableTool = {

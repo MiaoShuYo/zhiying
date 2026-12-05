@@ -11,6 +11,12 @@
 
 ---
 
+## 3.1.0 — V1.9.4 #343 批量视频生产工具（新增，向后兼容）
+
+- **新增**：`zhiying_batch_submit`（POST /api/batches，items 1..50、priority/concurrency/templateId/allowIssues/confirmRisks 透传，201 返回 {batch,rejected}）、`zhiying_batch_status`（GET 详情+summary+对账自愈）、`zhiying_batch_cancel`（只取消未开始，running 无损）、`zhiying_batch_retry`（只重放失败子任务）。
+- **档位**：submit/cancel/retry 归 `execute`（驱动渲染队列），status 为 `read`。
+- **兼容**：纯新增工具与可选入参，旧客户端零迁移。
+
 ## 3.0.0 — V1.9.4 #344 终稿对齐 + #342 审核工具（破坏性）
 
 - **破坏性（枚举收窄）**：`zhiying_productiontemplate_update` 的 `action` 移除 `update`（后端 PATCH 本就不支持，调用必 400），改为 `rename / duplicate / default`；同步移除仅服务于 `update` 的 `template` 入参。

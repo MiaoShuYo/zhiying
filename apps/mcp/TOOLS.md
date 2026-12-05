@@ -4,7 +4,7 @@
 
 生成方式：`pnpm --filter @m2v/mcp tools:md`（表格由 `src/registry.ts` 生成，手工改表格会被覆盖）。
 
-**契约版本：<!-- BEGIN CONTRACT VERSION -->3.0.0<!-- END CONTRACT VERSION -->** —— 变更与迁移说明见 [CHANGELOG.md](CHANGELOG.md)，`tools/list` 同步返回 `contractVersion`，可机器校验的基线在 [contract-baseline.json](contract-baseline.json)。
+**契约版本：<!-- BEGIN CONTRACT VERSION -->3.1.0<!-- END CONTRACT VERSION -->** —— 变更与迁移说明见 [CHANGELOG.md](CHANGELOG.md)，`tools/list` 同步返回 `contractVersion`，可机器校验的基线在 [contract-baseline.json](contract-baseline.json)。
 
 ---
 
@@ -237,7 +237,7 @@ Headless 模式下 MCP 接入方式见仓库根 `HEADLESS.md`（由 #346 提供�
 ## 7. 工具映射表（全量，逐行）
 
 <!-- BEGIN GENERATED TABLE -->
-共 **101** 个工具，覆盖 **92** 条 API 路由。
+共 **105** 个工具，覆盖 **96** 条 API 路由。
 
 | 页面 / 功能 | API 路由 | MCP 工具 | 参数 | 敏感 |
 | --- | --- | --- | --- | --- |
@@ -327,6 +327,10 @@ Headless 模式下 MCP 接入方式见仓库根 `HEADLESS.md`（由 #346 提供�
 | 项目编辑器 · 人工审核（#342） | `POST /api/projects/{id}/review` | `zhiying_review_decide` | `id` `action` `note` `timeoutMs` | 否 |
 | 项目编辑器 · 人工审核（#342） | `GET /api/projects/{id}/review/config` | `zhiying_review_config_get` | `id` `timeoutMs` | 否 |
 | 项目编辑器 · 人工审核（#342） | `PUT /api/projects/{id}/review/config` | `zhiying_review_config_set` | `id` `nodes` `timeoutMs` | 否 |
+| 任务中心 · 批量渲染（#343） | `POST /api/batches` | `zhiying_batch_submit` | `items` `name` `priority` `concurrency` `templateId` `allowIssues` `confirmRisks` `timeoutMs` | 否 |
+| 任务中心 · 批量渲染（#343） | `GET /api/batches/{id}` | `zhiying_batch_status` | `id` `timeoutMs` | 否 |
+| 任务中心 · 批量渲染（#343） | `POST /api/batches/{id}/cancel` | `zhiying_batch_cancel` | `id` `timeoutMs` | 否 |
+| 任务中心 · 批量渲染（#343） | `POST /api/batches/{id}/retry` | `zhiying_batch_retry` | `id` `timeoutMs` | 否 |
 | 设置页 · 读音规则 | `GET /api/settings/pronunciation` | `zhiying_pronunciation_get` | `timeoutMs` | 否 |
 | 设置页 · 读音规则 | `PUT /api/settings/pronunciation` | `zhiying_pronunciation_update` | `rules` `timeoutMs` | 否 |
 | 设置页 · 通用声音 | `GET /api/settings/voice` | `zhiying_voice_setting_get` | `timeoutMs` | 否 |

@@ -220,7 +220,7 @@ function idImpact(summary: string, label: string): (args: UnknownRecord) => Impa
  * Bump MINOR for compatible additions, MAJOR for anything a client could notice
  * breaking — see CHANGELOG.md for the rules and the history.
  */
-export const CONTRACT_VERSION = '3.0.0';
+export const CONTRACT_VERSION = '3.1.0';
 
 const PROJECTS = '/api/projects';
 
@@ -1148,6 +1148,60 @@ const RAW_TOOLS: ToolDef[] = [
       nodes: { type: 'object', description: '节点开关（可部分）：{"script":true,"storyboard":false,"assets":true,"final":false}' },
     }, ['id', 'nodes']),
     build: args => ({ method: 'PUT', path: `${PROJECTS}/${encodeURIComponent(String(args.id))}/review/config`, json: { nodes: args.nodes } }),
+  },
+
+  // ----- #343 批量视频生产 -----
+  {
+    name: 'zhiying_batch_submit',
+    page: '任务中心 · 批量渲染（#343）',
+    route: 'POST /api/batches',
+    description: '提交批量渲染：N 个项目参数组入现有渲染队列，201 返回 {batch,rejected}。部分非法项逐条 rejected、合法项照常入批；全部拒绝 400 不落盘。失败隔离：单个子任务失败不阻断批次',
+    inputSchema: obj({
+      items: arr('子任务列表（1..50 项），每项 {projectId, preset?}；批内重复项目/无分镜/已有在途渲染的项会被逐条 rejected', { type: 'object', description: '{projectId: 项目 ID（必填）, preset: full（默认）或 draft}' }, { minItems: 1, maxItems: 50 }),
+      name: str('批次名称（≤60 字，缺省按时间自动生成）', { maxLength: 60 }),
+      priority: int('优先级 -100..100（默认 0，越大越先跑）', { minimum: -100, maximum: 100 }),
+      concurrency: int('并发上限 1..8（默认 1，沿用 worker 单并发）', { minimum: 1, maximum: 8 }),
+      templateId: str('套用制作方案 ID（须 steps.render 开启，否则整单 400 step_disabled）'),
+      allowIssues: bool('允许带导出警告继续渲染（默认 false）'),
+      confirmRisks: bool('确认接受渲染风险（默认 false）'),
+    }, ['items']),
+    build: args => ({
+      method: 'POST',
+      path: '/api/batches',
+      json: {
+        items: args.items,
+        ...(typeof args.name === 'string' && args.name ? { name: args.name } : {}),
+        ...(args.priority !== undefined ? { priority: args.priority } : {}),
+        ...(args.concurrency !== undefined ? { concurrency: args.concurrency } : {}),
+        ...(typeof args.templateId === 'string' && args.templateId ? { templateId: args.templateId } : {}),
+        ...(args.allowIssues === true ? { allowIssues: true } : {}),
+        ...(args.confirmRisks === true ? { confirmRisks: true } : {}),
+      },
+    }),
+  },
+  {
+    name: 'zhiying_batch_status',
+    page: '任务中心 · 批量渲染（#343）',
+    route: 'GET /api/batches/{id}',
+    description: '读取批次详情与汇总：子任务逐项状态（pending/queued/running/completed/failed/cancelled）、summary 计数与 outputPath；读取即触发对账与调度自愈，重启后可直接恢复。不存在返回 404',
+    inputSchema: obj({ id: str('批次 ID', { minLength: 1 }) }, ['id']),
+    build: args => ({ method: 'GET', path: `/api/batches/${encodeURIComponent(String(args.id))}` }),
+  },
+  {
+    name: 'zhiying_batch_cancel',
+    page: '任务中心 · 批量渲染（#343）',
+    route: 'POST /api/batches/{id}/cancel',
+    description: '取消批次：只取消未开始的子任务（pending/queued），已在跑的继续跑完——running 无损。返回取消后的 {batch}',
+    inputSchema: obj({ id: str('批次 ID', { minLength: 1 }) }, ['id']),
+    build: args => ({ method: 'POST', path: `/api/batches/${encodeURIComponent(String(args.id))}/cancel` }),
+  },
+  {
+    name: 'zhiying_batch_retry',
+    page: '任务中心 · 批量渲染（#343）',
+    route: 'POST /api/batches/{id}/retry',
+    description: '重试批次：只把失败的子任务放回队列并立即尝试释放，成功与已取消的原样保留（不重复渲染）。返回重试后的 {batch}',
+    inputSchema: obj({ id: str('批次 ID', { minLength: 1 }) }, ['id']),
+    build: args => ({ method: 'POST', path: `/api/batches/${encodeURIComponent(String(args.id))}/retry` }),
   },
 
   {
