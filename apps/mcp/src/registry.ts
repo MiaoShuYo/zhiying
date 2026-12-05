@@ -16,7 +16,8 @@ import type { Impact } from './confirm.js';
 import type { ConfirmationGate } from './confirmation.js';
 import { ERROR_CODES, fail, ok, type ToolResult } from './result.js';
 import { advanceAutoRun, buildAutoPlan, KNOWN_STYLE_IDS, resolveSourceText, validateAutoInput } from './auto.js';
-import { LONG_TIMEOUT_MS } from './config.js';
+import { assertReadOnly, planFingerprint, PLAN_CONTRACT_VERSION, validatePlanShape, DRYRUN_PREVIEW_ENDPOINT } from './dryrun.js';
+import { LONG_TIMEOUT_MS, resolveTimeoutMs } from './config.js';
 
 export type JsonSchema = { type?: string; description?: string; [key: string]: unknown };
 
@@ -81,6 +82,9 @@ export type ToolDef = {
    * it replaces `build` + the single request, after schema/confirm validation.
    */
   execute?: (args: Record<string, unknown>, ctx: ToolContext) => Promise<ToolResult<unknown>>;
+  /** Explicit capability override when the classification rules would get it wrong
+   * (e.g. the #370 preview must stay callable by a readonly token). */
+  capability?: import('./permissions.js').Capability;
   /** Single-request handler. Every tool must provide `execute` or `build`. */
   build?: (args: Record<string, unknown>) => RequestPlan | Promise<RequestPlan>;
 };
@@ -216,7 +220,7 @@ function idImpact(summary: string, label: string): (args: UnknownRecord) => Impa
  * Bump MINOR for compatible additions, MAJOR for anything a client could notice
  * breaking — see CHANGELOG.md for the rules and the history.
  */
-export const CONTRACT_VERSION = '2.3.0';
+export const CONTRACT_VERSION = '3.0.0';
 
 const PROJECTS = '/api/projects';
 
@@ -317,7 +321,7 @@ const RAW_TOOLS: ToolDef[] = [
     name: 'zhiying_project_apply_template',
     page: '项目编辑器 · 制作方案',
     route: 'POST /api/projects/{id}/production-template',
-    description: '把已保存的制作方案应用到项目（语音、项目设置与逐场景语速/停顿）。切换声音会使受影响场景的语音失效并需重新生成',
+    description: '把已保存的制作方案应用到项目（语音、项目设置与逐场景语速/停顿）。切换声音会使受影响场景的语音失效并需重新生成；overrides 只影响本次应用、模板本体不动',
     inputSchema: obj({
       id: projectId(),
       templateId: str('制作方案 ID', { minLength: 1 }),
@@ -325,6 +329,10 @@ const RAW_TOOLS: ToolDef[] = [
       applyScenes: bool('是否应用逐场景语速与停顿（默认 true）'),
       applyExport: bool('是否应用导出设置（默认 true）'),
       renderPreset: str('渲染预设：full（默认）或 draft', { enum: ['full', 'draft'] }),
+      overrides: {
+        type: 'object',
+        description: '单次应用的参数覆盖，只影响本次应用（白名单：voiceId/speechSpeed/sentencePause/sceneGap/aspectRatio/renderPreset/steps{storyboard,voice,render,export}，steps 按位合并；白名单外字段服务端 400 拒绝）',
+      },
     }, ['id', 'templateId']),
     build: args => ({
       method: 'POST',
@@ -335,6 +343,7 @@ const RAW_TOOLS: ToolDef[] = [
         applyScenes: args.applyScenes !== false,
         applyExport: args.applyExport !== false,
         ...(args.renderPreset ? { renderPreset: args.renderPreset } : {}),
+        ...(args.overrides ? { overrides: args.overrides } : {}),
       },
     }),
   },
@@ -981,9 +990,9 @@ const RAW_TOOLS: ToolDef[] = [
     name: 'zhiying_productiontemplate_update',
     page: '设置页 · 制作模板',
     route: 'PATCH /api/settings/production-templates',
-    description: '更新制作模板：rename / duplicate / update',
-    inputSchema: obj({ id: str('模板 ID', { minLength: 1 }), action: str('操作：rename / duplicate / update', { enum: ['rename', 'duplicate', 'update'] }), name: str('action=rename 时的新名称'), template: { type: 'object', description: 'action=update 时的新字段' } }, ['id', 'action']),
-    build: args => ({ method: 'PATCH', path: '/api/settings/production-templates', json: { id: args.id, action: args.action, ...(typeof args.name === 'string' ? { name: args.name } : {}), ...(args.template ? { template: args.template } : {}) } }),
+    description: '更新制作模板：rename / duplicate / default（设为默认）。字段级更新（改语速、步骤开关等）改用 zhiying_productiontemplate_create 并带同 id 覆盖',
+    inputSchema: obj({ id: str('模板 ID', { minLength: 1 }), action: str('操作：rename（改名，配 name）/ duplicate（复制）/ default（设为默认）', { enum: ['rename', 'duplicate', 'default'] }), name: str('action=rename 时的新名称') }, ['id', 'action']),
+    build: args => ({ method: 'PATCH', path: '/api/settings/production-templates', json: { id: args.id, action: args.action, ...(typeof args.name === 'string' ? { name: args.name } : {}) } }),
   },
   {
     name: 'zhiying_productiontemplate_delete',
@@ -1031,6 +1040,116 @@ const RAW_TOOLS: ToolDef[] = [
     inputSchema: obj({}),
     build: () => ({ method: 'POST', path: '/api/settings/mimo-tts/test' }),
   },
+
+  // ----- #344 制作模板补充工具（get / extract / export / import） -----
+  {
+    name: 'zhiying_productiontemplate_get',
+    page: '设置页 · 制作模板',
+    route: 'GET /api/settings/production-templates?id=',
+    description: '按 ID 读取单个制作方案（缺省 list 返回全部）。不存在返回 404',
+    inputSchema: obj({ id: str('制作方案 ID', { minLength: 1 }) }, ['id']),
+    build: args => ({ method: 'GET', path: '/api/settings/production-templates', query: { id: args.id } }),
+  },
+  {
+    name: 'zhiying_productiontemplate_extract',
+    page: '设置页 · 制作模板',
+    route: 'POST /api/projects/{id}/production-template/extract',
+    description: '从当前项目的分镜配置提取为制作方案（201 返回 template）。name 省略时由服务端用项目提取名；项目无分镜返回 409',
+    inputSchema: obj({ id: projectId(), name: str('新方案名称（可选，省略用项目提取名）', { maxLength: 40 }), renderPreset: str('渲染预设：full / draft', { enum: ['full', 'draft'] }) }, ['id']),
+    build: args => ({
+      method: 'POST',
+      path: `${PROJECTS}/${encodeURIComponent(String(args.id))}/production-template/extract`,
+      json: { ...(typeof args.name === 'string' && args.name ? { name: args.name } : {}), ...(args.renderPreset ? { renderPreset: args.renderPreset } : {}) },
+    }),
+  },
+  {
+    name: 'zhiying_productiontemplate_export',
+    page: '设置页 · 制作模板',
+    route: 'GET /api/settings/production-templates/export',
+    description: '导出制作方案为 JSON 信封（format/formatVersion/exportedAt/templates），敏感字段（apiKey/token/secret 等）已深度剔除。不带 id 导出全部',
+    inputSchema: obj({ id: str('只导出该方案；省略则导出全部') }),
+    build: args => ({ method: 'GET', path: '/api/settings/production-templates/export', query: { id: args.id } }),
+  },
+  {
+    name: 'zhiying_productiontemplate_import',
+    page: '设置页 · 制作模板',
+    route: 'POST /api/settings/production-templates/import',
+    description: '导入制作方案（信封或 {templates:[...]}）。formatVersion>1 拒绝；重名自动加「副本」；返回 imported 与 skipped 及原因',
+    inputSchema: obj({
+      envelope: { type: 'object', description: '导出得到的信封 {format,formatVersion,exportedAt,templates}' },
+      templates: arr('或直接给出模板数组', { type: 'object' }),
+    }),
+    validate: args => (args.envelope || Array.isArray(args.templates) ? null : '必须提供 envelope 或 templates 之一'),
+    build: args => ({
+      method: 'POST',
+      path: '/api/settings/production-templates/import',
+      json: args.envelope ? args.envelope : { templates: args.templates },
+    }),
+  },
+
+  // ----- #470 免模型体验项目 -----
+  {
+    name: 'zhiying_demo_status',
+    page: '首页 dashboard · 体验项目（#470）',
+    route: 'GET /api/demo',
+    description: '探测体验项目示例包是否可用：available/missing（示例缺件）与 render.ok/missing（渲染组件缺失，不拦打开）。缺件时返回 422 + 中文缺项清单',
+    inputSchema: obj({}),
+    build: () => ({ method: 'GET', path: '/api/demo' }),
+  },
+  {
+    name: 'zhiying_demo_open',
+    page: '首页 dashboard · 体验项目（#470）',
+    route: 'POST /api/demo/open',
+    description: '打开体验项目：复制示例为一个全新的独立项目（新 ID、素材全拷贝、不引用原件），201 返回 {id,name,status:awaiting_review}。每次打开都是干净副本，可重复调用；示例缺件返回 422 + missing',
+    inputSchema: obj({}),
+    build: () => ({ method: 'POST', path: '/api/demo/open' }),
+  },
+
+  // ----- #342 人工审核节点（四节点挂起/批准/开关） -----
+  {
+    name: 'zhiying_review_state',
+    page: '项目编辑器 · 人工审核（#342）',
+    route: 'GET /api/projects/{id}/review',
+    description: '读取项目人工审核状态：none/awaiting/approved/rejected，awaiting 时带 kind（文案/分镜/素材/成片）、requestedAt、reason，终态带最近一次 record',
+    inputSchema: obj({ id: projectId() }, ['id']),
+    build: args => ({ method: 'GET', path: `${PROJECTS}/${encodeURIComponent(String(args.id))}/review` }),
+  },
+  {
+    name: 'zhiying_review_decide',
+    page: '项目编辑器 · 人工审核（#342）',
+    route: 'POST /api/projects/{id}/review',
+    description: '对挂起的审核节点作出裁决：approve 批准并继续任务链、reject 拒绝并停止、modify 修改后继续。仅 awaiting 可操作，重复批准返回 409 already_reviewed；批准与任务续跑是同一原子决定',
+    inputSchema: obj({
+      id: projectId(),
+      action: str('裁决：approve（批准并继续）/ reject（拒绝并停止）/ modify（修改后继续）', { enum: ['approve', 'reject', 'modify'] }),
+      note: str('备注（可选，≤200 字，只存动作摘要不存项目正文）'),
+    }, ['id', 'action']),
+    build: args => ({
+      method: 'POST',
+      path: `${PROJECTS}/${encodeURIComponent(String(args.id))}/review`,
+      json: { action: args.action, ...(typeof args.note === 'string' && args.note ? { note: args.note } : {}) },
+    }),
+  },
+  {
+    name: 'zhiying_review_config_get',
+    page: '项目编辑器 · 人工审核（#342）',
+    route: 'GET /api/projects/{id}/review/config',
+    description: '读取四个人工审核节点开关（script/storyboard/assets/final，默认全关）',
+    inputSchema: obj({ id: projectId() }, ['id']),
+    build: args => ({ method: 'GET', path: `${PROJECTS}/${encodeURIComponent(String(args.id))}/review/config` }),
+  },
+  {
+    name: 'zhiying_review_config_set',
+    page: '项目编辑器 · 人工审核（#342）',
+    route: 'PUT /api/projects/{id}/review/config',
+    description: '更新人工审核节点开关：只需给出要改的节点（可部分给出，服务端补齐其余位），未知节点或非布尔值返回 400 不静默剥离',
+    inputSchema: obj({
+      id: projectId(),
+      nodes: { type: 'object', description: '节点开关（可部分）：{"script":true,"storyboard":false,"assets":true,"final":false}' },
+    }, ['id', 'nodes']),
+    build: args => ({ method: 'PUT', path: `${PROJECTS}/${encodeURIComponent(String(args.id))}/review/config`, json: { nodes: args.nodes } }),
+  },
+
   {
     name: 'zhiying_pronunciation_get',
     page: '设置页 · 读音规则',
@@ -1196,6 +1315,60 @@ const RAW_TOOLS: ToolDef[] = [
       if (state.phase === 'running') ctx.auto?.track(projectId, plan);
       else ctx.auto?.untrack(projectId);
       return ok(state);
+    },
+  },
+
+  // ----- #370 DryRun 计划预览（零副作用） -----
+  {
+    name: 'zhiying_dryrun_plan',
+    page: 'DryRun 计划预览（#370）',
+    route: 'POST /api/plan/dryrun',
+    description:
+      '零副作用预览执行计划：有序步骤+依赖+将创建/修改对象+可复用产物+外部调用+资源估算（估不了标 unknown）+风险与未知项，附 diagnostics（缺模型/文件/权限、循环依赖、参数冲突）。'
+      + '只读档即可调用；不建 job、不写文件、不发起任何生成或收费调用。返回的 fingerprint 用于确认执行时绑定（10 分钟过期，参数或环境变化需重新预览）',
+    inputSchema: obj({
+      workflow: str('工作流类型', { enum: ['auto-video', 'batch', 'template-apply', 'review-resume'] }),
+      inputs: { type: 'object', description: '该工作流的入参；与计划契约的 inputs 同源，参与指纹计算' },
+      projectId: str('涉及的项目 ID（单项目类工作流必填，用于权限与状态摘要）'),
+    }, ['workflow', 'inputs']),
+    // §7：预览只需只读能力，readonly 档必须能看计划。
+    capability: 'read',
+    execute: async (args, ctx) => {
+      assertReadOnly('POST', DRYRUN_PREVIEW_ENDPOINT);
+
+      const requested = String(args.workflow ?? '');
+      const inputs = args.inputs && typeof args.inputs === 'object' && !Array.isArray(args.inputs)
+        ? (args.inputs as Record<string, unknown>)
+        : {};
+
+      const preview = await ctx.api.request('POST', '/api/plan/dryrun', {
+        json: {
+          workflow: { kind: requested, version: '1' },
+          inputs,
+          ...(typeof args.projectId === 'string' && args.projectId ? { projectId: args.projectId } : {}),
+          planContractVersion: PLAN_CONTRACT_VERSION,
+        },
+        timeoutMs: resolveTimeoutMs(args[TIMEOUT_ARGUMENT], undefined),
+      });
+      if (!preview.ok) return preview;
+
+      // 结构校验 + 指纹自校验：任何一侧的 schema/算法漂移都在这里暴露，
+      // 而不是等到执行时才失败。
+      const plan = preview.data;
+      const shape = validatePlanShape(plan);
+      if (!shape.valid) {
+        return fail(ERROR_CODES.httpError, `计划引擎返回的计划不符合契约：${shape.errors.join('；')}`, { errors: shape.errors });
+      }
+      const typed = plan as import('./dryrun.js').DryRunPlan;
+      const expected = planFingerprint(typed);
+      if (typed.fingerprint !== expected) {
+        return fail(
+          ERROR_CODES.httpError,
+          '计划指纹与本地重算结果不一致：Web 与 MCP 的指纹算法或计划契约版本不一致，请核对 planContractVersion',
+          { reported: typed.fingerprint, recomputed: expected, planContractVersion: typed.planContractVersion },
+        );
+      }
+      return ok({ ...typed, planContractVersion: PLAN_CONTRACT_VERSION, verified: true });
     },
   },
 ];

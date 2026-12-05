@@ -11,6 +11,14 @@
 
 ---
 
+## 3.0.0 — V1.9.4 #344 终稿对齐 + #342 审核工具（破坏性）
+
+- **破坏性（枚举收窄）**：`zhiying_productiontemplate_update` 的 `action` 移除 `update`（后端 PATCH 本就不支持，调用必 400），改为 `rename / duplicate / default`；同步移除仅服务于 `update` 的 `template` 入参。
+  - **迁移**：字段级更新改用 `zhiying_productiontemplate_create` 并携带同一 `id`（create 本就支持可选 id 覆盖），语义等价于原 `action=update`。
+- **新增（兼容）**：`zhiying_project_apply_template` 新增可选入参 `overrides`（白名单 voiceId/speechSpeed/sentencePause/sceneGap/aspectRatio/renderPreset/steps，按位合并，只影响本次应用；白名单外字段服务端 400）。
+- **变更（兼容）**：`zhiying_productiontemplate_extract` 的 `name` 改为可选（省略时服务端用项目提取名），原必填调用不受影响。
+- **新增（兼容）**：#342 人工审核四工具 `zhiying_review_state`（GET 状态）、`zhiying_review_decide`（POST approve/reject/modify，execute 档）、`zhiying_review_config_get` / `zhiying_review_config_set`（四节点开关）。
+
 ## 2.3.0 — V1.9.4 #455 权限层级与契约兼容
 
 - **缺陷修复（QA 首轮矩阵发现）**：`capabilityOf` 的 GET 判定原本先于执行类判定，导致三个 GET 路由的执行类工具被降级为只读——`zhiying_preflight_check`、`zhiying_render_estimate`、`zhiying_auto_status`（最后一个会代提交语音/渲染）。现已把执行类判定提前，这三者归入 `execute` 档，`readonly`/`export` 档调用会得到 `forbidden` + `requiredTier=readwrite`。

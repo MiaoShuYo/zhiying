@@ -71,6 +71,8 @@ const EXPORT_TOOLS = new Set([
   'zhiying_backup_download_url',
   'zhiying_backup_verify',
   'zhiying_backup_list',
+  // 导出类产物：模板信封同样是「拿走一份产物」，只读档不应产生副本
+  'zhiying_productiontemplate_export',
 ]);
 
 /**
@@ -96,6 +98,8 @@ export const EXECUTE_TOOLS = new Set([
   'zhiying_mimo_connection_test',
   'zhiying_auto_start',
   'zhiying_auto_status',
+  // #342：裁决会推进/停止任务链（批准=续跑、拒绝=停链），属任务执行类
+  'zhiying_review_decide',
 ]);
 
 export type ClassifiableTool = {

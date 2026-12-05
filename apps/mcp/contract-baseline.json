@@ -1,6 +1,6 @@
 {
   "schema": "zhiying.mcp.contract/1",
-  "contractVersion": "2.3.0",
+  "contractVersion": "3.0.0",
   "generatedBy": "apps/mcp/scripts/generate-contract-baseline.ts",
   "note": "破坏性变更必须先升 CONTRACT_VERSION 并在 CHANGELOG.md 写迁移说明，再重新生成本文件。",
   "tools": [
@@ -781,6 +781,66 @@
       ]
     },
     {
+      "name": "zhiying_demo_open",
+      "route": "POST /api/demo/open",
+      "capability": "write",
+      "sensitive": false,
+      "properties": {
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": []
+    },
+    {
+      "name": "zhiying_demo_status",
+      "route": "GET /api/demo",
+      "capability": "read",
+      "sensitive": false,
+      "properties": {
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": []
+    },
+    {
+      "name": "zhiying_dryrun_plan",
+      "route": "POST /api/plan/dryrun",
+      "capability": "read",
+      "sensitive": false,
+      "properties": {
+        "workflow": {
+          "type": "string",
+          "enum": [
+            "auto-video",
+            "batch",
+            "template-apply",
+            "review-resume"
+          ],
+          "required": true
+        },
+        "inputs": {
+          "type": "object",
+          "required": true
+        },
+        "projectId": {
+          "type": "string",
+          "required": false
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": [
+        "inputs",
+        "workflow"
+      ]
+    },
+    {
       "name": "zhiying_environment_check",
       "route": "GET /api/environment",
       "capability": "read",
@@ -1284,6 +1344,94 @@
       ]
     },
     {
+      "name": "zhiying_productiontemplate_export",
+      "route": "GET /api/settings/production-templates/export",
+      "capability": "export",
+      "sensitive": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "required": false
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": []
+    },
+    {
+      "name": "zhiying_productiontemplate_extract",
+      "route": "POST /api/projects/{id}/production-template/extract",
+      "capability": "write",
+      "sensitive": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "required": true
+        },
+        "name": {
+          "type": "string",
+          "required": false
+        },
+        "renderPreset": {
+          "type": "string",
+          "enum": [
+            "full",
+            "draft"
+          ],
+          "required": false
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": [
+        "id"
+      ]
+    },
+    {
+      "name": "zhiying_productiontemplate_get",
+      "route": "GET /api/settings/production-templates?id=",
+      "capability": "read",
+      "sensitive": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "required": true
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": [
+        "id"
+      ]
+    },
+    {
+      "name": "zhiying_productiontemplate_import",
+      "route": "POST /api/settings/production-templates/import",
+      "capability": "write",
+      "sensitive": false,
+      "properties": {
+        "envelope": {
+          "type": "object",
+          "required": false
+        },
+        "templates": {
+          "type": "array",
+          "required": false
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": []
+    },
+    {
       "name": "zhiying_productiontemplate_list",
       "route": "GET /api/settings/production-templates",
       "capability": "read",
@@ -1311,16 +1459,12 @@
           "enum": [
             "rename",
             "duplicate",
-            "update"
+            "default"
           ],
           "required": true
         },
         "name": {
           "type": "string",
-          "required": false
-        },
-        "template": {
-          "type": "object",
           "required": false
         },
         "timeoutMs": {
@@ -1365,6 +1509,10 @@
             "full",
             "draft"
           ],
+          "required": false
+        },
+        "overrides": {
+          "type": "object",
           "required": false
         },
         "timeoutMs": {
@@ -1752,6 +1900,101 @@
         "confirmRisks": {
           "type": "boolean",
           "required": false
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": [
+        "id"
+      ]
+    },
+    {
+      "name": "zhiying_review_config_get",
+      "route": "GET /api/projects/{id}/review/config",
+      "capability": "read",
+      "sensitive": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "required": true
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": [
+        "id"
+      ]
+    },
+    {
+      "name": "zhiying_review_config_set",
+      "route": "PUT /api/projects/{id}/review/config",
+      "capability": "write",
+      "sensitive": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "required": true
+        },
+        "nodes": {
+          "type": "object",
+          "required": true
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": [
+        "id",
+        "nodes"
+      ]
+    },
+    {
+      "name": "zhiying_review_decide",
+      "route": "POST /api/projects/{id}/review",
+      "capability": "execute",
+      "sensitive": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "required": true
+        },
+        "action": {
+          "type": "string",
+          "enum": [
+            "approve",
+            "reject",
+            "modify"
+          ],
+          "required": true
+        },
+        "note": {
+          "type": "string",
+          "required": false
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": [
+        "action",
+        "id"
+      ]
+    },
+    {
+      "name": "zhiying_review_state",
+      "route": "GET /api/projects/{id}/review",
+      "capability": "read",
+      "sensitive": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "required": true
         },
         "timeoutMs": {
           "type": "integer",

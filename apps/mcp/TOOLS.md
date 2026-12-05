@@ -4,7 +4,7 @@
 
 生成方式：`pnpm --filter @m2v/mcp tools:md`（表格由 `src/registry.ts` 生成，手工改表格会被覆盖）。
 
-**契约版本：<!-- BEGIN CONTRACT VERSION -->2.3.0<!-- END CONTRACT VERSION -->** —— 变更与迁移说明见 [CHANGELOG.md](CHANGELOG.md)，`tools/list` 同步返回 `contractVersion`，可机器校验的基线在 [contract-baseline.json](contract-baseline.json)。
+**契约版本：<!-- BEGIN CONTRACT VERSION -->3.0.0<!-- END CONTRACT VERSION -->** —— 变更与迁移说明见 [CHANGELOG.md](CHANGELOG.md)，`tools/list` 同步返回 `contractVersion`，可机器校验的基线在 [contract-baseline.json](contract-baseline.json)。
 
 ---
 
@@ -237,7 +237,7 @@ Headless 模式下 MCP 接入方式见仓库根 `HEADLESS.md`（由 #346 提供�
 ## 7. 工具映射表（全量，逐行）
 
 <!-- BEGIN GENERATED TABLE -->
-共 **90** 个工具，覆盖 **82** 条 API 路由。
+共 **101** 个工具，覆盖 **92** 条 API 路由。
 
 | 页面 / 功能 | API 路由 | MCP 工具 | 参数 | 敏感 |
 | --- | --- | --- | --- | --- |
@@ -248,7 +248,7 @@ Headless 模式下 MCP 接入方式见仓库根 `HEADLESS.md`（由 #346 提供�
 | 项目编辑器 · 通用 | `GET /api/projects/{id}` | `zhiying_project_get` | `id` `timeoutMs` | 否 |
 | 项目编辑器 · 失败重试卡片 | `POST /api/projects/{id}/recover` | `zhiying_project_recover` | `id` `timeoutMs` | 否 |
 | 项目编辑器 · 失败重试卡片 | `POST /api/projects/{id}/retry` | `zhiying_project_retry` | `id` `mode` `confirm` `timeoutMs` | **条件** |
-| 项目编辑器 · 制作方案 | `POST /api/projects/{id}/production-template` | `zhiying_project_apply_template` | `id` `templateId` `applyVoice` `applyScenes` `applyExport` `renderPreset` `timeoutMs` | 否 |
+| 项目编辑器 · 制作方案 | `POST /api/projects/{id}/production-template` | `zhiying_project_apply_template` | `id` `templateId` `applyVoice` `applyScenes` `applyExport` `renderPreset` `overrides` `timeoutMs` | 否 |
 | 项目编辑器 · 素材管理 | `GET /api/projects/{id}/storage` | `zhiying_project_storage` | `id` `timeoutMs` | 否 |
 | 项目编辑器 · 素材管理 | `DELETE /api/projects/{id}/storage` | `zhiying_project_storage_clean` | `id` `paths` `confirm` `timeoutMs` | **是** |
 | 项目编辑器 · 素材管理 | `PATCH /api/projects/{id}/assets (action=restore)` | `zhiying_asset_restore` | `id` `path` `timeoutMs` | 否 |
@@ -312,11 +312,21 @@ Headless 模式下 MCP 接入方式见仓库根 `HEADLESS.md`（由 #346 提供�
 | 设置页 · 导出预设 | `DELETE /api/settings/export-presets?id=` | `zhiying_exportpreset_delete` | `id` `confirm` `timeoutMs` | **是** |
 | 设置页 · 制作模板 | `GET /api/settings/production-templates` | `zhiying_productiontemplate_list` | `timeoutMs` | 否 |
 | 设置页 · 制作模板 | `POST /api/settings/production-templates` | `zhiying_productiontemplate_create` | `id` `template` `timeoutMs` | 否 |
-| 设置页 · 制作模板 | `PATCH /api/settings/production-templates` | `zhiying_productiontemplate_update` | `id` `action` `name` `template` `timeoutMs` | 否 |
+| 设置页 · 制作模板 | `PATCH /api/settings/production-templates` | `zhiying_productiontemplate_update` | `id` `action` `name` `timeoutMs` | 否 |
 | 设置页 · 制作模板 | `DELETE /api/settings/production-templates?id=` | `zhiying_productiontemplate_delete` | `id` `confirm` `timeoutMs` | **是** |
+| 设置页 · 制作模板 | `GET /api/settings/production-templates?id=` | `zhiying_productiontemplate_get` | `id` `timeoutMs` | 否 |
+| 设置页 · 制作模板 | `POST /api/projects/{id}/production-template/extract` | `zhiying_productiontemplate_extract` | `id` `name` `renderPreset` `timeoutMs` | 否 |
+| 设置页 · 制作模板 | `GET /api/settings/production-templates/export` | `zhiying_productiontemplate_export` | `id` `timeoutMs` | 否 |
+| 设置页 · 制作模板 | `POST /api/settings/production-templates/import` | `zhiying_productiontemplate_import` | `envelope` `templates` `timeoutMs` | 否 |
 | 设置页 · 语音克隆（在线方案） | `GET /api/settings/mimo-tts` | `zhiying_mimo_settings_get` | `timeoutMs` | 否 |
 | 设置页 · 语音克隆（在线方案） | `PUT /api/settings/mimo-tts` | `zhiying_mimo_settings_update` | `defaultProvider` `baseUrl` `apiKey` `timeoutMs` | 否 |
 | 设置页 · 语音克隆（在线方案） | `POST /api/settings/mimo-tts/test` | `zhiying_mimo_connection_test` | `timeoutMs` | 否 |
+| 首页 dashboard · 体验项目（#470） | `GET /api/demo` | `zhiying_demo_status` | `timeoutMs` | 否 |
+| 首页 dashboard · 体验项目（#470） | `POST /api/demo/open` | `zhiying_demo_open` | `timeoutMs` | 否 |
+| 项目编辑器 · 人工审核（#342） | `GET /api/projects/{id}/review` | `zhiying_review_state` | `id` `timeoutMs` | 否 |
+| 项目编辑器 · 人工审核（#342） | `POST /api/projects/{id}/review` | `zhiying_review_decide` | `id` `action` `note` `timeoutMs` | 否 |
+| 项目编辑器 · 人工审核（#342） | `GET /api/projects/{id}/review/config` | `zhiying_review_config_get` | `id` `timeoutMs` | 否 |
+| 项目编辑器 · 人工审核（#342） | `PUT /api/projects/{id}/review/config` | `zhiying_review_config_set` | `id` `nodes` `timeoutMs` | 否 |
 | 设置页 · 读音规则 | `GET /api/settings/pronunciation` | `zhiying_pronunciation_get` | `timeoutMs` | 否 |
 | 设置页 · 读音规则 | `PUT /api/settings/pronunciation` | `zhiying_pronunciation_update` | `rules` `timeoutMs` | 否 |
 | 设置页 · 通用声音 | `GET /api/settings/voice` | `zhiying_voice_setting_get` | `timeoutMs` | 否 |
@@ -331,6 +341,7 @@ Headless 模式下 MCP 接入方式见仓库根 `HEADLESS.md`（由 #346 提供�
 | 一键全自动 · 计划 | `POST /api/projects（仅生成计划，不发请求）` | `zhiying_auto_plan` | `topic` `sourceText` `name` `aspectRatio` `styleId` `language` `durationSeconds` `allowIssues` `timeoutMs` | 否 |
 | 一键全自动 · 执行 | `POST /api/projects` | `zhiying_auto_start` | `topic` `sourceText` `name` `aspectRatio` `styleId` `language` `durationSeconds` `allowIssues` `timeoutMs` | 否 |
 | 一键全自动 · 状态 | `GET /api/projects/{id}` | `zhiying_auto_status` | `projectId` `topic` `sourceText` `name` `aspectRatio` `styleId` `language` `durationSeconds` `allowIssues` `timeoutMs` | 否 |
+| DryRun 计划预览（#370） | `POST /api/plan/dryrun` | `zhiying_dryrun_plan` | `workflow` `inputs` `projectId` `timeoutMs` | 否 |
 
 > 敏感列含义：**是** = 破坏性操作，需两步确认（先取 `confirmationToken` 再回传，见 §4）；**条件** = 仅在特定参数下需要确认（见工具描述）；否 = 普通操作。
 > 路由列标注 **URL，不拉流** 的工具只返回下载地址、不请求资源体；**JSON + URL** 表示先走 JSON 探测（保留 404/409/过期语义）再附上下载地址。

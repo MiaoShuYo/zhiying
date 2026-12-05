@@ -88,6 +88,16 @@ test('每个工具都有页面、路由与中文描述，命名符合 zhiying_<d
  */
 const PENDING_ROUTES: Record<string, string> = {};
 
+/**
+ * 反向登记：工具已写好、端点尚未落盘（契约已批准，后端在做）。
+ * 与 PENDING_ROUTES 相反——这里豁免的是「工具指向的路由还不存在」。
+ * 落盘后必须删掉登记项，让测试恢复为硬校验。
+ *
+ * 当前为空：#370 的 `POST /api/plan/dryrun` 已落盘（Johnson 引擎完成），
+ * zhiying_dryrun_plan 恢复硬校验。
+ */
+const PENDING_TOOL_ROUTES: Record<string, string> = {};
+
 test('TOOLS.md 覆盖每一个真实 API 路由（逐行对应，不抽样）', () => {
   assert.ok(existsSync(TOOLS_MD), '缺少 apps/mcp/TOOLS.md');
   const doc = readFileSync(TOOLS_MD, 'utf8');
@@ -111,11 +121,19 @@ test('TOOLS.md 覆盖每一个工具名', () => {
 test('每个工具调用的路由都真实存在（不发明端点）', () => {
   const routes = new Set(apiRoutes());
   const missing: string[] = [];
+  const awaiting: string[] = [];
   for (const tool of TOOLS) {
     const path = toolPath(tool.route);
-    if (!routes.has(path)) missing.push(`${tool.name} → ${path}`);
+    if (routes.has(path)) continue;
+    const reason = PENDING_TOOL_ROUTES[tool.name];
+    if (reason) awaiting.push(`${tool.name} → ${path}（${reason}）`);
+    else missing.push(`${tool.name} → ${path}`);
   }
   assert.deepEqual(missing, [], `工具指向了不存在的路由：\n${missing.join('\n')}`);
+  // 反向的在途登记：工具先写、端点后落。打印而不是静默放过，落盘后须移除登记。
+  if (awaiting.length) {
+    console.log(`    ⚠️ 在途端点（工具已就位，等后端落盘，落盘后请移除登记）：\n      ${awaiting.join('\n      ')}`);
+  }
 });
 
 test('TOOLS.md 标注了每个敏感工具与 #339/#340/#346 新端点', () => {
