@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import Link from 'next/link';
 import { ProductionTools, ExportHistory, SourceReview, licenseLabels } from './production-tools';
+import { ReviewBanner } from './review-banner';
 import { QualityDelivery } from './quality-delivery';
 import { SourcePagePeek } from './source-page-peek';
 import { PronunciationEditor } from './pronunciation-editor';
@@ -710,6 +711,7 @@ export function ProjectEditor({ initial }: { initial: Data }) {
   // server-side recovery passes, so this only appears if recovery was skipped.
   const stuckProject = activeStatuses.includes(data.status) && !data.jobs.some(job => ['queued', 'running', 'cancelling'].includes(job.status)) && !retryBusy && !saving && !isBusy;
   return <main className="shell editor-shell"><header className="topbar"><Link className="brand" href="/">知影 <span>LOCAL STUDIO</span></Link><div className="crumb">项目 / <b>{data.name}</b></div><div className="top-actions"><span role="status">{autoSaveState}</span><button className="button subtle" disabled={!undoCount || isBusy} title="撤销上一步分镜修改（Ctrl+Z）" onClick={undoBoard}>↶ 撤销</button><button className="button subtle" onClick={save} disabled={!storyboard || isBusy}>{saving ? '保存中…' : '保存分镜'}</button><button className="button primary" onClick={() => void render()} disabled={!storyboard || isBusy}>导出视频 ↗</button></div></header><div className="editor-heading"><div><p className="eyebrow">PROJECT WORKSPACE</p><h1>{data.name}</h1><p className="muted">{storyboard?.scenes.length ?? 0} 个场景 · {styles[data.styleId as StyleId]?.name ?? data.styleId} · {storyboard?.aspectRatio ?? data.aspectRatio ?? '16:9'}</p></div><WorkflowProgress data={data} /><div className="tabs">{(['storyboard', 'voice', 'render', 'final', 'qc'] as const).map(t => <button className={tab === t ? 'active' : ''} onClick={() => setTab(t)} key={t}>{t === 'storyboard' ? '故事板' : t === 'voice' ? '声音设置' : t === 'render' ? '渲染导出' : t === 'final' ? '成片精修' : '质检交付'}</button>)}</div></div>
+  <ReviewBanner projectId={data.id} />
   {storyboard && <ProjectBrandBar
     brandName={currentBrandName}
     brandColors={currentProjectBrand?.colors}
