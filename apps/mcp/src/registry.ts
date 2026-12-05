@@ -16,7 +16,7 @@ import type { Impact } from './confirm.js';
 import type { ConfirmationGate } from './confirmation.js';
 import { ERROR_CODES, fail, ok, type ToolResult } from './result.js';
 import { advanceAutoRun, buildAutoPlan, KNOWN_STYLE_IDS, resolveSourceText, validateAutoInput } from './auto.js';
-import { assertReadOnly, planFingerprint, PLAN_CONTRACT_VERSION, validatePlanShape, DRYRUN_PREVIEW_ENDPOINT } from './dryrun.js';
+import { assertReadOnly, checkPlanFresh, planFingerprint, PLAN_CONTRACT_VERSION, validatePlanShape, DRYRUN_PREVIEW_ENDPOINT } from './dryrun.js';
 import { LONG_TIMEOUT_MS, resolveTimeoutMs } from './config.js';
 
 export type JsonSchema = { type?: string; description?: string; [key: string]: unknown };
@@ -220,7 +220,7 @@ function idImpact(summary: string, label: string): (args: UnknownRecord) => Impa
  * Bump MINOR for compatible additions, MAJOR for anything a client could notice
  * breaking — see CHANGELOG.md for the rules and the history.
  */
-export const CONTRACT_VERSION = '3.1.0';
+export const CONTRACT_VERSION = '3.2.0';
 
 const PROJECTS = '/api/projects';
 
@@ -1424,6 +1424,32 @@ const RAW_TOOLS: ToolDef[] = [
       }
       return ok({ ...typed, planContractVersion: PLAN_CONTRACT_VERSION, verified: true });
     },
+  },
+  {
+    name: 'zhiying_dryrun_execute',
+    page: 'DryRun 计划执行（#370）',
+    route: 'POST /api/plan/dryrun/execute',
+    description:
+      '执行已确认的 DryRun 计划：把 zhiying_dryrun_plan 返回的完整 plan 对象原样回传。服务端执行前按同源数据重算指纹——改参或环境变化→plan_stale、过期→plan_expired、含阻断错误→plan_has_errors、同一计划只执行一次→already_executed。'
+      + '按 workflow 分发：auto-video/batch 建项目并排队分镜链，template-apply 应用制作方案，review-resume 批准即原子续跑。破坏性两步确认：首次返回 confirmationToken，原样作为 confirm 回传（仅 confirm:true 不放行）',
+    inputSchema: obj({
+      plan: { type: 'object', description: '预览返回的完整计划对象（原样回传，必须含 fingerprint/expiresAt/diagnostics；服务端执行前会按当前状态重算比对）' },
+      confirm: CONFIRM,
+    }, ['plan']),
+    sensitive: true,
+    // #455 机器不变量：带 confirm 门的工具必须归 delete 档（破坏性类，需 destructive token），
+    // 不做 capability 覆盖；§7 的动态 maxCapabilityOf(plan) 留待下版再议。
+    preview: args => {
+      const plan = args.plan as { workflow?: { kind?: unknown }; inputs?: Record<string, unknown> } | undefined;
+      const kind = typeof plan?.workflow?.kind === 'string' ? plan.workflow.kind : '未知工作流';
+      const inputs = plan?.inputs ?? {};
+      const affected: string[] = [];
+      if (typeof inputs.topic === 'string' && inputs.topic) affected.push(`主题：${inputs.topic.slice(0, 40)}`);
+      if (typeof inputs.projectId === 'string' && inputs.projectId) affected.push(`项目：${inputs.projectId}`);
+      if (Array.isArray(inputs.items)) affected.push(`批次子任务：${inputs.items.length} 项`);
+      return { summary: `将按已确认计划执行「${kind}」，创建/修改对象与预览一致；执行后该计划不可重放`, affected };
+    },
+    build: args => ({ method: 'POST', path: '/api/plan/dryrun/execute', json: { plan: args.plan } }),
   },
 ];
 

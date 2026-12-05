@@ -4,7 +4,7 @@
 
 生成方式：`pnpm --filter @m2v/mcp tools:md`（表格由 `src/registry.ts` 生成，手工改表格会被覆盖）。
 
-**契约版本：<!-- BEGIN CONTRACT VERSION -->3.1.0<!-- END CONTRACT VERSION -->** —— 变更与迁移说明见 [CHANGELOG.md](CHANGELOG.md)，`tools/list` 同步返回 `contractVersion`，可机器校验的基线在 [contract-baseline.json](contract-baseline.json)。
+**契约版本：<!-- BEGIN CONTRACT VERSION -->3.2.0<!-- END CONTRACT VERSION -->** —— 变更与迁移说明见 [CHANGELOG.md](CHANGELOG.md)，`tools/list` 同步返回 `contractVersion`，可机器校验的基线在 [contract-baseline.json](contract-baseline.json)。
 
 ---
 
@@ -237,7 +237,7 @@ Headless 模式下 MCP 接入方式见仓库根 `HEADLESS.md`（由 #346 提供�
 ## 7. 工具映射表（全量，逐行）
 
 <!-- BEGIN GENERATED TABLE -->
-共 **105** 个工具，覆盖 **96** 条 API 路由。
+共 **106** 个工具，覆盖 **97** 条 API 路由。
 
 | 页面 / 功能 | API 路由 | MCP 工具 | 参数 | 敏感 |
 | --- | --- | --- | --- | --- |
@@ -346,6 +346,7 @@ Headless 模式下 MCP 接入方式见仓库根 `HEADLESS.md`（由 #346 提供�
 | 一键全自动 · 执行 | `POST /api/projects` | `zhiying_auto_start` | `topic` `sourceText` `name` `aspectRatio` `styleId` `language` `durationSeconds` `allowIssues` `timeoutMs` | 否 |
 | 一键全自动 · 状态 | `GET /api/projects/{id}` | `zhiying_auto_status` | `projectId` `topic` `sourceText` `name` `aspectRatio` `styleId` `language` `durationSeconds` `allowIssues` `timeoutMs` | 否 |
 | DryRun 计划预览（#370） | `POST /api/plan/dryrun` | `zhiying_dryrun_plan` | `workflow` `inputs` `projectId` `timeoutMs` | 否 |
+| DryRun 计划执行（#370） | `POST /api/plan/dryrun/execute` | `zhiying_dryrun_execute` | `plan` `confirm` `timeoutMs` | **是** |
 
 > 敏感列含义：**是** = 破坏性操作，需两步确认（先取 `confirmationToken` 再回传，见 §4）；**条件** = 仅在特定参数下需要确认（见工具描述）；否 = 普通操作。
 > 路由列标注 **URL，不拉流** 的工具只返回下载地址、不请求资源体；**JSON + URL** 表示先走 JSON 探测（保留 404/409/过期语义）再附上下载地址。
