@@ -339,3 +339,26 @@ test('execute template-apply：状态漂移先 plan_stale，重预览执行真�
   assert.equal(replay.status, 409);
   assert.equal((await body<any>(replay)).code, 'already_executed', '执行成功后的重放报 already_executed 而非被自身副作用误判');
 });
+
+test('对照定性：纯模板（无 overrides）直连应用写回比例——疑点归因', async () => {
+  await setup();
+  const template = await saveProductionTemplate({
+    name: `纯模板-${randomUUID().slice(0, 8)}`,
+    aspectRatio: '9:16',
+    subtitles: { preset: 'boxed', position: 'bottom', fontSize: 30 },
+    transition: 'fade',
+  });
+  const projectId = (await db.project.create({ data: { name: '纯模板目标', sourceText: '正文。'.repeat(10), status: 'awaiting_review' } })).id;
+  await saveStoryboard(projectId, boardOf('纯模板目标'));
+  const before = JSON.parse((await db.project.findUnique({ where: { id: projectId } })).storyboardJson);
+  assert.equal(before.aspectRatio, '16:9', '起点 16:9');
+  const applyRoute = await import('../src/app/api/projects/[id]/production-template/route');
+  const direct = await applyRoute.POST(
+    new Request(`http://localhost/api/projects/${projectId}/production-template`, { method: 'POST', body: JSON.stringify({ templateId: template.id }) }),
+    { params: Promise.resolve({ id: projectId }) },
+  );
+  const payload = await direct.json();
+  const row = await db.project.findUnique({ where: { id: projectId } });
+  const after = JSON.parse(row.storyboardJson);
+  assert.equal(after.aspectRatio, '9:16', `直连纯模板写回；status=${direct.status} body=${JSON.stringify(payload)} 模板=${template.aspectRatio} 列aspectRatio=${row.aspectRatio} JSON=${after.aspectRatio} revision=${row.revision}`);
+});

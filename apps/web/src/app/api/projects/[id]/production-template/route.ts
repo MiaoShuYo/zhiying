@@ -15,7 +15,7 @@ const OverridesSchema = z.strictObject({
   speechSpeed: z.number().min(0.5).max(3),
   sentencePause: z.number().min(0).max(3),
   sceneGap: z.number().min(0).max(10),
-  aspectRatio: AspectRatioSchema,
+  aspectRatio: AspectRatioSchema.removeDefault(),
   renderPreset: z.enum(['full', 'draft']),
   model: z.enum(['f5', 'mimo']),
   prompt: z.string().max(2000),
