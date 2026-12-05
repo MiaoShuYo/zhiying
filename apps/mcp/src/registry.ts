@@ -1449,7 +1449,13 @@ const RAW_TOOLS: ToolDef[] = [
       if (Array.isArray(inputs.items)) affected.push(`批次子任务：${inputs.items.length} 项`);
       return { summary: `将按已确认计划执行「${kind}」，创建/修改对象与预览一致；执行后该计划不可重放`, affected };
     },
-    build: args => ({ method: 'POST', path: '/api/plan/dryrun/execute', json: { plan: args.plan } }),
+    build: args => {
+      // 预览返回会附加自检信号 `verified`（不属于计划契约），服务端 assertPlanShape 按
+      // TOP_KEYS 精确校验会 400 plan_invalid——回传前剥离，其余字段原样。
+      const plan = { ...(args.plan as Record<string, unknown>) };
+      delete plan.verified;
+      return { method: 'POST', path: '/api/plan/dryrun/execute', json: { plan } };
+    },
   },
 ];
 

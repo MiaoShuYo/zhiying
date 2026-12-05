@@ -136,6 +136,18 @@ test('每个工具调用的路由都真实存在（不发明端点）', () => {
   }
 });
 
+test('#370 execute 回传剥离预览附加字段：verified 不进计划契约，其余原样', async () => {
+  const tool = TOOLS.find(item => item.name === 'zhiying_dryrun_execute');
+  assert.ok(tool, 'execute 工具必须注册');
+  assert.ok(tool!.build, 'execute 工具必须有 build');
+  const plan = { planContractVersion: '1', fingerprint: 'sha256:x', workflow: { kind: 'auto-video' }, inputs: {}, expiresAt: '2099-01-01T00:00:00Z', verified: true };
+  const request = await tool!.build!({ plan } as never);
+  const sent = (request as { json: { plan: Record<string, unknown> } }).json.plan;
+  assert.ok(!('verified' in sent), 'verified 必须被剥离（服务端 TOP_KEYS 精确校验会 400）');
+  assert.equal(sent.fingerprint, 'sha256:x', '其余计划字段原样回传');
+  assert.equal(sent.planContractVersion, '1');
+});
+
 test('TOOLS.md 标注了每个敏感工具与 #339/#340/#346 新端点', () => {
   const doc = readFileSync(TOOLS_MD, 'utf8');
   const table = generatedSection(doc);

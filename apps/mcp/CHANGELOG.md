@@ -16,6 +16,7 @@
 - **新增**：`zhiying_dryrun_execute`（POST /api/plan/dryrun/execute）——原样回传预览计划，服务端执行前同源重算指纹（`plan_stale`/`plan_expired`/`plan_has_errors`/`already_executed` 四类 409 拒绝），按 workflow 分发 auto-video/batch/template-apply/review-resume。
 - **档位与确认**：`sensitive: true` → 两步确认（confirmationToken 绑定计划参数与 clientId，仅 confirm:true 不放行），按 #455 机器不变量「带 confirm 门 ⇒ delete 档」归破坏性类（需 destructive token）；不做 capability 覆盖，`maxCapabilityOf(plan)` 动态化留下版。
 - **兼容**：纯新增工具，旧客户端零迁移。
+- **缺陷修复（QA 端到端发现）**：预览工具附加的自检信号 `verified` 在 execute 回传时剥离——服务端 `assertPlanShape` 按 TOP_KEYS 精确校验，原样回传会 400 `plan_invalid`；其余计划字段不变。
 
 ## 3.1.0 — V1.9.4 #343 批量视频生产工具（新增，向后兼容）
 
