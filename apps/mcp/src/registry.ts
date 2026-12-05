@@ -1422,7 +1422,9 @@ const RAW_TOOLS: ToolDef[] = [
           { reported: typed.fingerprint, recomputed: expected, planContractVersion: typed.planContractVersion },
         );
       }
-      return ok({ ...typed, planContractVersion: PLAN_CONTRACT_VERSION, verified: true });
+      // 自检信号不进返回体：指纹不一致时上面已直接报错，能返回即自校验通过；
+      // 附加字段会污染回传契约（服务端 TOP_KEYS 精确校验）。
+      return ok({ ...typed, planContractVersion: PLAN_CONTRACT_VERSION });
     },
   },
   {
@@ -1450,8 +1452,8 @@ const RAW_TOOLS: ToolDef[] = [
       return { summary: `将按已确认计划执行「${kind}」，创建/修改对象与预览一致；执行后该计划不可重放`, affected };
     },
     build: args => {
-      // 预览返回会附加自检信号 `verified`（不属于计划契约），服务端 assertPlanShape 按
-      // TOP_KEYS 精确校验会 400 plan_invalid——回传前剥离，其余字段原样。
+      // 双保险：预览已不附加 verified（#370 QA 缺陷修复），此处仍剥离以防任何调用方
+      // 自行拼入非契约字段——服务端 assertPlanShape 按 TOP_KEYS 精确校验会 400 plan_invalid。
       const plan = { ...(args.plan as Record<string, unknown>) };
       delete plan.verified;
       return { method: 'POST', path: '/api/plan/dryrun/execute', json: { plan } };

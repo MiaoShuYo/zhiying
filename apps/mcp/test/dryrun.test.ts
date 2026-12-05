@@ -279,10 +279,11 @@ test('#370 zhiying_dryrun_plan 只读档可调，且要求 workflow/inputs', asy
   const okResult = await callTool(ctx, guard, 't', 'zhiying_dryrun_plan', { workflow: 'auto-video', inputs: { topic: 'x' } });
   assert.equal(okResult.ok, true, JSON.stringify(okResult));
   assert.ok(okResult.ok);
-  const verified = okResult.data as { verified?: boolean; fingerprint?: string; planContractVersion?: string };
-  assert.equal(verified.verified, true, '指纹自校验通过');
-  assert.equal(verified.fingerprint, plan.fingerprint);
-  assert.equal(verified.planContractVersion, PLAN_CONTRACT_VERSION);
+  const previewed = okResult.data as { verified?: boolean; fingerprint?: string; planContractVersion?: string };
+  // 自检信号不进返回体：指纹不一致时工具直接报错，能拿到响应即自校验通过（#370 QA 缺陷修复）。
+  assert.equal(previewed.verified, undefined, 'verified 不得泄漏进计划回传契约');
+  assert.equal(previewed.fingerprint, plan.fingerprint);
+  assert.equal(previewed.planContractVersion, PLAN_CONTRACT_VERSION);
   assert.equal(recorder.calls[0]!.method, 'POST');
   assert.equal(recorder.calls[0]!.url.includes('/api/plan/dryrun'), true);
 });
