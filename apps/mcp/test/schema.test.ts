@@ -97,3 +97,16 @@ test('破坏性工具的 schema 都声明了可选的 confirm', () => {
     assert.ok(tool.preview, `${tool.name} 是破坏性工具但没有影响面预览`);
   }
 });
+
+test('每个工具都有且只有一条执行路径（execute 或 build）', () => {
+  for (const tool of TOOLS) {
+    const paths = [Boolean(tool.execute), Boolean(tool.build)].filter(Boolean).length;
+    assert.equal(paths, 1, `${tool.name} 必须且只能定义 execute/build 之一，当前 ${paths} 个`);
+  }
+  // #338 编排工具是组合型，走 execute。
+  for (const name of ['zhiying_auto_plan', 'zhiying_auto_start', 'zhiying_auto_status']) {
+    const tool = TOOLS.find(entry => entry.name === name);
+    assert.ok(tool, `缺少工具 ${name}`);
+    assert.ok(tool!.execute, `${name} 应使用 execute`);
+  }
+});

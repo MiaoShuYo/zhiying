@@ -14,6 +14,8 @@
 import type { ApiClient } from './api.js';
 import type { Impact } from './confirm.js';
 import type { ConfirmationGate } from './confirmation.js';
+import { ERROR_CODES, fail, ok, type ToolResult } from './result.js';
+import { advanceAutoRun, buildAutoPlan, KNOWN_STYLE_IDS, resolveSourceText, validateAutoInput } from './auto.js';
 import { LONG_TIMEOUT_MS } from './config.js';
 
 export type JsonSchema = { type?: string; description?: string; [key: string]: unknown };
@@ -31,6 +33,8 @@ export type ToolContext = {
   api: ApiClient;
   /** Signs and verifies destructive-operation confirmations (#368). */
   confirmation: ConfirmationGate;
+  /** Background driver for #338 runs; absent in unit tests that drive steps directly. */
+  auto?: import('./auto.js').AutoDriver;
 };
 
 export type ToolDef = {
@@ -69,7 +73,14 @@ export type ToolDef = {
    * must NOT appear in the download URL (otherwise it would return the JSON probe).
    */
   attachUrl?: { strip?: string[] };
-  build: (args: Record<string, unknown>) => RequestPlan | Promise<RequestPlan>;
+  /**
+   * Composite handler for tools that are more than one HTTP call (the #338
+   * orchestrator validates, creates a project, then advances the chain). When set
+   * it replaces `build` + the single request, after schema/confirm validation.
+   */
+  execute?: (args: Record<string, unknown>, ctx: ToolContext) => Promise<ToolResult<unknown>>;
+  /** Single-request handler. Every tool must provide `execute` or `build`. */
+  build?: (args: Record<string, unknown>) => RequestPlan | Promise<RequestPlan>;
 };
 
 /** Appended to every URL payload so the client knows where the bytes actually live. */
@@ -131,6 +142,18 @@ const filePayload = (description: string): JsonSchema => obj(
 const CONFIRM: JsonSchema = {
   description:
     '破坏性操作确认凭据。首次调用不带它会返回 confirmationToken；把该令牌原样作为本参数再次调用才会执行。传 true 不再放行（#368 参数绑定 + 时效）',
+};
+
+/** Shared by the three #338 tools so plan/start/status accept the same constraints. */
+const AUTO_INPUT_SCHEMA: Record<string, JsonSchema> = {
+  topic: str('创作主题。与 sourceText 二选一；主题会套用固定模板生成资料正文（不做模型调用）'),
+  sourceText: str('资料原文（网页链接或正文，30-2000000 字符）。与 topic 二选一，提供后优先使用'),
+  name: str('项目名称，1-100 字符，省略时自动生成'),
+  aspectRatio: str('画幅比例 16:9（默认）/ 9:16', { enum: ['16:9', '9:16'] }),
+  styleId: str('视觉风格', { enum: [...KNOWN_STYLE_IDS] }),
+  language: str('期望语言标签（如 zh/en/ja）。仅记录：旁白语言跟随资料正文语言'),
+  durationSeconds: int('期望时长（秒，10-7200）。仅记录：实际时长由分镜场景时长决定', { minimum: 10, maximum: 7200 }),
+  allowIssues: bool('是否接受导出前检查的阻断项与渲染风险（等价于页面上手动确认；默认 false，不代用户放行）'),
 };
 
 // ---------------------------------------------------------------------------
@@ -1044,6 +1067,77 @@ const RAW_TOOLS: ToolDef[] = [
     description: '探测本机能力（如是否支持保留原页画面的 PPT 导入）',
     inputSchema: obj({}),
     build: () => ({ method: 'GET', path: '/api/capabilities' }),
+  },
+
+  // ----- #338 一键全自动视频生成（编排，不新建后端能力） -----
+  {
+    name: 'zhiying_auto_plan',
+    page: '一键全自动 · 计划',
+    route: 'POST /api/projects（仅生成计划，不发请求）',
+    description: '按创作约束生成执行计划（纯校验，无副作用）：逐项标注每个约束是「强制」还是「仅记录+原因」，并列出将要执行的 5 个步骤与所用接口。先看计划再 zhiying_auto_start',
+    inputSchema: obj(AUTO_INPUT_SCHEMA),
+    execute: async args => {
+      const validated = validateAutoInput(args);
+      if (!validated.ok) return fail(ERROR_CODES.invalidArguments, `参数校验失败：${validated.errors.join('；')}`, { errors: validated.errors });
+      return ok(buildAutoPlan(validated.input));
+    },
+  },
+  {
+    name: 'zhiying_auto_start',
+    page: '一键全自动 · 执行',
+    route: 'POST /api/projects',
+    description: '一键全自动：建项目并驱动「资料→分镜→语音→渲染→导出」全链，无需打开页面。返回 planId、projectId 与当前阶段；用 zhiying_auto_status 轮询直到拿到成品路径',
+    inputSchema: obj(AUTO_INPUT_SCHEMA),
+    execute: async (args, ctx) => {
+      const validated = validateAutoInput(args);
+      if (!validated.ok) return fail(ERROR_CODES.invalidArguments, `参数校验失败：${validated.errors.join('；')}`, { errors: validated.errors });
+      const plan = buildAutoPlan(validated.input);
+
+      const form = new FormData();
+      form.set('name', validated.input.name ?? `一键生成 ${plan.planId}`);
+      form.set('text', resolveSourceText(validated.input));
+      form.set('styleId', validated.input.styleId ?? 'minimal-tech');
+      form.set('aspectRatio', validated.input.aspectRatio ?? '16:9');
+      form.set('importMode', 'rebuild');
+      form.set('generationMode', 'standard');
+      form.set('preferLocalAI', 'false');
+      form.set('brandKitId', '');
+
+      const created = await ctx.api.request('POST', '/api/projects', { form, timeoutMs: LONG_TIMEOUT_MS });
+      if (!created.ok) return created;
+      const projectId = (created.data as { id?: unknown } | null)?.id;
+      if (typeof projectId !== 'string' || !projectId) {
+        return fail(ERROR_CODES.httpError, '创建项目成功但服务端未返回项目 ID', {});
+      }
+      ctx.auto?.track(projectId, plan);
+      const state = await advanceAutoRun(ctx, projectId, plan);
+      if ('error' in state) return fail(ERROR_CODES.httpError, state.error, { projectId });
+      return ok({ projectId, planId: plan.planId, plan, state });
+    },
+  },
+  {
+    name: 'zhiying_auto_status',
+    page: '一键全自动 · 状态',
+    route: 'GET /api/projects/{id}',
+    description: '查询一键生成进度并顺带推进一步（幂等）：返回当前步骤、阶段 running/completed/failed、真实失败原因与成品路径/下载地址。可反复轮询，完成或失败后自动停止驱动',
+    inputSchema: obj({ projectId: str('项目 ID', { minLength: 1 }), ...AUTO_INPUT_SCHEMA }, ['projectId']),
+    execute: async (args, ctx) => {
+      const projectId = String(args.projectId ?? '');
+      if (!projectId) return fail(ERROR_CODES.invalidArguments, '缺少必填参数 projectId');
+
+      // Prefer constraints the caller repeats, then what `start` registered here,
+      // and finally a safe default — never one that silently allows render risks.
+      let plan: import('./auto.js').AutoPlan;
+      const supplied = validateAutoInput(args);
+      if (supplied.ok) plan = buildAutoPlan(supplied.input);
+      else plan = ctx.auto?.planOf(projectId) ?? buildAutoPlan({});
+
+      const state = await advanceAutoRun(ctx, projectId, plan);
+      if ('error' in state) return fail(ERROR_CODES.httpError, state.error, { projectId });
+      if (state.phase === 'running') ctx.auto?.track(projectId, plan);
+      else ctx.auto?.untrack(projectId);
+      return ok(state);
+    },
   },
 ];
 

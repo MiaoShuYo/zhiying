@@ -199,7 +199,7 @@ Headless 模式下 MCP 接入方式见仓库根 `HEADLESS.md`（由 #346 提供�
 ## 7. 工具映射表（全量，逐行）
 
 <!-- BEGIN GENERATED TABLE -->
-共 **85** 个工具，覆盖 **79** 条 API 路由。
+共 **88** 个工具，覆盖 **80** 条 API 路由。
 
 | 页面 / 功能 | API 路由 | MCP 工具 | 参数 | 敏感 |
 | --- | --- | --- | --- | --- |
@@ -288,8 +288,56 @@ Headless 模式下 MCP 接入方式见仓库根 `HEADLESS.md`（由 #346 提供�
 | 系统健康（V1.9.3 #346） | `GET /api/health` | `zhiying_health_check` | `timeoutMs` | 否 |
 | 编辑器工具 · 图片搜索 | `GET /api/commons/search` | `zhiying_commons_search` | `q` `timeoutMs` | 否 |
 | 首页 dashboard · 能力探测 | `GET /api/capabilities` | `zhiying_system_capabilities` | `timeoutMs` | 否 |
+| 一键全自动 · 计划 | `POST /api/projects（仅生成计划，不发请求）` | `zhiying_auto_plan` | `topic` `sourceText` `name` `aspectRatio` `styleId` `language` `durationSeconds` `allowIssues` `timeoutMs` | 否 |
+| 一键全自动 · 执行 | `POST /api/projects` | `zhiying_auto_start` | `topic` `sourceText` `name` `aspectRatio` `styleId` `language` `durationSeconds` `allowIssues` `timeoutMs` | 否 |
+| 一键全自动 · 状态 | `GET /api/projects/{id}` | `zhiying_auto_status` | `projectId` `topic` `sourceText` `name` `aspectRatio` `styleId` `language` `durationSeconds` `allowIssues` `timeoutMs` | 否 |
 
 > 敏感列含义：**是** = 破坏性操作，需两步确认（先取 `confirmationToken` 再回传，见 §4）；**条件** = 仅在特定参数下需要确认（见工具描述）；否 = 普通操作。
 > 路由列标注 **URL，不拉流** 的工具只返回下载地址、不请求资源体；**JSON + URL** 表示先走 JSON 探测（保留 404/409/过期语义）再附上下载地址。
 > 上表由 `pnpm --filter @m2v/mcp tools:md` 从 `src/registry.ts` 生成，请勿手工编辑表格内容。
 <!-- END GENERATED TABLE -->
+
+## 8. 一键全自动视频生成（#338）
+
+三个工具组成一条链，**不新建任何后端能力**——每一步都调用页面同款 REST 接口：
+
+| 工具 | 作用 | 副作用 |
+| --- | --- | --- |
+| `zhiying_auto_plan` | 按创作约束生成执行计划 | **无**（纯校验，零请求） |
+| `zhiying_auto_start` | 建项目并启动全链，返回 `planId` / `projectId` / 当前阶段 | 建项目（非破坏性） |
+| `zhiying_auto_status` | 查询进度并顺带推进一步（幂等），直到给出成品路径 | 按需推进 |
+
+### 约束的强制与否（如实标注；谎报生效即为缺陷）
+
+| 约束 | 是否强制 | 说明 |
+| --- | --- | --- |
+| `aspectRatio` | ✅ 强制 | 传入 `POST /api/projects`，非法值直接报错 |
+| `styleId` | ✅ 强制 | 同上，仅接受 `minimal-tech` / `clean-light` / `academic` / `social-short` / `whiteboard` |
+| `sourceText` / `topic` | ✅ 强制 | 二选一；只有主题时套**固定文本模板**补足 30 字（**不做模型调用**），真正写作仍由既有「资料→分析→分镜」链路完成 |
+| `language` | ⚠️ 仅记录 | 现有服务无内容语言字段，旁白语言跟随资料正文语言；想要某语言就提供该语言的 `sourceText` |
+| `durationSeconds` | ⚠️ 仅记录 | 现有服务无项目级目标时长字段；实际时长 = 各场景 `duration` 之和 |
+| `allowIssues` | ✅ 强制（可选） | 默认 `false`：导出前检查有阻断项就如实报错；显式传 `true` 才等价于页面上「确认风险并继续」 |
+
+计划里每条约束都带 `enforced` + `handling` +（未强制时的）`reason`，客户端可直接展示给用户。
+
+### 执行语义
+
+- **步骤**：资料（含复核闸）→ 分镜 → 语音 → 渲染 → 导出，与页面顺序一致。
+- **复核闸**：新项目必然经过 `awaiting_source_review`，本链路用 `POST /api/projects/{id}/source` 自动过闸——与页面「使用此正文生成分镜」**同一个接口、同一份正文**。
+- **推进**：`zhiying_auto_status` 每次最多做一件事；服务端进程内另有 15s 后台驱动（`.unref()`，不阻塞退出），客户端不轮询也会继续。
+- **幂等**：只有状态明确「需要动手」时才发请求；任务运行中、失败、已完成一律只读，重复轮询或双客户端不会重复提交。
+- **失败**：任一步失败即停，原样透出上游 `error` / `serverCode`，**绝不把失败报成成功**；重试请显式调用既有重试工具（`zhiying_project_retry` 等）。
+- **超时**：语音步是 40–90s 的同步接口，走 600s 长超时（`LONG_TIMEOUT_MS`），不会被 30s 默认值掐断。
+
+### 典型调用
+
+```jsonc
+// 1) 起链（也可以先用 zhiying_auto_plan 预演）
+{ "name": "zhiying_auto_start", "arguments": { "topic": "量子计算入门", "aspectRatio": "16:9", "styleId": "academic" } }
+// → { ok: true, data: { projectId, planId, plan, state } }
+
+// 2) 轮询到拿到成品
+{ "name": "zhiying_auto_status", "arguments": { "projectId": "cmx…" } }
+// → phase: running → completed 时带 output.path 与 output.url
+```
+

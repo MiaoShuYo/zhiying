@@ -14,6 +14,7 @@ import { ApiClient, type FetchLike } from './api.js';
 import { createTokenGuard, TOKEN_INVALID_MESSAGE } from './auth.js';
 import { CONFIRM_ARGUMENT, confirmationRejected, confirmationRequired, requiresConfirm } from './confirm.js';
 import { ConfirmationGate } from './confirmation.js';
+import { AutoDriver } from './auto.js';
 import { redactToken, resolveTimeoutMs, type McpConfig } from './config.js';
 import { TIMEOUT_ARGUMENT, TOOLS, URL_NOTE, type ToolContext, type ToolDef } from './registry.js';
 import { ERROR_CODES, fail, ok, toFailure, type ToolResult } from './result.js';
@@ -39,6 +40,10 @@ export function createServer(options: CreateServerOptions): Server {
     api: new ApiClient(config.apiBase, config.timeoutMs, config.token, fetchImpl),
     confirmation: new ConfirmationGate(config.token),
   };
+  // #338: keeps one-shot runs moving between client calls; `.unref()`ed so it can
+  // never hold the process open.
+  context.auto = new AutoDriver(context);
+  context.auto.start();
   const tokenGuard = createTokenGuard(config.token);
 
   const server = new Server(
@@ -122,6 +127,20 @@ export async function callTool(
       return confirmationRejected(tool.name, await safePreview(tool, args, context), verdict.reason, verdict.message, fresh());
     }
   }
+
+  // Composite tools (#338 orchestration) own their own request sequence; everything
+  // else is the single build+request path below.
+  if (tool.execute) {
+    try {
+      return await tool.execute(args, context);
+    } catch (error) {
+      const failure = toFailure(error, ERROR_CODES.internalError, `执行 ${tool.name} 时发生内部错误`);
+      return fail(failure.error.code, redactToken(failure.error.message, token), failure.error.details);
+    }
+  }
+
+  // Every tool must provide exactly one execution path; this guards registry edits.
+  if (!tool.build) return fail(ERROR_CODES.internalError, `${tool.name} 未定义 execute 或 build，无法执行`);
 
   // Binary endpoints never stream through MCP: hand back a URL instead (#337-A).
   const asUrl = typeof tool.returnsUrl === 'function' ? tool.returnsUrl(args) : tool.returnsUrl === true;
