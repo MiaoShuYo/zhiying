@@ -10,6 +10,7 @@ import { StructureReview } from './source-structure';
 import { normalizePageInfo, type ExtractionMeta, type PageInfo } from '@/lib/extraction';
 import { SnapshotVerifier, StoragePanel } from './maintenance-panel';
 import { confirmFetch } from '@/lib/confirm-client';
+import { ReimportModal, pollReplaceOutcome, type ReplaceState } from './reimport-modal';
 import type { VisualQaFinding, VisualQaRenderEvidence } from '@m2v/schema';
 
 type Asset = { path: string; name: string; displayName?: string; kind?: string; attribution?: string; license?: string; licenseUrl?: string; sourceUrl?: string; licenseClass?: string; requiresAttribution?: boolean; warnings?: string[] };
@@ -156,6 +157,8 @@ export const licenseLabels: Record<string, string> = { 'public-domain': '公有�
   const [batch, setBatch] = useState<BatchChanges>({}), [impact, setImpact] = useState<BatchImpact | null>(null), [undoBoard, setUndoBoard] = useState<Storyboard | null>(null);
   const [snapshots, setSnapshots] = useState<Snapshot[]>([]), [customTemplates, setCustomTemplates] = useState<{ name: string; scene: Scene }[]>([]);
   const [fragment, setFragment] = useState(''), [preview, setPreview] = useState('');
+  // #474: 产物期（已有分镜/语音/成片）的重新导入入口；影响面提示由弹窗展示。
+  const [reimportOpen, setReimportOpen] = useState(false);
   const [densityDraft, setDensityDraft] = useState<VisualDensitySettings>(board.visualDensity ?? defaultVisualDensitySettings);
   const [densityPreview, setDensityPreview] = useState<Storyboard | null>(null);
   const scene = board.scenes[active]; const subtitle = SubtitleSchema.parse(board.subtitles ?? {});
@@ -244,7 +247,7 @@ export const licenseLabels: Record<string, string> = { 'public-domain': '公有�
     if (!await save(target)) throw new Error('撤销没有保存成功，请重试');
     setMessage('已撤销上一项分镜修改');
   }
-  return <section className="settings-card production-tools"><div className="tools-tabs"><div className="tabs">{[['layout', '分镜精修'], ['captions', '字幕与节奏'], ['assets', '素材库'], ['backups', '备份与恢复']].map(([key, label]) => <button key={key} className={section === key ? 'active' : ''} onClick={() => { setSection(key); if (key === 'backups') void run(loadSnapshots); }}>{label}</button>)}</div></div>{undoBoard && <button className="button subtle" disabled={disabled} onClick={() => void run(undoBatch)}>撤销上一项分镜修改</button>}{message && <p role="status" className="hint">{message}</p>}
+  return <section className="settings-card production-tools"><div className="tools-tabs"><div className="tabs">{[['layout', '分镜精修'], ['captions', '字幕与节奏'], ['assets', '素材库'], ['backups', '备份与恢复']].map(([key, label]) => <button key={key} className={section === key ? 'active' : ''} onClick={() => { setSection(key); if (key === 'backups') void run(loadSnapshots); }}>{label}</button>)}</div><button type="button" className="text-button" disabled={disabled} title="更换本项目的知识资料；替换前会提示对已有产物的影响" onClick={() => { setMessage(''); setReimportOpen(true); }}>重新导入资料</button></div>{undoBoard && <button className="button subtle" disabled={disabled} onClick={() => void run(undoBatch)}>撤销上一项分镜修改</button>}{message && <p role="status" className="hint">{message}</p>}
   {section === 'layout' && <div className="settings-card"><h3>音效设计</h3><label><input type="checkbox" disabled={disabled} checked={soundSettings.enabled} onChange={event => updateSoundSettings({ enabled: event.currentTarget.checked })} />启用稀疏本地音效</label><div className="v11-row"><label>音效音量<input className="input" type="range" min={0} max={1} step={0.01} disabled={disabled || !soundSettings.enabled} value={soundSettings.volume} onChange={event => updateSoundSettings({ volume: Number(event.currentTarget.value) })} /></label><label>旁白时音效衰减<input className="input" type="range" min={0} max={0.9} step={0.01} disabled={disabled || !soundSettings.enabled} value={soundSettings.voiceDuck} onChange={event => updateSoundSettings({ voiceDuck: Number(event.currentTarget.value) })} /></label><label>旁白时 BGM 衰减<input className="input" type="range" min={0} max={0.9} step={0.01} disabled={disabled || !soundSettings.enabled} value={soundSettings.bgmDuck} onChange={event => updateSoundSettings({ bgmDuck: Number(event.currentTarget.value) })} /></label></div><p className="hint">六种程序化 WAV 均本地生成并带许可来源；素材缺失时静音跳过。音效与 BGM 音量独立，叠加峰值会自动按同时播放数量衰减。</p><select className="input" disabled={disabled || !soundSettings.enabled} value="" onChange={event => addSoundCue(event.currentTarget.value)}><option value="">添加当前场景音效…</option>{[['soft-transition','柔和转场'],['emphasis-tick','强调轻响'],['data-pop','数据提示'],['flow-pulse','流程脉冲'],['success-chime','结论提示音'],['paper-tap','纸张轻敲']].map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>{(scene.sfxCues ?? []).map(cue => <div className="v11-row" key={cue.id}><span>{({ 'soft-transition': '柔和转场', 'emphasis-tick': '强调轻响', 'data-pop': '数据提示', 'flow-pulse': '流程脉冲', 'success-chime': '结论提示音', 'paper-tap': '纸张轻敲' } as Record<string, string>)[cue.cueId]}</span><label>Beat<select className="input" disabled={disabled} value={cue.beatRef ?? ''} onChange={event => patchScene({ sfxCues: (scene.sfxCues ?? []).map(item => item.id === cue.id ? { ...item, beatRef: event.currentTarget.value || undefined } : item) })}><option value="">按目标定位 / 场景开头</option>{cue.beatRef && !soundBeats.some(beat => beat.id === cue.beatRef) && <option value={cue.beatRef}>缺失：{cue.beatRef}（回退定位）</option>}{soundBeats.map(beat => <option key={beat.id} value={beat.id}>{beat.label ?? beat.id}</option>)}</select></label><label>动画目标<select className="input" disabled={disabled || soundTargetIds.length === 0} value={cue.targetId ?? ''} onChange={event => patchScene({ sfxCues: (scene.sfxCues ?? []).map(item => item.id === cue.id ? { ...item, targetId: event.currentTarget.value || undefined } : item) })}><option value="">不指定</option>{soundTargetIds.map(targetId => <option key={targetId} value={targetId}>{targetId}</option>)}</select></label><label>偏移（秒）<input className="input" type="number" min={0} max={3600} step={0.1} value={cue.offsetSeconds} onChange={event => patchScene({ sfxCues: (scene.sfxCues ?? []).map(item => item.id === cue.id ? { ...item, offsetSeconds: Number(event.currentTarget.value) } : item) })} /></label><button className="button subtle" disabled={disabled} onClick={() => removeSoundCue(cue.id)}>移除</button></div>)}</div>}
   {section === 'layout' && <div className="settings-card visual-qa-panel"><h3>视觉质量检查</h3><p className="hint">导出前按文本密度和真实布局预检，导出后复核成片帧；自动修复最多两轮，仍有动画相关风险时可为未锁定场景关闭动态效果，并在报告中列出原因，不改旁白、画面事实或 Preserve 内容。</p><div className="v11-row"><span>{visualQaReport.findings.length ? `发现 ${visualQaReport.findings.length} 个待处理项` : '当前规则检查通过'}</span><button className="button subtle" disabled={disabled} onClick={() => setVisualQaPreview(autoFixVisualQuality(board, { maxRounds: 2 }))}>运行检查并预览修复</button></div>{visualQaPreview && <div className="batch-impact" role="status"><b>检查了 {visualQaPreview.report.checkedScenes} 个场景 · 修复轮数 {visualQaPreview.report.autoFixRounds}/2 · 剩余 {visualQaPreview.report.findings.length} 项</b>{visualQaPreview.report.staticFallbacks.length > 0 && <ul>{visualQaPreview.report.staticFallbacks.map((fallback, index) => <li key={`static-fallback-${fallback.sceneId}-${index}`}>{fallback.sceneId}：{fallback.reason}</li>)}</ul>}{visualQaPreview.report.findings.length > 0 && <ul>{visualQaPreview.report.findings.map((finding, index) => <li key={`${finding.sceneId}-${finding.code}-${index}`}>{board.scenes.findIndex(item => item.id === finding.sceneId) + 1}. {finding.message}{finding.fixable ? '（可自动修复）' : '（需手动处理）'}<button className="text-button" onClick={() => { const sceneIndex = board.scenes.findIndex(item => item.id === finding.sceneId); if (sceneIndex >= 0) onSelect(sceneIndex); }}>定位：{finding.location.beatId ? 'beat ' + finding.location.beatId + ' · ' : ''}第 {finding.location.frame} 帧</button>{finding.location.screenshotPath && <small>{finding.location.screenshotPath}</small>}</li>)}</ul>}<div className="v11-row"><button className="button primary" disabled={disabled || visualQaPreview.storyboard === board} onClick={() => { setUndoBoard(board); onChange(visualQaPreview.storyboard); setVisualQaPreview(null); }}>应用修复</button><button className="button subtle" onClick={() => setVisualQaPreview(null)}>关闭</button></div></div>}</div>}
   {section === 'layout' && <RenderedVisualQaPanel id={id} board={board} disabled={disabled} onSelect={onSelect} onChange={onChange} save={save} />}
@@ -263,6 +266,23 @@ export const licenseLabels: Record<string, string> = { 'public-domain': '公有�
   {section === 'captions' && <><div className="v11-row"><label><input type="checkbox" disabled={disabled} checked={subtitle.enabled} onChange={e => onChange({ ...board, subtitles: { ...subtitle, enabled: e.target.checked } })} />显示字幕</label><label>字幕预设<select className="input" disabled={disabled} value={subtitle.preset} onChange={e => onChange({ ...board, subtitles: { ...subtitle, preset: e.target.value as typeof subtitle.preset } })}>{[['minimal','简洁'],['boxed','底板'],['highlight','醒目']].map(([v,l]) => <option key={v} value={v}>{l}</option>)}</select></label><label>位置<select className="input" disabled={disabled} value={subtitle.position} onChange={e => onChange({ ...board, subtitles: { ...subtitle, position: e.target.value as typeof subtitle.position } })}>{[['top','顶部'],['center','居中'],['bottom','底部']].map(([v,l]) => <option key={v} value={v}>{l}</option>)}</select></label><label>字号<DraftNumberInput className="input" disabled={disabled} min={18} max={72} value={subtitle.fontSize} onCommit={fontSize => { if (fontSize !== undefined) onChange({ ...board, subtitles: { ...subtitle, fontSize } }); }} /></label><label>文字颜色<input className="input" type="color" disabled={disabled} value={subtitle.color.toLowerCase()} onChange={e => onChange({ ...board, subtitles: { ...subtitle, color: e.target.value.toLowerCase() } })} /><code className="field-readout">{subtitle.color.toLowerCase()}</code></label><label className={minimalPreset ? 'is-muted' : ''}>底板颜色<input className="input" type="color" disabled={backgroundDisabled} value={subtitle.background.toLowerCase()} onChange={e => onChange({ ...board, subtitles: { ...subtitle, background: e.target.value.toLowerCase() } })} /><code className="field-readout">{subtitle.background.toLowerCase()}</code></label><label className={minimalPreset ? 'is-muted' : ''}>底板透明度<input className="input" type="range" disabled={backgroundDisabled} min={0} max={1} step={.01} value={subtitle.backgroundOpacity} onChange={e => onChange({ ...board, subtitles: { ...subtitle, backgroundOpacity: Number(e.target.value) } })} /><code className="field-readout">{subtitle.backgroundOpacity.toFixed(2)}</code></label>{['srt','vtt','ass'].map(format => <button className="button subtle" disabled={disabled} key={format} onClick={() => void run(async () => { await saved(); location.assign(`/api/projects/${id}/subtitles?format=${format}`); })}>导出 {format.toUpperCase()}</button>)}</div><p className="hint">字幕使用旁白对齐时间；未完成对齐的场景采用估算时间。在下方时间轴手动修改后，本场景改用你设定的时间，导出与画面保持一致。位置保留画面 5% 安全边距。</p>{minimalPreset && <p className="hint" role="status">「简洁」预设不绘制底板，底板颜色与底板透明度不会生效；如需底板请切换到「底板」或「醒目」预设。</p>}<div className="v11-row">{([{ key: 'speechSpeed', label: '当前场景语速', min: .5, max: 3, fallback: speed }, { key: 'sentencePause', label: '句间停顿（秒）', min: 0, max: 3, fallback: .12 }, { key: 'sceneGap', label: '场景末间隔（秒）', min: 0, max: 10, fallback: 0 }] as const).map(item => <label key={item.key}>{item.label}<input className="input" disabled={disabled} type="number" step={.1} min={item.min} max={item.max} value={scene[item.key] ?? item.fallback} onChange={e => patchScene({ [item.key]: Number(e.target.value) })} /></label>)}</div><CaptionTimeline scene={scene} portrait={board.aspectRatio === '9:16'} disabled={disabled} focusCueIndex={focus?.sceneIndex === active ? focus.cueIndex : undefined} onChange={cues => patchScene({ subtitleCues: cues })} /><label className="field-label">试听单句或片段（从当前旁白复制）</label><textarea className="input" value={fragment} onChange={e => setFragment(e.target.value)} placeholder={scene.narration.slice(0,80)} /><div className="v11-row"><button className="button subtle" disabled={disabled} onClick={() => setFragment(scene.narration.match(/[^。！？!?]+[。！？!?]?/)?.[0] ?? scene.narration)}>取第一句</button><button className="button primary" disabled={disabled || !fragment.trim()} onClick={() => void run(async () => { await saved(); const result = await json(await fetch(`/api/projects/${id}/voice/preview`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ sceneId: scene.id, text: fragment, speed }) })); setPreview(result.src); })}>{working ? '生成试听中…' : '生成片段试听'}</button>{preview && <audio controls src={preview} />}</div></>}
   {section === 'assets' && <><AssetManager id={id} board={board} assets={assets} disabled={disabled} save={save} onChange={onChange} onSelect={onSelect} onReload={reload} onMessage={setMessage} />{scene.type === 'media' && <><h3>当前图片裁切与焦点</h3><div className="v11-row"><select className="input" disabled={disabled} value={scene.image?.fit ?? 'contain'} onChange={e => patchScene({ image: { zoom: 1, x: 50, y: 50, ...scene.image, fit: e.target.value as 'contain' | 'cover' } })}><option value="contain">完整显示</option><option value="cover">填满并裁切</option></select>{(['zoom','x','y'] as const).map(key => <label key={key}>{({zoom:'缩放',x:'水平焦点',y:'垂直焦点'})[key]}<input type="range" disabled={disabled} min={key === 'zoom' ? 1 : 0} max={key === 'zoom' ? 3 : 100} step={key === 'zoom' ? .05 : 1} value={scene.image?.[key] ?? (key === 'zoom' ? 1 : 50)} onChange={e => patchScene({ image: { fit: 'contain', zoom: 1, x: 50, y: 50, ...scene.image, [key]: Number(e.target.value) } })} /></label>)}</div></>}<StoragePanel id={id} disabled={disabled} save={() => save()} reload={reload} refreshKey={storageRefreshKey} /></>}
   {section === 'backups' && <><p>项目包包括源文件、声音参考、图片、旁白、配置和每次导出的成片。V1.0 的旧导出记录共用同一个视频文件，只有最近一次可以下载。恢复后创建新项目。自动快照每 5 分钟最多保存一次，保留最近 10 份未锁定版本。</p><div className="v11-row"><button className="button primary" disabled={disabled} onClick={() => void run(() => backup('download'))}>导出完整项目包</button><button className="button subtle" disabled={disabled} onClick={() => void run(() => backup('snapshot'))}>立即创建快照</button><button className="button subtle" disabled={disabled} onClick={() => void run(() => backup('duplicate'))}>复制项目</button></div>{snapshots.map(snapshot => <div className="v11-row" key={snapshot.id}><span>{new Date(snapshot.createdAt).toLocaleString()} · {(snapshot.bytes / 1024 / 1024).toFixed(1)} MB</span><button className="button subtle" disabled={disabled} onClick={() => void run(() => backup('lock', { snapshotId: snapshot.id, locked: !snapshot.locked }))}>{snapshot.locked ? '解除锁定' : '锁定快照'}</button><button className="button subtle" disabled={disabled} onClick={() => void run(() => backup('restore', { snapshotId: snapshot.id }))}>恢复为新项目</button><SnapshotVerifier id={id} snapshotId={snapshot.id} disabled={disabled} /><a className="button subtle" href={`/api/projects/${id}/backups?download=${snapshot.id}`}>下载</a></div>)}</>}
+    <ReimportModal projectId={id} open={reimportOpen} onClose={() => setReimportOpen(false)} onReplaced={result => {
+      setReimportOpen(false);
+      if (!result.async) {
+        setMessage('新资料已替换，已刷新项目数据；与旧资料关联的分镜/语音需重新生成。');
+        void reload();
+        return;
+      }
+      // #474 异步解析：轮询 GET /source 的 replace 字段，成功刷新、失败原样展示原因。
+      setMessage('新资料已提交解析，完成后自动刷新…');
+      void (async () => {
+        const failure = await pollReplaceOutcome(id);
+        setMessage(failure
+          ? `新资料替换失败：${failure}；原有资料与产物未受影响，可重试。`
+          : '新资料已替换，已刷新项目数据；与旧资料关联的分镜/语音需重新生成。');
+        await reload();
+      })();
+    }} />
   </section>;
 }
 
@@ -435,14 +455,33 @@ export function SourceReview({ id, onContinue }: { id: string; onContinue: () =>
   const [rerunning, setRerunning] = useState(false);
   const busy = submitting || rerunning;
   const [active, setActive] = useState(0), [view, setView] = useState<'page' | 'raw'>('page');
+  // #474: 重新导入入口（解析成功/失败/部分成功三态都在本组件内渲染，一个入口覆盖三态）。
+  const [reimportOpen, setReimportOpen] = useState(false);
+  const [replaced, setReplaced] = useState('');
+  // 后端 /source 增加的替换状态：解析中自动轮询刷新，失败原样展示且旧资料不受影响。
+  const [replaceState, setReplaceState] = useState<ReplaceState | null>(null);
+  const loadSource = async () => {
+    const result = await json(await fetch(`/api/projects/${id}/source`));
+    setText(result.sourceText ?? ''); setSaved(result.sourceText ?? ''); setInfo(result.extraction ?? null);
+    setReplaceState((result as { replace?: ReplaceState }).replace ?? null);
+  };
   useEffect(() => {
     void (async () => {
       setLoading(true); setError('');
-      try { const result = await json(await fetch(`/api/projects/${id}/source`)); setText(result.sourceText ?? ''); setSaved(result.sourceText ?? ''); setInfo(result.extraction ?? null); }
+      try { await loadSource(); }
       catch (error) { setError(String(error)); }
       finally { setLoading(false); }
     })();
   }, [id]);
+  // #474: 异步替换进行中每 5s 重拉一次，直到 inProgress 消失（成功刷新正文/失败展示原因）。
+  // 拉取失败时必须换新对象引用触发下一轮，否则一次网络抖动就把轮询永久打断（QA 的轮询竞态）。
+  useEffect(() => {
+    if (!replaceState?.inProgress) return;
+    const timer = window.setTimeout(() => {
+      void loadSource().catch(() => { setReplaceState(current => current ? { ...current } : current); });
+    }, 5_000);
+    return () => window.clearTimeout(timer);
+  }, [replaceState]);
   const { preamble, pages } = splitSource(text);
   const index = pages.length ? Math.min(active, pages.length - 1) : 0;
   const current = pages[index];
@@ -451,7 +490,25 @@ export function SourceReview({ id, onContinue }: { id: string; onContinue: () =>
   function updateBody(body: string) { setText(joinSource(preamble, pages.map((page, i) => i === index ? { ...page, body: body.split('\n') } : page))); }
   const markersLost = (info?.pages ?? 0) > 0 && pages.length === 0;
   const pageRows = normalizePageInfo({ ...info, pages: info?.pages ?? pages.length });
-  return <section className="settings-card"><h2>抽取结果预览</h2><p>检查页面顺序、表格内容和 OCR 识别结果，可直接编辑后生成故事板。页标题由系统维护，编辑正文不会破坏分页标记。</p>
+  // #474: 替换成功后刷新预览；异步解析（202）进入轮询（replace.inProgress 驱动），失败原因原样展示。
+  async function handleReplaced(result: { async: boolean }) {
+    setReplaced('');
+    if (result.async) {
+      setReplaceState({ inProgress: true });
+      return;
+    }
+    try {
+      setLoading(true); setError(''); setStale('');
+      await loadSource();
+      setActive(0); setView('page');
+      setReplaced('新资料已替换，预览已刷新为新内容；请确认解析结果后再生成分镜。');
+    } catch (cause) { setError(String(cause)); }
+    finally { setLoading(false); }
+  }
+  return <section className="settings-card"><div className="v11-row" style={{ justifyContent: 'space-between', alignItems: 'center' }}><h2>抽取结果预览</h2><button type="button" className="button subtle" disabled={busy || loading} onClick={() => { setReplaced(''); setError(''); setReimportOpen(true); }}>重新导入资料</button></div><p>检查页面顺序、表格内容和 OCR 识别结果，可直接编辑后生成故事板。页标题由系统维护，编辑正文不会破坏分页标记。</p>
+    {replaced && <p className="settings-success" role="status">{replaced}</p>}
+    {replaceState?.inProgress && <p className="hint" role="status">新资料正在解析与替换中，完成后本页自动刷新…</p>}
+    {replaceState && !replaceState.inProgress && replaceState.error && <p className="error-box" role="alert">上次重新导入失败：{replaceState.error}；原有资料与预览未受影响，可重试。</p>}
     {loading && <p className="hint">正在读取抽取结果…</p>}
     {error && <p role="alert">{error}</p>}
     {!loading && <>
@@ -488,7 +545,8 @@ export function SourceReview({ id, onContinue }: { id: string; onContinue: () =>
       </>}
       {!pages.length && <textarea aria-label="抽取正文" className="input" style={{ minHeight: 400 }} value={text} onChange={e => setText(e.target.value)} disabled={busy} />}
     </>}
-    <button className="button primary" disabled={busy || loading || text.trim().length < 30} onClick={async () => { setBusy(true); setError(''); try { await json(await fetch(`/api/projects/${id}/source`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text }) })); onContinue(); } catch (error) { setError(String(error)); } finally { setBusy(false); } }}>{busy ? '提交中…' : '使用此正文生成分镜'}</button></section>;
+    <button className="button primary" disabled={busy || loading || text.trim().length < 30} onClick={async () => { setBusy(true); setError(''); try { await json(await fetch(`/api/projects/${id}/source`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text }) })); onContinue(); } catch (error) { setError(String(error)); } finally { setBusy(false); } }}>{busy ? '提交中…' : '使用此正文生成分镜'}</button>
+    <ReimportModal projectId={id} open={reimportOpen} onClose={() => setReimportOpen(false)} onReplaced={info => void handleReplaced(info)} /></section>;
 }
 
 const restoreStepLabels: Record<string, string> = { read: '读取备份', validate: '校验备份', files: '写入文件', database: '写入数据' };

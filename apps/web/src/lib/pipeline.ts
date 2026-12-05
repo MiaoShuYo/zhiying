@@ -1057,7 +1057,8 @@ export function groupChapters(chapters: Chapter[], maxCount = 3, maxCharacters =
 
 export type { ExtractionMeta } from './extraction';
 
-async function extractText(file: File | null, rawText: string, projectId: string, importMode: string): Promise<{ text: string; path: string | null; assets: { path: string; name: string }[]; meta: ExtractionMeta }> {
+// #474：source-replace 复用同一抽取管线（仅导出，逻辑不变）。
+export async function extractText(file: File | null, rawText: string, projectId: string, importMode: string): Promise<{ text: string; path: string | null; assets: { path: string; name: string }[]; meta: ExtractionMeta }> {
   const service = process.env.PYTHON_SERVICE_URL ?? 'http://127.0.0.1:8000';
   const extractedAt = new Date().toISOString();
   if (!file && /^https?:\/\//i.test(rawText.trim())) {
