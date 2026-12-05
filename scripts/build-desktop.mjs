@@ -560,6 +560,7 @@ export async function buildDesktop(options) {
         options.profile === 'lite' ? '写入 app/fixtures/{web,python,worker,ollama}.mjs' : '复制 full profile 的 web/python/ffmpeg/ollama 产物',
         '写入 config/install.template.json',
         'csc 编译 native/ZhiyingLauncher.cs 为 Zhiying.exe',
+        '复制 assets/demo 体验项目示例',
         '写入 release-manifest.json + components.json + SHA256SUMS.txt',
       ],
     };
@@ -594,6 +595,13 @@ export async function buildDesktop(options) {
   await compileNativeLauncher(productDir, options);
   const components = await detectComponents(options);
   await writeFile(join(productDir, 'components.json'), `${JSON.stringify(components, null, 2)}\n`, 'utf8');
+  // #470：体验项目示例随包分发。必须在 release-manifest 生成前加入，
+  // 保证 SHA256SUMS 与完整性校验（含发布门禁 sc-integrity）覆盖全部示例文件。
+  const demoSource = join(REPO_ROOT, 'assets', 'demo');
+  if (!existsSync(join(demoSource, 'demo.json'))) {
+    throw new Error(`缺少体验项目示例：${join(demoSource, 'demo.json')}（先运行 node scripts/make-demo-assets.mjs）`);
+  }
+  await cp(demoSource, join(productDir, 'assets', 'demo'), { recursive: true, force: true });
   const release = await writeReleaseManifest(productDir, options, template);
   return {
     ok: true,

@@ -8,17 +8,17 @@
       {
         "id": "installer",
         "path": "dist/.installer-staging/Zhiying-Setup.exe",
-        "sha256": "bf90b72f4e1c7d3cd871d0c94b456cb18de9ec6b7763c7ff10736617631a36b3"
+        "sha256": "309963f53445d371ce465e81e208ceeca59b56795aaa38e937bd28f9edefd639"
       },
       {
         "id": "release-info",
         "path": "dist/release-info.json",
-        "sha256": "158fbd26a192fa4c16e8bcbd543cc099237793a9f4d83b28d7bcd97ee754d593"
+        "sha256": "a72910c84eb4bcb868d1ce472ac34aa8729fd735fb5d06fb35a375e843872629"
       },
       {
         "id": "desktop-payload",
         "path": "dist/desktop",
-        "sha256": "ada1a84dffa3f302bc70143fa4407a65d7f030cd87bc6c89d2fa320c05e848a3"
+        "sha256": "6aa379773e3760455ae90eaeaddbf7fcd4d5b69a84d3b8fbab8570484258a55e"
       }
     ]
   },
