@@ -13,10 +13,8 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 
 type AnyDb = typeof import('../src/lib/db').db;
-type DemoRoute = {
-  GET: () => Promise<Response>;
-  POST: () => Promise<Response>;
-};
+type DemoRoute = { GET: () => Promise<Response> };
+type OpenRoute = { POST: () => Promise<Response> };
 
 let repository = '';
 let originalCwd = '';
@@ -24,6 +22,7 @@ let originalDatabaseUrl: string | undefined;
 let sandbox = '';
 let db: AnyDb;
 let demoRoute: DemoRoute;
+let openRoute: OpenRoute;
 
 before(async () => {
   repository = process.cwd();
@@ -46,6 +45,7 @@ before(async () => {
   process.chdir(join(sandbox, 'apps', 'web'));
   db = (await import('../src/lib/db')).db;
   demoRoute = await import('../src/app/api/demo/route');
+  openRoute = await import('../src/app/api/demo/open/route');
 });
 
 after(async () => {
@@ -89,7 +89,7 @@ test('#470 GET /api/demo：可用性、元数据与渲染组件形状', async ()
 
 test('#470 POST /api/demo/open：全新副本、素材独立、占位全部改写', async () => {
   const beforeCount = await db.project.count();
-  const response = await demoRoute.POST();
+  const response = await openRoute.POST();
   assert.equal(response.status, 201);
   const body = await response.json();
   assert.equal(body.status, 'awaiting_review');
@@ -121,7 +121,7 @@ test('#470 重复打开：每次全新干净副本，互不覆盖', async () => 
   const first = await db.project.findFirstOrThrow({ orderBy: { createdAt: 'desc' } });
   assert.ok(first.storyboardJson);
   const firstStoryboard = first.storyboardJson;
-  const response = await demoRoute.POST();
+  const response = await openRoute.POST();
   assert.equal(response.status, 201);
   const second = await response.json();
   assert.notEqual(second.id, first.id, '第二次打开必须是新 ID');
@@ -149,7 +149,7 @@ test('#470 缺件：GET 如实报缺、POST 422 且零副作用', async () => {
     assert.ok(body.missing.includes('assets/demo/audio/demo-2.wav'), `缺件清单应列出 demo-2.wav：${JSON.stringify(body.missing)}`);
 
     const countBefore = await db.project.count();
-    const post = await demoRoute.POST();
+    const post = await openRoute.POST();
     assert.equal(post.status, 422);
     const postBody = await post.json();
     assert.equal(postBody.code, 'demo_missing');
@@ -171,7 +171,7 @@ test('#470 分镜损坏：GET 如实报损坏、POST 422 且零副作用', async
     assert.ok(body.missing.includes('assets/demo/storyboard.json'), '损坏的分镜必须计入不可用清单');
 
     const countBefore = await db.project.count();
-    const post = await demoRoute.POST();
+    const post = await openRoute.POST();
     assert.equal(post.status, 422);
     assert.equal((await post.json()).code, 'demo_missing');
     assert.equal(await db.project.count(), countBefore, '分镜损坏时不得创建任何项目');
@@ -179,4 +179,5 @@ test('#470 分镜损坏：GET 如实报损坏、POST 422 且零副作用', async
     await writeFile(storyboardPath, saved);
   }
 });
+
 

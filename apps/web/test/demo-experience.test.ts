@@ -10,15 +10,16 @@ import { resolve } from 'node:path';
 
 const read = (relative: string) => readFileSync(resolve(process.cwd(), 'apps/web/src', relative), 'utf8');
 
-test('#470 首页入口：GET /api/demo 探测 + POST /api/demo/open 打开副本，字段按 Bruce 定稿', () => {
+test('#470 首页入口：GET /api/demo 探测 + POST /api/demo/open 打开副本（定稿路径），字段按 Bruce 定稿', () => {
   const dashboard = read('components/dashboard.tsx');
 
   // 探测：GET /api/demo，仅在接口存在时显示入口（旧后端优雅隐藏）。
   assert.match(dashboard, /fetch\('\/api\/demo', \{ cache: 'no-store' \}\)/, '探测请求按定稿路径');
   assert.match(dashboard, /demoProbe && <button/, '探测成功才渲染入口');
 
-  // 打开：POST /api/demo/open → 201 {id} → 跳转项目页。
-  assert.match(dashboard, /fetch\('\/api\/demo\/open', \{ method: 'POST' \}\)/, '打开按定稿路径');
+  // 打开：POST /api/demo/open（已批定稿路径；Chief 裁决实现对齐契约）→ 201 {id} → 跳转项目页。
+  assert.match(dashboard, /fetch\('\/api\/demo\/open', \{ method: 'POST' \}\)/, '打开走定稿 /open 路径');
+  assert.ok(!/fetch\('\/api\/demo', \{ method: 'POST' \}\)/.test(dashboard), 'POST 不得打到裸 /api/demo（回归锁）');
   assert.match(dashboard, /router\.push\(`\/project\/\$\{result\.id\}`\)/, '成功跳转新副本项目页');
 
   // 缺件/失败：原样展示后端 error + missing 清单 + 环境自检修复入口，不吞不改写。
