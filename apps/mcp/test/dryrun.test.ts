@@ -24,7 +24,8 @@ import { ApiClient } from '../src/api.js';
 import { ERROR_CODES } from '../src/result.js';
 import { callTool } from '../src/server.js';
 import { createTokenGuard } from '../src/auth.js';
-import { context, json, recordingFetch } from './helpers.js';
+import { ConfirmationGate } from '../src/confirmation.js';
+import { context, json, recordingFetch, registryWithToken, type Recorder } from './helpers.js';
 
 // ---------------------------------------------------------------------------
 // 白名单：零副作用靠结构封死
@@ -310,4 +311,86 @@ test('#370 计划引擎返回坏结构时明确报错', async () => {
   assert.equal(result.ok, false);
   assert.ok(!result.ok && /不符合契约/.test(result.error.message));
   assert.ok(Array.isArray((result.error.details as { errors?: string[] }).errors));
+});
+
+// ---------------------------------------------------------------------------
+// 工具层：zhiying_dryrun_execute（#368 两步确认 + 服务端 409 语义透传）
+// ---------------------------------------------------------------------------
+
+/** execute 是敏感工具（capabilityOf → delete 档），需要 destructive 令牌。 */
+function executeSession(recorder: Recorder, gate?: ConfirmationGate) {
+  const guard = createTokenGuard('t');
+  const ctx = context(recorder, 't', 5_000, gate, registryWithToken('t', { tier: 'destructive' }));
+  const plan = samplePlan();
+  plan.fingerprint = planFingerprint(plan);
+  const run = (args: Record<string, unknown>) => callTool(ctx, guard, 't', 'zhiying_dryrun_execute', args);
+  return { run, plan, args: { plan } as Record<string, unknown> };
+}
+
+test('#370 execute 两步确认：首次签发令牌，同一令牌只执行一次（重复确认被拒）', async () => {
+  const recorder = recordingFetch(() => json({ ok: true, fingerprint: 'sha256:x', kind: 'auto-video', execution: { projectId: 'p1' } }, 202));
+  const { run, args } = executeSession(recorder);
+
+  // 首次：无 confirm → confirmationRequired + 令牌，不发起任何请求
+  const first = await run(args);
+  assert.equal(first.ok, false);
+  assert.ok(!first.ok && first.error.code === ERROR_CODES.confirmationRequired);
+  const token = (first.error.details as { confirmationToken?: string }).confirmationToken;
+  assert.ok(token, '首次调用必须签发 confirmationToken');
+  assert.equal(recorder.calls.length, 0, '未确认不得发起执行请求');
+
+  // 同一份 args（含 plan/fingerprint）带令牌回传 → 恰好一次上游执行
+  const second = await run({ ...args, confirm: token });
+  assert.equal(second.ok, true, JSON.stringify(second));
+  assert.equal(recorder.calls.length, 1, '确认后恰好执行一次');
+  assert.equal(recorder.calls[0]!.url.includes('/api/plan/dryrun/execute'), true);
+  assert.equal(JSON.parse(recorder.calls[0]!.body ?? '{}').plan?.fingerprint, (args.plan as { fingerprint: string }).fingerprint, '回传的 plan 必须原样携带 fingerprint');
+
+  // 同一令牌重放 → replayed 拒绝，且不再触达上游（#368 jti 单次消费）
+  const third = await run({ ...args, confirm: token });
+  assert.equal(third.ok, false);
+  assert.ok(!third.ok && third.error.code === ERROR_CODES.confirmationRequired);
+  assert.equal((third.error.details as { reason?: string }).reason, 'replayed');
+  assert.equal(recorder.calls.length, 1, '重放不得再次执行');
+});
+
+test('#370 execute 预览后修改：服务端重算指纹失配 → plan_stale 原样透传并要求重预览', async () => {
+  // 执行入口在服务端重算（设计稿 §8：MCP 不自己算计划），失配时上游回 409 plan_stale。
+  const recorder = recordingFetch(() => json(
+    { error: '计划指纹与当前输入/环境不一致（参数或状态已变化），请重新预览后再执行', code: 'plan_stale' },
+    409,
+  ));
+  const { run, args } = executeSession(recorder);
+
+  const first = await run(args);
+  assert.ok(!first.ok && first.error.code === ERROR_CODES.confirmationRequired);
+  const token = (first.error.details as { confirmationToken?: string }).confirmationToken!;
+  assert.ok(token);
+
+  const second = await run({ ...args, confirm: token });
+  assert.equal(second.ok, false, '指纹失配必须拒绝执行');
+  assert.ok(!second.ok && second.error.code === ERROR_CODES.httpError);
+  assert.equal((second.error.details as { serverCode?: string }).serverCode, 'plan_stale', 'plan_stale 语义必须透传给客户端');
+  assert.equal((second.error.details as { status?: number }).status, 409);
+  assert.match(second.error.message, /重新预览/);
+  assert.equal(recorder.calls.length, 1, '只允许转发执行这一次请求');
+});
+
+test('#370 execute 确认令牌过期：超 TTL 后原样回传被拒，不触达上游', async () => {
+  const recorder = recordingFetch(() => json({ ok: true }, 202));
+  let now = Date.now();
+  const gate = new ConfirmationGate('t', { clock: () => now, ttlMs: 60_000 });
+  const { run, args } = executeSession(recorder, gate);
+
+  const first = await run(args);
+  assert.ok(!first.ok && first.error.code === ERROR_CODES.confirmationRequired);
+  const token = (first.error.details as { confirmationToken?: string }).confirmationToken!;
+  assert.ok(token);
+
+  now += 61_000; // 超过令牌 TTL（60s）
+  const second = await run({ ...args, confirm: token });
+  assert.equal(second.ok, false, '过期令牌不得执行');
+  assert.ok(!second.ok && second.error.code === ERROR_CODES.confirmationRequired);
+  assert.equal((second.error.details as { reason?: string }).reason, 'expired');
+  assert.equal(recorder.calls.length, 0, '过期令牌不得触达上游');
 });

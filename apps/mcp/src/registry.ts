@@ -16,7 +16,7 @@ import type { Impact } from './confirm.js';
 import type { ConfirmationGate } from './confirmation.js';
 import { ERROR_CODES, fail, ok, type ToolResult } from './result.js';
 import { advanceAutoRun, buildAutoPlan, KNOWN_STYLE_IDS, resolveSourceText, validateAutoInput } from './auto.js';
-import { assertReadOnly, checkPlanFresh, planFingerprint, PLAN_CONTRACT_VERSION, validatePlanShape, DRYRUN_PREVIEW_ENDPOINT } from './dryrun.js';
+import { assertReadOnly, planFingerprint, PLAN_CONTRACT_VERSION, validatePlanShape, DRYRUN_PREVIEW_ENDPOINT } from './dryrun.js';
 import { LONG_TIMEOUT_MS, resolveTimeoutMs } from './config.js';
 
 export type JsonSchema = { type?: string; description?: string; [key: string]: unknown };
