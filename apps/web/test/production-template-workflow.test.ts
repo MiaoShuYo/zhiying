@@ -90,7 +90,7 @@ test('CRUD：步骤开关/模型/提示词/模板版本保存回读，非法模�
     prompt: '开头要有钩子',
   })));
   assert.equal(saved.template.templateVersion, 1, '新模板带格式版本');
-  assert.deepEqual(saved.template.steps, { storyboard: true, voice: false, render: true, export: false }, '步骤开关原样落盘');
+  assert.deepEqual(saved.template.steps, { source: true, storyboard: true, voice: false, render: true, export: false }, '步骤开关原样落盘（source 默认开，与 #370 五步对齐）');
   assert.equal(saved.template.model, 'f5');
   assert.equal(saved.template.prompt, '开头要有钩子');
 
@@ -104,6 +104,10 @@ test('CRUD：步骤开关/模型/提示词/模板版本保存回读，非法模�
   assert.equal(listed.max, 30);
   assert.ok(listed.templates.some(item => item.name === '模板A'));
   assert.ok(!listed.templates.some(item => item.name === '坏模型'), '非法模板不落盘');
+
+  const duplicate = await saveTemplate(post({ ...base(), name: '模板A' }));
+  assert.equal(duplicate.status, 409, '重名拒绝');
+  assert.equal((await body<any>(duplicate)).code, 'duplicate_name', '409 带稳定 code，MCP 不解析中文文案');
 });
 
 test('导出深度过滤敏感字段，导入可回灌：重名加副本、版本超前拒绝/跳过', async () => {
@@ -179,14 +183,24 @@ test('应用：依赖缺失 422 零副作用，补齐后成功；参数覆盖只
   assert.equal((await body<any>(ok)).ok, true);
 
   const snapshot = JSON.stringify((await body<any>(await readSettings(new Request(url(`/api/settings/production-templates?id=${needModel.template.id}`))))).template);
-  const covered = await applyTemplate(post({ templateId: needModel.template.id, overrides: { speechSpeed: 1.5, aspectRatio: '9:16' } }), params(projectId));
-  assert.equal(covered.status, 200);
+  const covered = await applyTemplate(post({ templateId: needModel.template.id, overrides: { speechSpeed: 1.5, aspectRatio: '9:16', steps: { render: false }, prompt: '覆盖提示词' } }), params(projectId));
+  assert.equal(covered.status, 200, 'steps.* / prompt 覆盖在白名单内');
   const applied = JSON.parse((await db.project.findUniqueOrThrow({ where: { id: projectId } })).storyboardJson!);
   assert.equal(applied.aspectRatio, '9:16', '覆盖值应用到项目');
   assert.ok(applied.scenes.every((scene: any) => scene.speechSpeed === 1.5), '场景语速用覆盖值');
   const after = await body<any>(await readSettings(new Request(url(`/api/settings/production-templates?id=${needModel.template.id}`))));
   assert.equal(JSON.stringify(after.template), snapshot, '覆盖不回写模板，模板零污染');
   assert.equal((await applyTemplate(post({ templateId: needModel.template.id, overrides: { speechSpeed: 99 } }), params(projectId))).status, 400, '越界覆盖直接拒绝');
+  assert.equal((await applyTemplate(post({ templateId: needModel.template.id, overrides: { steps: { render: 'yes' } } }), params(projectId))).status, 400, 'steps 覆盖类型非法拒绝');
+  // C4：白名单必须拒绝名单外的键（strictObject），不再静默剥离后返回 200。
+  assert.equal((await applyTemplate(post({ templateId: needModel.template.id, overrides: { evilKey: 1 } }), params(projectId))).status, 400, '未知覆盖键直接 400');
+  // 白名单内的 steps 按位合并不受影响：单键覆盖仍成功，模板其余步骤位保持原值。
+  const stepsOnly = await applyTemplate(post({ templateId: needModel.template.id, overrides: { steps: { render: false } } }), params(projectId));
+  assert.equal(stepsOnly.status, 200, 'steps 按位合并在白名单内');
+  assert.equal((await body<any>(stepsOnly)).ok, true);
+  const modelOverride = await applyTemplate(post({ templateId: needModel.template.id, overrides: { model: 'mimo' } }), params(projectId));
+  assert.equal(modelOverride.status, 422, 'overrides.model 同样进依赖校验');
+  assert.equal((await body<any>(modelOverride)).missing[0].field, 'model');
 
   const needVoice = await body<{ template: any }>(await saveTemplate(post({ ...base(), name: '声音依赖', voiceId: '已删除的声音' })));
   const voiceBlocked = await applyTemplate(post({ templateId: needVoice.template.id }), params(projectId));

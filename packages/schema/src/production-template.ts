@@ -24,13 +24,15 @@ export const ProductionTemplateSchema = z.object({
   renderPreset: z.enum(['full', 'draft']).default('full'),
   // #344: 工作流模板扩展——步骤开关/合成模型/提示词先随模板存储、导入导出与应用校验，
   // 消费端按第三批顺序在 #370/#343 接线；templateVersion 是导入兼容判据（当前格式=1）。
+  // steps 五档与 #370 计划步骤（source→storyboard→voice→render→export）逐项对齐。
   templateVersion: z.number().int().min(1).default(1),
   steps: z.object({
+    source: z.boolean().default(true),
     storyboard: z.boolean().default(true),
     voice: z.boolean().default(true),
     render: z.boolean().default(true),
     export: z.boolean().default(true),
-  }).default({ storyboard: true, voice: true, render: true, export: true }),
+  }).default({ source: true, storyboard: true, voice: true, render: true, export: true }),
   model: z.enum(['f5', 'mimo']).optional(),
   prompt: z.string().max(2000).optional(),
   isDefault: z.boolean().default(false),
@@ -90,7 +92,7 @@ export function templateFromProject(input: { board: Storyboard; voiceId?: string
     renderPreset: input.renderPreset ?? 'full',
     // #344: 从项目提取的模板带当前格式版本与全开步骤；模型/提示词项目上没有对应配置，留空。
     templateVersion: 1,
-    steps: { storyboard: true, voice: true, render: true, export: true },
+    steps: { source: true, storyboard: true, voice: true, render: true, export: true },
     isDefault: false,
   };
 }

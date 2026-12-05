@@ -21,5 +21,5 @@ export async function getProjectLock(projectId: string) {
 }
 
 export function projectLockedResponse(reason: string | null) {
-  return Response.json({ error: `项目正在执行${reason ? `（${reason}）` : ''}，完成前不能进行手动修改。` }, { status: 409 });
+  return Response.json({ error: `项目正在执行${reason ? `（${reason}）` : ''}，完成前不能进行手动修改。`, code: 'project_busy' }, { status: 409 });
 }

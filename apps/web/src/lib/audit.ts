@@ -20,7 +20,9 @@
 import { appendFileSync, mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-const SECRET_FIELD = /(key|token|secret|password|authorization|credential)/i;
+/** Secret-shaped field names, dropped outright. Shared with template export (#344) so the
+ *  audit log and the export filter can never drift into two different redaction口径. */
+export const SECRET_FIELD = /(key|token|secret|password|authorization|credential)/i;
 const MAX_STRING = 300;
 
 export type AuditDecision =

@@ -5,12 +5,13 @@ import { z } from 'zod';
 import { ProductionTemplateSchema, type ProductionTemplate } from '@m2v/schema';
 import { resolveSynthesisEngine } from './mimo-tts';
 import { voiceDirectoryName } from './voice-id';
+import { SECRET_FIELD } from './audit';
 
 export const MAX_PRODUCTION_TEMPLATES = 30;
 export const ProductionTemplateInputSchema = ProductionTemplateSchema.omit({ id: true, createdAt: true, updatedAt: true });
 
 export class ProductionTemplateError extends Error {
-  constructor(message: string, readonly status = 400) {
+  constructor(message: string, readonly status = 400, readonly code?: string) {
     super(message);
   }
 }
@@ -59,7 +60,7 @@ export async function saveProductionTemplate(input: unknown, id?: string): Promi
   const value = parsed.data;
   const defaultProvided = Boolean(input && typeof input === 'object' && Object.prototype.hasOwnProperty.call(input, 'isDefault'));
   const templates = await readProductionTemplates();
-  if (nameTaken(templates, value.name, id)) throw new ProductionTemplateError(`已存在名为「${value.name}」的方案，请换一个名称`, 409);
+  if (nameTaken(templates, value.name, id)) throw new ProductionTemplateError(`已存在名为「${value.name}」的方案，请换一个名称`, 409, 'duplicate_name');
   const index = id ? templates.findIndex(template => template.id === id) : -1;
   if (id && index < 0) throw new ProductionTemplateError('找不到这个制作方案，可能已被删除', 404);
   const now = new Date().toISOString();
@@ -71,7 +72,7 @@ export async function saveProductionTemplate(input: unknown, id?: string): Promi
     await writeStore(next);
     return next[index];
   }
-  if (templates.length >= MAX_PRODUCTION_TEMPLATES) throw new ProductionTemplateError(`制作方案最多保存 ${MAX_PRODUCTION_TEMPLATES} 个，请先删除不用的方案`, 409);
+  if (templates.length >= MAX_PRODUCTION_TEMPLATES) throw new ProductionTemplateError(`制作方案最多保存 ${MAX_PRODUCTION_TEMPLATES} 个，请先删除不用的方案`, 409, 'limit_reached');
   const isDefault = value.isDefault || templates.length === 0;
   if (isDefault) templates.forEach(template => { template.isDefault = false; });
   const created: ProductionTemplate = { ...value, isDefault, id: randomUUID(), createdAt: now, updatedAt: now };
@@ -85,7 +86,7 @@ export async function renameProductionTemplate(id: string, name: unknown): Promi
   const index = templates.findIndex(template => template.id === id);
   if (index < 0) throw new ProductionTemplateError('找不到这个制作方案，可能已被删除', 404);
   const cleaned = cleanName(name);
-  if (nameTaken(templates, cleaned, id)) throw new ProductionTemplateError(`已存在名为「${cleaned}」的方案，请换一个名称`, 409);
+  if (nameTaken(templates, cleaned, id)) throw new ProductionTemplateError(`已存在名为「${cleaned}」的方案，请换一个名称`, 409, 'duplicate_name');
   templates[index] = { ...templates[index], name: cleaned, updatedAt: new Date().toISOString() };
   await writeStore(templates);
   return templates[index];
@@ -100,7 +101,7 @@ export async function duplicateProductionTemplate(id: string): Promise<Productio
   const templates = await readProductionTemplates();
   const source = templates.find(template => template.id === id);
   if (!source) throw new ProductionTemplateError('找不到这个制作方案，可能已被删除', 404);
-  if (templates.length >= MAX_PRODUCTION_TEMPLATES) throw new ProductionTemplateError(`制作方案最多保存 ${MAX_PRODUCTION_TEMPLATES} 个，请先删除不用的方案`, 409);
+  if (templates.length >= MAX_PRODUCTION_TEMPLATES) throw new ProductionTemplateError(`制作方案最多保存 ${MAX_PRODUCTION_TEMPLATES} 个，请先删除不用的方案`, 409, 'limit_reached');
   let name = copyName(source.name, 1);
   for (let attempt = 2; nameTaken(templates, name); attempt++) name = copyName(source.name, attempt);
   const now = new Date().toISOString();
@@ -143,15 +144,13 @@ export type TemplateImportResult = {
   skipped: { name: string; reason: string }[];
 };
 
-/** 导出深度过滤：键名命中即整键剔除（模板本体不存密钥，此处防手改存储与未来扩展字段）。 */
-const SENSITIVE_KEY = /^(api[-_]?key|apikey|token|secret|password|credential|authorization|access[-_]?key|private[-_]?key|key)$/i;
-
+/** 导出深度过滤：敏感字段口径复用审计日志的 SECRET_FIELD（#368/#455 同一份，不写第二份）。 */
 function stripSensitive(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(stripSensitive);
   if (value && typeof value === 'object') {
     const output: Record<string, unknown> = {};
     for (const [key, item] of Object.entries(value)) {
-      if (SENSITIVE_KEY.test(key)) continue;
+      if (SECRET_FIELD.test(key)) continue;
       output[key] = stripSensitive(item);
     }
     return output;

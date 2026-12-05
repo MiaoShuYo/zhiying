@@ -24,7 +24,10 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     return NextResponse.json({ template }, { status: 201 });
   } catch (error) {
     return NextResponse.json(
-      { error: error instanceof Error ? error.message : '提取模板失败' },
+      {
+        error: error instanceof Error ? error.message : '提取模板失败',
+        ...(error instanceof ProductionTemplateError && error.code ? { code: error.code } : {}),
+      },
       { status: error instanceof ProductionTemplateError ? error.status : 500 },
     );
   }

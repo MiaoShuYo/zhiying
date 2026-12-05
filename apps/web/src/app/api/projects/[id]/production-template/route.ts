@@ -8,14 +8,25 @@ import { readProductionTemplates, validateTemplateDependencies } from '@/lib/pro
 
 export const runtime = 'nodejs';
 
-/** #344 参数覆盖白名单：只有这些字段允许在单次应用中覆盖模板值，非法字段/越界值直接 400。 */
-const OverridesSchema = z.object({
+/** #344 参数覆盖白名单：只有这些字段允许在单次应用中覆盖模板值，非法字段/越界值直接 400。
+ * strictObject：未知键不再被 zod 静默剥离——白名单的意义就是「名单外即拒绝」（C4 修复）。 */
+const OverridesSchema = z.strictObject({
   voiceId: z.string().max(120),
   speechSpeed: z.number().min(0.5).max(3),
   sentencePause: z.number().min(0).max(3),
   sceneGap: z.number().min(0).max(10),
   aspectRatio: AspectRatioSchema,
   renderPreset: z.enum(['full', 'draft']),
+  model: z.enum(['f5', 'mimo']),
+  prompt: z.string().max(2000),
+  // 步骤开关按位合并（#343 批量场景会临时关某步），不整体替换。
+  steps: z.object({
+    source: z.boolean(),
+    storyboard: z.boolean(),
+    voice: z.boolean(),
+    render: z.boolean(),
+    export: z.boolean(),
+  }).partial(),
 }).partial();
 
 /** Applies one saved production template: voice, project-level settings and the per-scene timing. */
@@ -37,7 +48,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     // #344 参数覆盖：白名单字段覆盖在模板快照之上，只作用于本次应用，模板本体不动。
     const overrides = OverridesSchema.safeParse(body.overrides ?? {});
     if (!overrides.success) return NextResponse.json({ error: overrides.error.issues[0]?.message ?? '参数覆盖无效' }, { status: 400 });
-    const effective: ProductionTemplate = { ...template, ...overrides.data };
+    const { steps: stepsOverride, ...scalarOverrides } = overrides.data;
+    const effective: ProductionTemplate = { ...template, ...scalarOverrides, steps: { ...template.steps, ...stepsOverride } };
     // #344 依赖校验：缺失返回明确缺项，且在任何写操作之前拦截（零副作用）。
     const missing = await validateTemplateDependencies(effective, { checkVoice: applyVoice });
     if (missing.length) return NextResponse.json({ error: '模板依赖缺失，未做任何修改', missing }, { status: 422 });
