@@ -20,7 +20,7 @@ const OverridesSchema = z.strictObject({
   model: z.enum(['f5', 'mimo']),
   prompt: z.string().max(2000),
   // 步骤开关按位合并（#343 批量场景会临时关某步），不整体替换。
-  steps: z.object({
+  steps: z.strictObject({
     source: z.boolean(),
     storyboard: z.boolean(),
     voice: z.boolean(),
@@ -47,7 +47,15 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const applyVoice = body.applyVoice !== false;
     // #344 参数覆盖：白名单字段覆盖在模板快照之上，只作用于本次应用，模板本体不动。
     const overrides = OverridesSchema.safeParse(body.overrides ?? {});
-    if (!overrides.success) return NextResponse.json({ error: overrides.error.issues[0]?.message ?? '参数覆盖无效' }, { status: 400 });
+    if (!overrides.success) {
+      const issue = overrides.error.issues[0];
+      const keys = (issue as { keys?: string[] } | undefined)?.keys?.join('、');
+      const path = issue?.path?.length ? `overrides.${issue.path.join('.')}` : 'overrides';
+      return NextResponse.json(
+        { error: issue?.code === 'unrecognized_keys' && keys ? `${path} 不支持字段 ${keys}` : issue?.message ?? '参数覆盖无效' },
+        { status: 400 },
+      );
+    }
     const { steps: stepsOverride, ...scalarOverrides } = overrides.data;
     const effective: ProductionTemplate = { ...template, ...scalarOverrides, steps: { ...template.steps, ...stepsOverride } };
     // #344 依赖校验：缺失返回明确缺项，且在任何写操作之前拦截（零副作用）。

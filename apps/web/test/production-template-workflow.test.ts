@@ -191,6 +191,9 @@ test('应用：依赖缺失 422 零副作用，补齐后成功；参数覆盖只
   const after = await body<any>(await readSettings(new Request(url(`/api/settings/production-templates?id=${needModel.template.id}`))));
   assert.equal(JSON.stringify(after.template), snapshot, '覆盖不回写模板，模板零污染');
   assert.equal((await applyTemplate(post({ templateId: needModel.template.id, overrides: { speechSpeed: 99 } }), params(projectId))).status, 400, '越界覆盖直接拒绝');
+  const evil = await applyTemplate(post({ templateId: needModel.template.id, overrides: { evilKey: 1 } }), params(projectId));
+  assert.equal(evil.status, 400, 'C4：白名单外键必须 400，不许静默剥离');
+  assert.match((await body<any>(evil)).error, /不支持字段/, '未知键报中文可读原因');
   assert.equal((await applyTemplate(post({ templateId: needModel.template.id, overrides: { steps: { render: 'yes' } } }), params(projectId))).status, 400, 'steps 覆盖类型非法拒绝');
   // C4：白名单必须拒绝名单外的键（strictObject），不再静默剥离后返回 200。
   assert.equal((await applyTemplate(post({ templateId: needModel.template.id, overrides: { evilKey: 1 } }), params(projectId))).status, 400, '未知覆盖键直接 400');

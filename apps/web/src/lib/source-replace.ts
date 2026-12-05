@@ -18,6 +18,7 @@ import { extname, join, resolve } from 'node:path';
 import { db } from './db';
 import { extractText } from './pipeline';
 import { getProjectLock } from './project-lock';
+import { openReviewGate } from './review-gate';
 import type { ExtractionMeta } from './extraction';
 
 /** 与 project-lock.ts 的项目忙碌状态保持一致。 */
@@ -392,6 +393,9 @@ async function commitReplacement(run: ReplaceRun, extracted: { text: string; ass
     });
     if (!committed) throw new Error('项目状态已变化，替换未提交（原资料保持不变）');
     dbCommitted = true;
+
+    // #342：源替换等同源解析完成——开 script 文案节点（开关未启用零副作用）。
+    await openReviewGate(run.projectId, 'script', '资料替换完成，文案待人工审核');
 
     // 5) 提交成功：清 staging、旧备份与旧资料解析缓存（checkpoint/章节缓存按新资料重建）。
     await garbageCollectReplacement(run.projectId, run.stagingId);
