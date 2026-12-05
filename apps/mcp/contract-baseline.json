@@ -288,7 +288,7 @@
     {
       "name": "zhiying_auto_status",
       "route": "GET /api/projects/{id}",
-      "capability": "read",
+      "capability": "execute",
       "sensitive": false,
       "properties": {
         "projectId": {
@@ -1214,7 +1214,7 @@
     {
       "name": "zhiying_preflight_check",
       "route": "GET /api/projects/{id}/preflight",
-      "capability": "read",
+      "capability": "execute",
       "sensitive": false,
       "properties": {
         "id": {
@@ -1703,7 +1703,7 @@
     {
       "name": "zhiying_render_estimate",
       "route": "GET /api/projects/{id}/render-estimate",
-      "capability": "read",
+      "capability": "execute",
       "sensitive": false,
       "properties": {
         "id": {

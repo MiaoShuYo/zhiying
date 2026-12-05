@@ -13,6 +13,9 @@
 
 ## 2.3.0 — V1.9.4 #455 权限层级与契约兼容
 
+- **缺陷修复（QA 首轮矩阵发现）**：`capabilityOf` 的 GET 判定原本先于执行类判定，导致三个 GET 路由的执行类工具被降级为只读——`zhiying_preflight_check`、`zhiying_render_estimate`、`zhiying_auto_status`（最后一个会代提交语音/渲染）。现已把执行类判定提前，这三者归入 `execute` 档，`readonly`/`export` 档调用会得到 `forbidden` + `requiredTier=readwrite`。
+  - **不构成对既有客户端的破坏**：`readonly`/`export` 档本身就是本版本新增的，在此之前所有客户端都是 `readwrite`（含 execute），没有任何已发布客户端因此失去能力。2.3.0 尚未通过 QA 验收，故并入本条目而不另升版本。
+
 - **新增**：token 权限四档 `readonly ⊂ export ⊂ readwrite ⊂ destructive`（服务端注册表 `data/settings/mcp-tokens.json` 决定，客户端不可自行声明）。
 - **新增错误码**：`forbidden`（档位不足或跨项目越权）。原有 `unauthorized` 语义不变（令牌无效/已撤销/已过期）。
 - **新增字段**：`tools/list` 返回 `contractVersion`；确认令牌 `confirmationToken` 的载荷新增 `clientId`，只在签发它的客户端内有效。

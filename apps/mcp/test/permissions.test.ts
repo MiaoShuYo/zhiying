@@ -12,6 +12,7 @@ import { tmpdir } from 'node:os';
 
 import {
   CAPABILITY_LABELS,
+  EXECUTE_TOOLS,
   PERMISSION_TIERS,
   TIER_LADDER,
   capabilitiesOf,
@@ -82,6 +83,43 @@ test('#455 每个工具都能分类出所需能力（新工具不会漏在保护
   assert.equal(capabilityOf({ name: 'zhiying_output_url', route: 'GET /api/projects/{id}/output' }), 'export');
   assert.equal(capabilityOf({ name: 'zhiying_custom_thing', route: 'POST /api/x' }), 'write');
   assert.equal(capabilityOf({ name: 'zhiying_custom_thing', route: 'POST /api/x', capability: 'execute' }), 'execute', '显式覆盖优先');
+});
+
+test('#455 回归：GET 路由的执行类工具不得被降级成只读（QA #455 首轮缺陷）', async () => {
+  // 这三个都是 GET，但会触发服务端实际工作；GET-first 的旧顺序把它们归成了 read，
+  // 导致 readonly 档能代跑任务。执行类判定必须先于 GET 判定。
+  const affected = ['zhiying_preflight_check', 'zhiying_render_estimate', 'zhiying_auto_status'];
+  for (const name of affected) {
+    const tool = TOOLS.find(entry => entry.name === name);
+    assert.ok(tool, `缺少工具 ${name}`);
+    assert.ok(tool!.route.startsWith('GET '), `${name} 应是 GET 路由（本回归的前提）`);
+    assert.equal(capabilityOf(tool!), 'execute', `${name} 必须归入 execute 档，实际 ${capabilityOf(tool!)}`);
+  }
+
+  // 更一般地：EXECUTE_TOOLS 里的工具必须至少是 execute——同时带 confirm 门的
+  // （project_retry / job_retry）会归入更高的 delete，那同样是正确且更保守的。
+  const misclassified: string[] = [];
+  for (const tool of TOOLS) {
+    if (!EXECUTE_TOOLS.has(tool.name)) continue;
+    const capability = capabilityOf(tool);
+    if (capability !== 'execute' && capability !== 'delete') {
+      misclassified.push(`${tool.name} → ${capability}`);
+    }
+  }
+  assert.deepEqual(misclassified, [], `执行类工具被降级：\n${misclassified.join('\n')}`);
+
+  // readonly 档对这三个必须 forbidden（与 QA 复现的预期一致）
+  const { run } = session('tok-readonly-exec', { tier: 'readonly' });
+  for (const [name, args] of [
+    ['zhiying_preflight_check', { id: 'p1' }],
+    ['zhiying_render_estimate', { id: 'p1' }],
+    ['zhiying_auto_status', { projectId: 'p1' }],
+  ] as const) {
+    const result = await run(name, args);
+    assert.equal(result.ok, false, `readonly 调 ${name} 应被拒`);
+    assert.ok(!result.ok && result.error.code === ERROR_CODES.forbidden, name);
+    assert.ok(!result.ok && (result.error.details as { requiredTier?: string }).requiredTier === 'readwrite', `${name} 应提示需要 readwrite`);
+  }
 });
 
 // ---------------------------------------------------------------------------

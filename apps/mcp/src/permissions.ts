@@ -77,7 +77,7 @@ const EXPORT_TOOLS = new Set([
  * Tools that start, stop or advance background work rather than editing stored
  * data. They are the "任务执行" class the permission matrix tests.
  */
-const EXECUTE_TOOLS = new Set([
+export const EXECUTE_TOOLS = new Set([
   'zhiying_project_recover',
   'zhiying_project_retry',
   'zhiying_project_apply_template',
@@ -115,7 +115,13 @@ function routeMethod(route: string): string {
 
 /**
  * Which capability a tool requires. Precedence:
- *   explicit override → confirm-gated/DELETE ⇒ delete → GET ⇒ read/export → else write/execute.
+ *   explicit override → confirm-gated/DELETE ⇒ delete → **task execution** → GET ⇒ read/export → else write.
+ *
+ * The execution check must come *before* the GET check: three execution tools are
+ * GET-routed (`zhiying_preflight_check`, `zhiying_render_estimate`,
+ * `zhiying_auto_status` — the last one actually submits voice/render), and a
+ * GET-first order silently downgraded them to read, letting a readonly token drive
+ * work. Found by QA in the #455 matrix; see test/permissions.test.ts.
  *
  * Note the `sensitive` predicate case: a conditionally destructive tool (e.g.
  * `zhiying_project_retry` only with `mode=restart`) is classified `delete` for the
@@ -127,9 +133,9 @@ export function capabilityOf(tool: ClassifiableTool): Capability {
 
   const method = routeMethod(tool.route);
   if (tool.sensitive || method === 'DELETE') return 'delete';
-
-  if (method === 'GET') return EXPORT_TOOLS.has(tool.name) ? 'export' : 'read';
+  // Before GET: an execution tool stays an execution tool whatever verb it uses.
   if (EXECUTE_TOOLS.has(tool.name)) return 'execute';
+  if (method === 'GET') return EXPORT_TOOLS.has(tool.name) ? 'export' : 'read';
   return 'write';
 }
 
