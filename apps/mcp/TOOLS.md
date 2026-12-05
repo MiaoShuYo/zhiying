@@ -4,6 +4,8 @@
 
 生成方式：`pnpm --filter @m2v/mcp tools:md`（表格由 `src/registry.ts` 生成，手工改表格会被覆盖）。
 
+**契约版本：<!-- BEGIN CONTRACT VERSION -->2.3.0<!-- END CONTRACT VERSION -->** —— 变更与迁移说明见 [CHANGELOG.md](CHANGELOG.md)，`tools/list` 同步返回 `contractVersion`，可机器校验的基线在 [contract-baseline.json](contract-baseline.json)。
+
 ---
 
 ## 1. 接入方式
@@ -49,6 +51,38 @@ ZHIYING_MCP_TOKEN=... node apps/mcp/examples/minimal-client.mjs
 - **令牌轮换 = 改环境变量并重启本服务器**，没有热更新接口。
 - **Web API 侧不加认证**：全部业务 API 宿主在本机 Next 服务上，单用户、绑定 `127.0.0.1`。这是本版本的既有边界，MCP 不会替它补认证。
 - **令牌绝不出现在响应、日志或上游请求里**：MCP 不把令牌转发给 Web API（转发给一个不校验它的接口只会多一处泄露点），所有错误消息在离开进程前统一做 `redactToken` 脱敏。
+
+### 2.1 权限档位与注册表（#455）
+
+权利**只由服务端注册表决定**，客户端只能出示令牌、不能自我声明档位。四档阶梯式（每档包含前一档全部能力）：
+
+| 档位 | 能力 | 适用 |
+| --- | --- | --- |
+| `readonly` | 只读 | 只看进度/项目状态 |
+| `export` | 只读 + 导出/下载成品 | 只取成片、字幕、交付包 |
+| `readwrite`（**默认**） | + 创建/修改 + 任务执行 | 正常创作客户端，**与 V1.9.3 行为一致，零迁移** |
+| `destructive` | + 删除/恢复（confirm 门工具） | 需要删项目/备份/素材的客户端 |
+
+- **注册表**：`data/settings/mcp-tokens.json`（可用 `ZHIYING_MCP_TOKEN_FILE` 覆盖路径）。**只存 SHA-256，不存明文**；文件损坏时失败关闭（全部拒绝），不会退化成放行。
+- **撤销即时生效**：每次调用都重读注册表，`revoke` 之后的下一次调用立刻 `unauthorized`（in-flight 请求无法撤回，但其后的动作一律拒绝）。
+- **无注册表文件时**保持 V1.9.3 行为：启动令牌 = `readwrite`，旧客户端零迁移。
+- **资源归属**：令牌可限定 `projects: [...]`；访问其它项目返回 `forbidden`（跨资源越权）。
+- **错误码**：档位不足/越权 → `forbidden`（附 `tier`、`requiredTier`、`capability`）；令牌无效/撤销/过期 → `unauthorized`（附 `reason`）。两者都不含令牌值。
+
+**管理命令**（明文只在签发时显示一次，不落盘）：
+
+```bash
+pnpm --filter @m2v/mcp tokens -- issue --name qa --tier readonly --client karenwell [--project <id>] [--ttl 30d]
+pnpm --filter @m2v/mcp tokens -- list
+pnpm --filter @m2v/mcp tokens -- revoke <token-id>
+```
+
+### 2.2 契约版本与兼容策略（#455）
+
+- 当前契约版本见本文件顶部（`contractVersion`，`tools/list` 同步返回）。
+- 变更与迁移说明：[CHANGELOG.md](CHANGELOG.md)；**新增字段 = 兼容（MINOR），语义变更 = 必须升主版本（MAJOR）并写迁移说明**。
+- 可机器校验的基线：[contract-baseline.json](contract-baseline.json)。测试会双向比对——删工具、改路由、改必填、改类型、收窄枚举、改权限能力都会变红；新增工具未登记基线同样变红（`pnpm --filter @m2v/mcp contract:baseline`）。
+- **最近一次破坏性变更**：#368 把 `confirm` 从布尔改为签名令牌（CHANGELOG 2.0.0 有完整迁移说明）；旧写法 `confirm: true` 会被**明确拒绝**并同时返回新令牌，绝不静默当成已确认。
 
 ## 3. 统一返回结构
 
@@ -199,7 +233,7 @@ Headless 模式下 MCP 接入方式见仓库根 `HEADLESS.md`（由 #346 提供�
 ## 7. 工具映射表（全量，逐行）
 
 <!-- BEGIN GENERATED TABLE -->
-共 **88** 个工具，覆盖 **80** 条 API 路由。
+共 **90** 个工具，覆盖 **82** 条 API 路由。
 
 | 页面 / 功能 | API 路由 | MCP 工具 | 参数 | 敏感 |
 | --- | --- | --- | --- | --- |
@@ -223,6 +257,8 @@ Headless 模式下 MCP 接入方式见仓库根 `HEADLESS.md`（由 #346 提供�
 | 项目编辑器 · 故事板 | `PUT /api/projects/{id}/storyboard` | `zhiying_storyboard_save` | `id` `storyboard` `revision` `confirm` `timeoutMs` | **条件** |
 | 项目编辑器 · 故事板 | `POST /api/projects/{id}/scenes/{sceneId}/regenerate` | `zhiying_scene_regenerate` | `id` `sceneId` `timeoutMs` | 否 |
 | 项目编辑器 · 故事板（V1.9.3 #340） | `POST /api/projects/{id}/chapters/{index}/retry` | `zhiying_chapter_retry` | `id` `index` `timeoutMs` | 否 |
+| 项目编辑器 · 来源资料（#474 重新导入） | `GET /api/projects/{id}/source/replace` | `zhiying_source_replace_impact` | `id` `timeoutMs` | 否 |
+| 项目编辑器 · 来源资料（#474 重新导入） | `POST /api/projects/{id}/source/replace` | `zhiying_source_replace` | `id` `expectedUpdatedAt` `file` `text` `importMode` `invalidateStoryboard` `confirm` `timeoutMs` | **条件** |
 | 项目编辑器 · 声音设置 | `GET /api/projects/{id}/voice/draft` | `zhiying_voice_draft_get` | `id` `timeoutMs` | 否 |
 | 项目编辑器 · 声音设置 | `POST /api/projects/{id}/voice/draft` | `zhiying_voice_draft_upload` | `id` `audio` `timeoutMs` | 否 |
 | 项目编辑器 · 声音设置 | `PATCH /api/projects/{id}/voice/draft` | `zhiying_voice_draft_update` | `id` `transcript` `speed` `timeoutMs` | 否 |

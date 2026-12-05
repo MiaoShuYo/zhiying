@@ -23,7 +23,7 @@ import { ConfirmationGate } from '../src/confirmation.js';
 import { ERROR_CODES, fail, ok, type ToolResult } from '../src/result.js';
 import { callTool } from '../src/server.js';
 import { createTokenGuard } from '../src/auth.js';
-import { context, recordingFetch } from './helpers.js';
+import { context, recordingFetch, absentRegistry } from './helpers.js';
 import type { ToolContext } from '../src/registry.js';
 
 type StubCall = { method: string; path: string; options: Record<string, unknown> };
@@ -43,6 +43,7 @@ function stubCtx(handler: Handler): { ctx: ToolContext; calls: StubCall[] } {
       },
     },
     confirmation: new ConfirmationGate('test-token'),
+    tokens: absentRegistry(),
   } as unknown as ToolContext;
   return { ctx, calls };
 }

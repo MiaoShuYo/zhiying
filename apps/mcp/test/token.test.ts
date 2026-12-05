@@ -9,6 +9,7 @@ import { createTokenGuard, TOKEN_INVALID_MESSAGE } from '../src/auth.js';
 import { callTool, createServer } from '../src/server.js';
 import { ApiClient } from '../src/api.js';
 import { ConfirmationGate } from '../src/confirmation.js';
+import { absentRegistry } from './helpers.js';
 import { TOOLS, type ToolContext } from '../src/registry.js';
 
 const SECRET = 's3cr3t-token-value';
@@ -77,6 +78,7 @@ test('callTool 每次请求都校验令牌，令牌不符直接拒绝且不发�
       return new Response('{}', { status: 200, headers: { 'content-type': 'application/json' } });
     }),
     confirmation: new ConfirmationGate(SECRET),
+    tokens: absentRegistry(),
   };
 
   const wrong = await callTool(ctx, guard, 'rotated-token', 'zhiying_project_list', {});

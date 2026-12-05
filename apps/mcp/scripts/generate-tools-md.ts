@@ -12,12 +12,14 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
 
-import { TOOLS, type JsonSchema } from '../src/registry.js';
+import { CONTRACT_VERSION, TOOLS, type JsonSchema } from '../src/registry.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const TARGET = resolve(HERE, '..', 'TOOLS.md');
 const BEGIN = '<!-- BEGIN GENERATED TABLE -->';
 const END = '<!-- END GENERATED TABLE -->';
+const VERSION_BEGIN = '<!-- BEGIN CONTRACT VERSION -->';
+const VERSION_END = '<!-- END CONTRACT VERSION -->';
 
 function parameters(tool: (typeof TOOLS)[number]): string {
   const properties = ((tool.inputSchema as Record<string, unknown>).properties ?? {}) as Record<string, JsonSchema>;
@@ -71,9 +73,20 @@ function main(): void {
   if (start === -1 || end === -1 || end < start) {
     throw new Error(`TOOLS.md 缺少生成标记 ${BEGIN} / ${END}`);
   }
-  const next = `${doc.slice(0, start + BEGIN.length)}\n${render()}\n${doc.slice(end)}`;
+  // Table first (indices are computed against the original text), then the version
+  // header, whose own markers are looked up afterwards so a longer version string
+  // cannot shift anything.
+  let next = `${doc.slice(0, start + BEGIN.length)}\n${render()}\n${doc.slice(end)}`;
+
+  const versionStart = next.indexOf(VERSION_BEGIN);
+  const versionEnd = next.indexOf(VERSION_END);
+  if (versionStart === -1 || versionEnd === -1 || versionEnd < versionStart) {
+    throw new Error(`TOOLS.md 缺少版本标记 ${VERSION_BEGIN} / ${VERSION_END}`);
+  }
+  next = `${next.slice(0, versionStart + VERSION_BEGIN.length)}${CONTRACT_VERSION}${next.slice(versionEnd)}`;
+
   writeFileSync(TARGET, next, 'utf8');
-  process.stdout.write(`已更新 ${TARGET}（${TOOLS.length} 个工具）\n`);
+  process.stdout.write(`已更新 ${TARGET}（${TOOLS.length} 个工具，契约版本 ${CONTRACT_VERSION}）\n`);
 }
 
 main();

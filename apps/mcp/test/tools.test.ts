@@ -80,12 +80,13 @@ test('每个工具都有页面、路由与中文描述，命名符合 zhiying_<d
   assert.ok(seen.size >= 70, `工具总数偏少：${seen.size}`);
 });
 
-/** Routes that exist but whose MCP tool is not written yet, with the reason. */
-const PENDING_ROUTES: Record<string, string> = {
-  // #474 (Bruce + James) is in flight: the field contract is still being agreed,
-  // so no tool is written against a moving target. Remove once #474 lands.
-  '/api/projects/{id}/source/replace': '#474 在途，字段未定稿',
-};
+/**
+ * Routes that exist but whose MCP tool is not written yet, with the reason.
+ *
+ * Deliberately empty right now: a brand-new route (e.g. #470 的 `/api/demo`) is
+ * meant to turn this test red so the tool gets written — no silent exemptions.
+ */
+const PENDING_ROUTES: Record<string, string> = {};
 
 test('TOOLS.md 覆盖每一个真实 API 路由（逐行对应，不抽样）', () => {
   assert.ok(existsSync(TOOLS_MD), '缺少 apps/mcp/TOOLS.md');

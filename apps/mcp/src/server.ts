@@ -15,8 +15,10 @@ import { createTokenGuard, TOKEN_INVALID_MESSAGE } from './auth.js';
 import { CONFIRM_ARGUMENT, confirmationRejected, confirmationRequired, requiresConfirm } from './confirm.js';
 import { ConfirmationGate } from './confirmation.js';
 import { AutoDriver } from './auto.js';
+import { CAPABILITY_LABELS, capabilityOf, minimumTierFor, tierAllows, type Capability } from './permissions.js';
+import { tokenRegistry, type TokenGrant, type TokenRegistry } from './token-registry.js';
 import { redactToken, resolveTimeoutMs, type McpConfig } from './config.js';
-import { TIMEOUT_ARGUMENT, TOOLS, URL_NOTE, type ToolContext, type ToolDef } from './registry.js';
+import { TIMEOUT_ARGUMENT, TOOLS, URL_NOTE, CONTRACT_VERSION, type ToolContext, type ToolDef } from './registry.js';
 import { ERROR_CODES, fail, ok, toFailure, type ToolResult } from './result.js';
 import { validateArgs } from './validate.js';
 
@@ -39,6 +41,7 @@ export function createServer(options: CreateServerOptions): Server {
   const context: ToolContext = {
     api: new ApiClient(config.apiBase, config.timeoutMs, config.token, fetchImpl),
     confirmation: new ConfirmationGate(config.token),
+    tokens: tokenRegistry,
   };
   // #338: keeps one-shot runs moving between client calls; `.unref()`ed so it can
   // never hold the process open.
@@ -60,6 +63,8 @@ export function createServer(options: CreateServerOptions): Server {
 
   server.setRequestHandler(ListToolsRequestSchema, async () => ({
     tools: TOOLS.map(tool => ({ name: tool.name, description: tool.description, inputSchema: tool.inputSchema })),
+    // #455: clients pin the contract version they were built against; see CHANGELOG.md.
+    contractVersion: CONTRACT_VERSION,
   }));
 
   server.setRequestHandler(CallToolRequestSchema, async request => {
@@ -76,6 +81,63 @@ type UnknownArgs = Record<string, unknown>;
 
 function asArgs(value: unknown): UnknownArgs {
   return value && typeof value === 'object' && !Array.isArray(value) ? (value as UnknownArgs) : {};
+}
+
+type Access = { ok: true; grant: TokenGrant } | { ok: false; result: ToolResult<unknown> };
+
+/**
+ * Resolve the caller's rights from the server-side registry and check this call
+ * against them: tier first (cheap), then resource scope.
+ *
+ * Nothing the client sent influences the outcome — the registry decides. Denials
+ * name the tier held and the minimum tier required, so an operator can act on it
+ * without leaking anything about other tokens.
+ */
+function authorize(context: ToolContext, token: string, tool: ToolDef, args: UnknownArgs): Access {
+  const registry: TokenRegistry = context.tokens ?? tokenRegistry;
+  const verified = registry.verify(token);
+  if (!verified.ok) {
+    return { ok: false, result: fail(ERROR_CODES.unauthorized, verified.message, { reason: verified.reason }) };
+  }
+
+  const grant = verified.grant;
+  const capability: Capability = capabilityOf(tool);
+  if (!tierAllows(grant.tier, capability)) {
+    return {
+      ok: false,
+      result: fail(
+        ERROR_CODES.forbidden,
+        `访问令牌权限档位为 ${grant.tier}，无权执行${CAPABILITY_LABELS[capability]}类工具「${tool.name}」；该操作至少需要 ${minimumTierFor(capability)} 档`,
+        { tier: grant.tier, requiredTier: minimumTierFor(capability), capability, tool: tool.name },
+      ),
+    };
+  }
+
+  if (grant.projects) {
+    const scope = resourceScopeOf(tool, args);
+    if (scope && !grant.projects.includes(scope)) {
+      return {
+        ok: false,
+        result: fail(
+          ERROR_CODES.forbidden,
+          `跨资源越权：该令牌只能访问项目 ${grant.projects.join('、')}，不能访问 ${scope}`,
+          { tier: grant.tier, scope, allowedProjects: grant.projects, tool: tool.name },
+        ),
+      };
+    }
+  }
+
+  return { ok: true, grant };
+}
+
+/** The project a call touches, when the route is project-scoped; null otherwise. */
+function resourceScopeOf(tool: ToolDef, args: UnknownArgs): string | null {
+  if (!tool.route.includes('projects/{id}')) return null;
+  for (const key of ['id', 'projectId']) {
+    const value = args[key];
+    if (typeof value === 'string' && value) return value;
+  }
+  return null;
 }
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
@@ -102,6 +164,10 @@ export async function callTool(
   const tool = TOOLS.find(entry => entry.name === name);
   if (!tool) return fail(ERROR_CODES.invalidArguments, `未知工具：${name}。请用 tools/list 获取可用工具列表`, { tool: name });
 
+  // #455: rights come from the server-side registry, never from anything the client says.
+  const access = authorize(context, token, tool, args);
+  if (!access.ok) return access.result;
+
   const schema = validateArgs(tool.inputSchema, args);
   if (!schema.valid) {
     return fail(ERROR_CODES.invalidArguments, `参数校验失败：${schema.errors.join('；')}`, { errors: schema.errors });
@@ -115,14 +181,15 @@ export async function callTool(
   if ((await requiresConfirm(tool.sensitive, args, context))) {
     const gate = context.confirmation;
     const candidate = args[CONFIRM_ARGUMENT];
+    const clientId = access.grant.clientId;
     // Any refusal re-issues a fresh token so the legitimate flow can continue;
-    // the credential itself stays bound to these exact arguments.
-    const fresh = () => gate.issue(tool.name, args);
+    // the credential itself stays bound to these exact arguments and this client.
+    const fresh = () => gate.issue(tool.name, args, clientId);
 
     if (typeof candidate !== 'string' || !candidate) {
       return confirmationRequired(tool.name, await safePreview(tool, args, context), fresh());
     }
-    const verdict = gate.verify(candidate, tool.name, args);
+    const verdict = gate.verify(candidate, tool.name, args, clientId);
     if (!verdict.ok) {
       return confirmationRejected(tool.name, await safePreview(tool, args, context), verdict.reason, verdict.message, fresh());
     }

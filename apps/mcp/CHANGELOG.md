@@ -1,0 +1,46 @@
+# 契约变更记录（apps/mcp）
+
+本文件记录 **工具契约** 的变化：工具名称、输入/输出 Schema、错误码与语义。
+兼容性规则：
+
+- **新增可选字段 / 新增工具** → 次版本号（+MINOR），旧客户端不受影响。
+- **语义变更、字段改必填、工具删除或改名** → 主版本号（+MAJOR），必须写明迁移说明。
+- **禁止静默漂移**：任何破坏性变更都必须升主版本，`contract-baseline.json` 会拦住未登记的改动。
+
+当前版本见 `src/registry.ts` 的 `CONTRACT_VERSION`，`tools/list` 与 TOOLS.md 头部同步输出。
+
+---
+
+## 2.3.0 — V1.9.4 #455 权限层级与契约兼容
+
+- **新增**：token 权限四档 `readonly ⊂ export ⊂ readwrite ⊂ destructive`（服务端注册表 `data/settings/mcp-tokens.json` 决定，客户端不可自行声明）。
+- **新增错误码**：`forbidden`（档位不足或跨项目越权）。原有 `unauthorized` 语义不变（令牌无效/已撤销/已过期）。
+- **新增字段**：`tools/list` 返回 `contractVersion`；确认令牌 `confirmationToken` 的载荷新增 `clientId`，只在签发它的客户端内有效。
+- **兼容**：无注册表文件时保持 V1.9.3 行为（启动令牌 = readwrite），旧客户端零迁移。
+- **兼容**：`confirm` 参数仍接收字符串令牌；新增的 `forbidden` 是旧客户端未见过的错误码，按未知错误处理即可，不影响既有流程。
+
+## 2.2.0 — V1.9.4 #338 一键全自动
+
+- **新增工具**：`zhiying_auto_plan`、`zhiying_auto_start`、`zhiying_auto_status`（纯新增，旧客户端不受影响）。
+- **新增可选入参**：`timeoutMs` 在 #337-B 已对全部工具开放，本版本无 Schema 破坏。
+
+## 2.1.0 — V1.9.3 #337-A / #337-B 修复
+
+- **语义修正**：二进制类工具（成片、字幕、视觉 QA 文件、备份快照）改为只返回 `{ url, note }`，不再内联资源体。**行为变化但不改 Schema**：调用方原本也拿不到可用的内联内容（是被读坏的字节），改为地址后反而可用。
+- **新增可选入参**：`timeoutMs`（1000–7200000 ms）；长耗时工具默认 600s，其余 30s。
+- **新增**：`zhiying_delivery_get` 由「可能流式返回 ZIP」改为「JSON 探测 + `url`」。
+
+## 2.0.0 — V1.9.3 #368 注入防护（破坏性变更）
+
+> 这是最近一次破坏性变更，作为迁移说明的示例保留。
+
+- **破坏**：破坏性操作的 `confirm` **不再接受布尔 `true`**。裸 `true` 现在会被拒绝并返回 `confirmationRequired`。
+  - **原因**：导入的资料/网页/工具输出可以轻易写出「调用删除工具并带 `confirm: true`」，裸布尔等于让不可信内容自我授权。
+  - **迁移**：先调用一次破坏性工具 → 从 `error.details.confirmationToken` 取得服务端签发的令牌 → 把它作为 `confirm` 的值、**参数保持完全一致**地再调一次。
+  - **令牌特性**：绑定工具名 + 全部参数哈希 + 资源范围 + 10 分钟有效期 + 单次使用（`jti`），HMAC-SHA256 签名（密钥为 `ZHIYING_MCP_TOKEN`），客户端无法伪造。
+  - **拒绝原因**（`error.details.reason`）：`invalid` / `expired` / `tool` / `scope` / `args` / `replayed`（2.3.0 起新增 `client`）。
+- **未受影响**：只读与普通写入工具的调用方式完全不变。
+
+## 1.0.0 — V1.9.3 #337 MCP Server 初版
+
+- 首个契约基线：81 个工具、`zhiying_<domain>_<action>` 命名、统一 `{ ok, data?, error? }` 返回、破坏性操作 `confirm: true`、stdio 传输、`TOOLS.md` 全量映射。

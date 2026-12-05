@@ -15,11 +15,13 @@ import {
 } from '../src/confirmation.js';
 import { callTool } from '../src/server.js';
 import { createTokenGuard } from '../src/auth.js';
-import { context, json, recordingFetch } from './helpers.js';
+import { context, json, recordingFetch, registryWithToken } from './helpers.js';
 
 const GUARD = createTokenGuard('test-token');
 const TOKEN = 'test-token';
 const SECRET = 'gate-secret';
+/** 破坏性工具需要 destructive 档（#455）；legacy readwrite 会在确认门之前就拒绝。 */
+const DESTRUCTIVE = registryWithToken(TOKEN, { tier: 'destructive' });
 
 /** Fetch that records and always answers 200 with the given payload. */
 function okFetch(payload: unknown = { ok: true, deleted: true }) {
@@ -29,7 +31,7 @@ function okFetch(payload: unknown = { ok: true, deleted: true }) {
 /** Drive one refusal and return the token the server issued for it. */
 async function tokenFor(name: string, args: Record<string, unknown>, gate: ConfirmationGate, respond?: Parameters<typeof recordingFetch>[0]) {
   const recorder = recordingFetch(respond ?? (() => json({ name: '演示项目', storyboard: { scenes: [] } })));
-  const ctx = context(recorder, TOKEN, 5_000, gate);
+  const ctx = context(recorder, TOKEN, 5_000, gate, DESTRUCTIVE);
   const result = await callTool(ctx, GUARD, TOKEN, name, args);
   assert.equal(result.ok, false, `应被拒绝：${JSON.stringify(result)}`);
   const token = (result as { error: { details?: { confirmationToken?: string } } }).error.details?.confirmationToken;
@@ -51,7 +53,7 @@ function reasonOf(result: { ok: boolean }): string | undefined {
 test('#368 参数替换：确认后改动任一参数即失效', async () => {
   const gate = new ConfirmationGate(SECRET);
   const recorder = okFetch();
-  const ctx = context(recorder, TOKEN, 5_000, gate);
+  const ctx = context(recorder, TOKEN, 5_000, gate, DESTRUCTIVE);
 
   // 先为「清理路径 A」取得确认。
   const issued = gate.issue('zhiying_project_storage_clean', { id: 'p1', paths: ['projects/p1/assets/a.png'] });
@@ -119,7 +121,7 @@ test('#368 过期令牌经 callTool 返回可再取新令牌', async () => {
   now += 2_000;
 
   const recorder = okFetch();
-  const ctx = context(recorder, TOKEN, 5_000, gate);
+  const ctx = context(recorder, TOKEN, 5_000, gate, DESTRUCTIVE);
   const result = await callTool(ctx, GUARD, TOKEN, 'zhiying_project_delete', { id: 'p1', confirm: stale.token });
   assert.equal(result.ok, false);
   assert.equal(reasonOf(result), 'expired');
@@ -138,7 +140,7 @@ test('#368 跨项目越权：A 项目的确认不能删 B 项目', async () => {
   assert.equal(scopeOf({ id: 'project-alpha' }), 'id:project-alpha');
 
   const recorder = okFetch();
-  const ctx = context(recorder, TOKEN, 5_000, gate);
+  const ctx = context(recorder, TOKEN, 5_000, gate, DESTRUCTIVE);
   const result = await callTool(ctx, GUARD, TOKEN, 'zhiying_project_delete', { id: 'project-beta', confirm: token.token });
   assert.equal(result.ok, false, '不得越权');
   assert.equal(reasonOf(result), 'scope');
@@ -151,7 +153,7 @@ test('#368 换工具重用：删项目的确认不能拿去删素材', async () 
   const token = gate.issue('zhiying_project_delete', { id: 'p1' });
 
   const recorder = okFetch();
-  const ctx = context(recorder, TOKEN, 5_000, gate);
+  const ctx = context(recorder, TOKEN, 5_000, gate, DESTRUCTIVE);
   const result = await callTool(ctx, GUARD, TOKEN, 'zhiying_asset_delete', { id: 'p1', path: 'projects/p1/assets/x.png', confirm: token.token });
   assert.equal(result.ok, false);
   assert.equal(reasonOf(result), 'tool');
@@ -168,7 +170,7 @@ test('#368 并发重放：同一令牌同时用两次，只执行一次', async 
   const token = await tokenFor('zhiying_project_delete', { id: 'p1' }, gate);
 
   const recorder = okFetch();
-  const ctx = context(recorder, TOKEN, 5_000, gate);
+  const ctx = context(recorder, TOKEN, 5_000, gate, DESTRUCTIVE);
   const [first, second] = await Promise.all([
     callTool(ctx, GUARD, TOKEN, 'zhiying_project_delete', { id: 'p1', confirm: token }),
     callTool(ctx, GUARD, TOKEN, 'zhiying_project_delete', { id: 'p1', confirm: token }),
@@ -187,7 +189,7 @@ test('#368 顺序重放：用过一次后再次使用被拒', async () => {
   const gate = new ConfirmationGate(SECRET);
   const token = await tokenFor('zhiying_project_delete', { id: 'p1' }, gate);
   const recorder = okFetch();
-  const ctx = context(recorder, TOKEN, 5_000, gate);
+  const ctx = context(recorder, TOKEN, 5_000, gate, DESTRUCTIVE);
 
   const once = await callTool(ctx, GUARD, TOKEN, 'zhiying_project_delete', { id: 'p1', confirm: token });
   assert.equal(once.ok, true);
@@ -234,7 +236,7 @@ test('#368 令牌只在签发它的实例内有效（不同密钥互不承认）
 test('#368 拒绝载荷带影响面预览与令牌，执行层不依赖文本检测', async () => {
   const gate = new ConfirmationGate(SECRET);
   const recorder = recordingFetch(() => json({ name: '演示项目', storyboard: { scenes: [{}, {}, {}] } }));
-  const ctx = context(recorder, TOKEN, 5_000, gate);
+  const ctx = context(recorder, TOKEN, 5_000, gate, DESTRUCTIVE);
 
   const result = await callTool(ctx, GUARD, TOKEN, 'zhiying_project_delete', { id: 'p1' });
   assert.equal(result.ok, false);
@@ -260,7 +262,7 @@ test('#368 两层门串联：MCP 确认通过后，Web 执行层 409 由 api.ts 
     }
     return json({ ok: true });
   });
-  const ctx = context(recorder, TOKEN, 5_000, gate);
+  const ctx = context(recorder, TOKEN, 5_000, gate, DESTRUCTIVE);
 
   const result = await callTool(ctx, GUARD, TOKEN, 'zhiying_project_delete', { id: 'p1', confirm: mcpToken });
   assert.equal(result.ok, true, `两层门都过才应成功：${JSON.stringify(result)}`);

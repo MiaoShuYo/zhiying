@@ -7,14 +7,16 @@ import assert from 'node:assert/strict';
 import { requiresConfirm, confirmationRequired } from '../src/confirm.js';
 import { callTool } from '../src/server.js';
 import { createTokenGuard } from '../src/auth.js';
-import { context, json, paths, recordingFetch } from './helpers.js';
+import { context, json, paths, recordingFetch, registryWithToken } from './helpers.js';
 
 const GUARD = createTokenGuard('test-token');
 const TOKEN = 'test-token';
+/** Destructive tools need the destructive tier (#455); the legacy readwrite default refuses them. */
+const DESTRUCTIVE = registryWithToken(TOKEN, { tier: 'destructive' });
 
 async function call(name: string, args: Record<string, unknown>, respond?: Parameters<typeof recordingFetch>[0], ctx?: ReturnType<typeof context>) {
   const recorder = recordingFetch(respond ?? (() => json({ ok: true, deleted: true })));
-  const result = await callTool(ctx ?? context(recorder), GUARD, TOKEN, name, args);
+  const result = await callTool(ctx ?? context(recorder, TOKEN, 5_000, undefined, DESTRUCTIVE), GUARD, TOKEN, name, args);
   return { result, recorder };
 }
 
@@ -136,7 +138,7 @@ test('requiresConfirm 支持异步谓词并把上下文传进去', async () => {
 test('预览本身失败时仍然拒绝执行，而不是放行', async () => {
   // 预览需要读项目，这里让上游 500，预览拿不到数据。
   const recorder = recordingFetch(() => json({ error: '服务器错误' }, 500));
-  const result = await callTool(context(recorder), GUARD, TOKEN, 'zhiying_project_delete', { id: 'p1' });
+  const result = await callTool(context(recorder, TOKEN, 5_000, undefined, DESTRUCTIVE), GUARD, TOKEN, 'zhiying_project_delete', { id: 'p1' });
   assert.equal(result.ok, false);
   assert.ok(!result.ok && result.error.code === 'confirmationRequired', '预览失败也必须拒绝');
   assert.equal(recorder.calls[0].method, 'GET');

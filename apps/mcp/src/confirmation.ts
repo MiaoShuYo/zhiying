@@ -36,6 +36,8 @@ export type ConfirmationClaim = {
   args: string;
   /** Resource scope: the `id`/`projectId` argument, or '' when the tool is global. */
   scope: string;
+  /** Client identity the confirmation was issued to (#455): not transferable. */
+  clientId: string;
   /** Epoch milliseconds. */
   exp: number;
   /** Single-use nonce. */
@@ -48,6 +50,7 @@ export type ConfirmationRejection =
   | 'tool'
   | 'scope'
   | 'args'
+  | 'client'
   | 'replayed';
 
 export type Verification =
@@ -61,6 +64,7 @@ const REASON_MESSAGES: Record<ConfirmationRejection, string> = {
   tool: '确认凭据与要执行的工具不一致，请重新发起确认',
   scope: '确认凭据绑定的是另一个资源（项目/对象），不能用于本次操作',
   args: '参数与确认时不一致，原确认已失效，请重新发起确认',
+  client: '确认凭据是发给另一个客户端的，不能在本客户端使用，请重新发起确认',
   replayed: '该确认凭据已被使用过，不能重复使用，请重新发起确认',
 };
 
@@ -123,13 +127,14 @@ export class ConfirmationGate {
     this.clock = options.clock ?? Date.now;
   }
 
-  /** Mint a confirmation bound to this tool + these exact arguments. */
-  issue(tool: string, args: Record<string, unknown>): IssuedConfirmation {
+  /** Mint a confirmation bound to this tool + these exact arguments + the client. */
+  issue(tool: string, args: Record<string, unknown>, clientId = ''): IssuedConfirmation {
     const claim: ConfirmationClaim = {
       v: 1,
       tool,
       args: hashArgs(args),
       scope: scopeOf(args),
+      clientId,
       exp: this.clock() + this.ttlMs,
       jti: randomBytes(16).toString('base64url'),
     };
@@ -141,7 +146,7 @@ export class ConfirmationGate {
    * between the validity checks and the `used` write, two concurrent calls with
    * the same token cannot both pass.
    */
-  verify(token: unknown, tool: string, args: Record<string, unknown>): Verification {
+  verify(token: unknown, tool: string, args: Record<string, unknown>, clientId = ''): Verification {
     if (typeof token !== 'string' || !token) return { ok: false, reason: 'invalid', message: REASON_MESSAGES.invalid };
 
     const claim = this.parse(token);
@@ -152,6 +157,8 @@ export class ConfirmationGate {
 
     if (claim.exp <= now) return { ok: false, reason: 'expired', message: REASON_MESSAGES.expired };
     if (claim.tool !== tool) return { ok: false, reason: 'tool', message: REASON_MESSAGES.tool };
+    // A confirmation is issued to one client and cannot be carried to another (#455).
+    if (claim.clientId !== clientId) return { ok: false, reason: 'client', message: REASON_MESSAGES.client };
 
     const scope = scopeOf(args);
     if (claim.scope !== scope) return { ok: false, reason: 'scope', message: REASON_MESSAGES.scope };
@@ -193,6 +200,7 @@ export class ConfirmationGate {
       const claim = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as ConfirmationClaim;
       if (!claim || typeof claim !== 'object') return null;
       if (typeof claim.tool !== 'string' || typeof claim.args !== 'string' || typeof claim.scope !== 'string') return null;
+      if (typeof claim.clientId !== 'string') return null; // #455: client binding is mandatory
       if (typeof claim.exp !== 'number' || typeof claim.jti !== 'string' || !claim.jti) return null;
       return claim;
     } catch {

@@ -32,6 +32,8 @@ export const ERROR_CODES = {
   confirmationRequired: 'confirmationRequired',
   /** The request token did not match the one captured at startup. */
   unauthorized: 'unauthorized',
+  /** Token is valid but its tier/resource scope does not allow this call (#455). */
+  forbidden: 'forbidden',
   /** Client sent a malformed/missing argument. */
   invalidArguments: 'invalid_arguments',
   /** The web service could not be reached at all. */

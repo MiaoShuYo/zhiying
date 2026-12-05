@@ -33,6 +33,8 @@ export type ToolContext = {
   api: ApiClient;
   /** Signs and verifies destructive-operation confirmations (#368). */
   confirmation: ConfirmationGate;
+  /** Server-side rights registry (#455): tiers, revocation, resource scope. */
+  tokens: import('./token-registry.js').TokenRegistry;
   /** Background driver for #338 runs; absent in unit tests that drive steps directly. */
   auto?: import('./auto.js').AutoDriver;
 };
@@ -208,6 +210,13 @@ function idImpact(summary: string, label: string): (args: UnknownRecord) => Impa
 // ---------------------------------------------------------------------------
 // Registry
 // ---------------------------------------------------------------------------
+
+/**
+ * Version of the tool contract (names, schemas, error codes, semantics).
+ * Bump MINOR for compatible additions, MAJOR for anything a client could notice
+ * breaking — see CHANGELOG.md for the rules and the history.
+ */
+export const CONTRACT_VERSION = '2.3.0';
 
 const PROJECTS = '/api/projects';
 
@@ -415,6 +424,56 @@ const RAW_TOOLS: ToolDef[] = [
     description: '把分镜检查点回退到指定章节之前的批边界并重跑该章（依赖变化的坏产物会失效重做）。项目已有活动任务时返回 409',
     inputSchema: obj({ id: projectId(), index: int('章节序号，从 1 开始', { minimum: 1 }) }, ['id', 'index']),
     build: args => ({ method: 'POST', path: `${PROJECTS}/${encodeURIComponent(String(args.id))}/chapters/${encodeURIComponent(String(args.index))}/retry` }),
+  },
+  {
+    name: 'zhiying_source_replace_impact',
+    page: '项目编辑器 · 来源资料（#474 重新导入）',
+    route: 'GET /api/projects/{id}/source/replace',
+    description: '重新导入前的影响面预览：当前资料类型/文件名、受影响的分镜场景与语音段数量、能否替换及被阻断原因。先读它拿到 updatedAt，再调 zhiying_source_replace',
+    inputSchema: obj({ id: projectId() }, ['id']),
+    build: args => ({ method: 'GET', path: `${PROJECTS}/${encodeURIComponent(String(args.id))}/source/replace` }),
+  },
+  {
+    name: 'zhiying_source_replace',
+    page: '项目编辑器 · 来源资料（#474 重新导入）',
+    route: 'POST /api/projects/{id}/source/replace',
+    description: '替换项目资料来源（暂存→解析→原子替换，202 异步；解析失败时旧资料零改动、状态回滚）。expectedUpdatedAt 必传（取自影响面预览），不一致返回 409 stale_source；invalidateStoryboard=true 会作废现有分镜与检查点，属破坏性操作需两步确认',
+    inputSchema: obj({
+      id: projectId(),
+      expectedUpdatedAt: str('当前资料的 updatedAt，来自 GET /source/replace，用于防止并发覆盖', { minLength: 1 }),
+      file: filePayload('新资料文件内容（pdf/md/pptx）'),
+      text: str('新资料正文，或 http(s) 开头的网页链接'),
+      importMode: str('PPTX 导入方式：rebuild（默认）/ preserve', { enum: ['rebuild', 'preserve'] }),
+      invalidateStoryboard: bool('是否同时作废现有分镜与检查点（默认 false，保留旧分镜；成片与导出永不删除）'),
+      confirm: CONFIRM,
+    }, ['id', 'expectedUpdatedAt']),
+    // 最大伤害决定能力：清分镜时它是删除类，因此整体归入 delete 档（保守）。
+    sensitive: args => args.invalidateStoryboard === true,
+    preview: async (args, ctx) => {
+      const impact = await ctx.api.request('GET', `${PROJECTS}/${encodeURIComponent(String(args.id))}/source/replace`);
+      const data = impact.ok ? (impact.data as { impact?: { storyboardScenes?: number; audioScenes?: number; exports?: number } } | null) : null;
+      const scenes = data?.impact?.storyboardScenes;
+      const audio = data?.impact?.audioScenes;
+      return {
+        summary: `将作废现有分镜与检查点并重新导入资料${scenes === undefined ? '' : `（当前 ${scenes} 个分镜场景、${audio ?? 0} 段语音将失效，${data?.impact?.exports ?? 0} 个成片与导出保留）`}`,
+        affected: [
+          `项目 ${String(args.id)}`,
+          ...(scenes === undefined ? [] : [`分镜场景 ${scenes} 个（将作废）`, `场景语音 ${audio ?? 0} 段（将失效）`]),
+          '成片与导出记录（保留，不删除）',
+        ],
+      };
+    },
+    validate: args => (args.file || typeof args.text === 'string' ? null : '必须提供 file 或 text 之一'),
+    build: args => {
+      const form = new FormData();
+      const file = asRecord(args.file);
+      if (file) form.set('file', toFile(file, 30 * 1024 * 1024));
+      if (typeof args.text === 'string') form.set('text', args.text);
+      if (typeof args.importMode === 'string') form.set('importMode', args.importMode);
+      form.set('expectedUpdatedAt', String(args.expectedUpdatedAt));
+      form.set('invalidateStoryboard', args.invalidateStoryboard === true ? 'true' : 'false');
+      return { method: 'POST', path: `${PROJECTS}/${encodeURIComponent(String(args.id))}/source/replace`, form };
+    },
   },
 
   // ----- 声音设置 -----------------------------------------------------------
