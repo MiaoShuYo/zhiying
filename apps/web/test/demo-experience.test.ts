@@ -17,6 +17,10 @@ test('#470 首页入口：GET /api/demo 探测 + POST /api/demo/open 打开副�
   assert.match(dashboard, /fetch\('\/api\/demo', \{ cache: 'no-store' \}\)/, '探测请求按定稿路径');
   assert.match(dashboard, /demoProbe && <button/, '探测成功才渲染入口');
 
+  // #470 DEMO-03：available:false 时缺件清单必须页面可见（不只 title 悬浮），含自检链接。
+  assert.match(dashboard, /demoProbe && !demoProbe\.available && <p className="error-box" role="alert">体验项目示例资源缺失：\{demoProbe\.missing\.join\('、'\)/, '缺件清单可见文案');
+  assert.match(dashboard, /修复后重试。<Link href="\/environment">去环境自检<\/Link>/, '可见文案带自检链接');
+
   // 打开：POST /api/demo/open（已批定稿路径；Chief 裁决实现对齐契约）→ 201 {id} → 跳转项目页。
   assert.match(dashboard, /fetch\('\/api\/demo\/open', \{ method: 'POST' \}\)/, '打开走定稿 /open 路径');
   assert.ok(!/fetch\('\/api\/demo', \{ method: 'POST' \}\)/.test(dashboard), 'POST 不得打到裸 /api/demo（回归锁）');
