@@ -1,7 +1,7 @@
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { mkdir, rm } from 'node:fs/promises';
+import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { DatabaseSync } from 'node:sqlite';
@@ -15,6 +15,7 @@ let db: any;
 let saveStoryboard: any;
 let engine: typeof import('../src/lib/plan-engine');
 let route: typeof import('../src/app/api/plan/dryrun/route');
+let executeRoute: typeof import('../src/app/api/plan/dryrun/execute/route');
 let saveProductionTemplate: any;
 let ready: Promise<void> | null = null;
 
@@ -23,6 +24,11 @@ function setup(): Promise<void> {
     ready = (async () => {
       await mkdir(join(sandbox, 'apps/web/public/audio'), { recursive: true });
       await mkdir(join(sandbox, 'apps/web/public/projects'), { recursive: true });
+      // 沙箱内伪造 F5 模型文件：否则 auto-video/batch 计划恒带 missing_model 阻断错误，execute 无法放行。
+      const modelDir = join(sandbox, 'data', 'models', 'f5-tts', 'F5TTS_v1_Base');
+      await mkdir(modelDir, { recursive: true });
+      await writeFile(join(modelDir, 'model_1250000.safetensors'), 'FAKE', 'utf8');
+      await writeFile(join(modelDir, 'vocab.txt'), 'yi1\n', 'utf8');
       process.env.DATABASE_URL = `file:${join(sandbox, 'test.db').replaceAll('\\', '/')}`;
       const sql = execFileSync(process.execPath, [join(repo, 'apps/web/node_modules/prisma/build/index.js'), 'migrate', 'diff', '--from-empty', '--to-schema-datamodel', join(repo, 'apps/web/prisma/schema.prisma'), '--script'], { env: process.env, encoding: 'utf8' });
       const database = new DatabaseSync(join(sandbox, 'test.db'));
@@ -33,6 +39,7 @@ function setup(): Promise<void> {
       ({ saveStoryboard } = await import('../src/lib/pipeline'));
       engine = await import('../src/lib/plan-engine');
       route = await import('../src/app/api/plan/dryrun/route');
+      executeRoute = await import('../src/app/api/plan/dryrun/execute/route');
       ({ saveProductionTemplate } = await import('../src/lib/production-templates'));
     })();
   }
@@ -40,6 +47,7 @@ function setup(): Promise<void> {
 }
 
 const NOW = 1_700_000_000_000;
+const body = async <T = Record<string, any>>(response: Response) => (await response.json()) as T;
 const post = (data: unknown) => new Request('http://localhost/api/plan/dryrun', { method: 'POST', body: JSON.stringify(data) });
 const boardOf = (title: string, patch: Record<string, unknown> = {}) => ({
   title,
@@ -232,4 +240,102 @@ test('POST /api/plan/dryrun：200 出计划，400/404 拒绝非法与不存在�
   assert.equal(ghostProject.status, 404, '不存在的项目不给计划');
   const ghostTemplate = await route.POST(post({ workflow: { kind: 'template-apply' }, inputs: { templateId: '不存在的方案', projectId: 'x' } }));
   assert.equal(ghostTemplate.status, 404, '不存在的模板不给计划');
+});
+
+// ── 执行入口 POST /api/plan/dryrun/execute（设计稿 §4.3：执行时重算、单次执行） ──
+
+const execPost = (data: unknown) => new Request('http://localhost/api/plan/dryrun/execute', { method: 'POST', body: JSON.stringify(data) });
+
+test('execute 校验四连：结构无效 400、阻断错误/过期/改参 409 各有稳定 code', async () => {
+  await setup();
+  const bad = await executeRoute.POST(execPost({ plan: { nope: 1 } }));
+  assert.equal(bad.status, 400);
+  assert.equal((await body<any>(bad)).code, 'plan_invalid');
+
+  const inputs = { topic: '校验连发', sourceText: '足够长的正文内容'.repeat(8) };
+  const blocked = await engine.buildDryRunPlan({ workflow: { kind: 'auto-video' }, inputs });
+  blocked.diagnostics.errors.push({ code: 'missing_model', message: '缺模型' });
+  const blockedRes = await executeRoute.POST(execPost({ plan: blocked }));
+  assert.equal(blockedRes.status, 409);
+  assert.equal((await body<any>(blockedRes)).code, 'plan_has_errors');
+
+  const staleByTime = await engine.buildDryRunPlan({ workflow: { kind: 'auto-video' }, inputs });
+  staleByTime.expiresAt = new Date(Date.now() - 1000).toISOString();
+  const expiredRes = await executeRoute.POST(execPost({ plan: staleByTime }));
+  assert.equal(expiredRes.status, 409);
+  assert.equal((await body<any>(expiredRes)).code, 'plan_expired');
+
+  const fresh = await engine.buildDryRunPlan({ workflow: { kind: 'auto-video' }, inputs });
+  const tampered = structuredClone(fresh);
+  tampered.inputs.topic = '预览后被改过的题目';
+  const staleRes = await executeRoute.POST(execPost({ plan: tampered }));
+  assert.equal(staleRes.status, 409, '预览后改参必须指纹失配拒绝');
+  assert.equal((await body<any>(staleRes)).code, 'plan_stale');
+
+  // 篡改被忽略的展示/摘要字段不构成失配——服务端从不信任计划里的眼值，只用同源数据
+  // 重算再比对；真正触发 plan_stale 的是「输入变了」（上例）与「执行语义所在的 workflow 变了」。
+  const changedKind = structuredClone(fresh);
+  changedKind.workflow.kind = 'batch';
+  const kindRes = await executeRoute.POST(execPost({ plan: changedKind }));
+  assert.equal(kindRes.status, 409, '改 workflow 必须失配');
+  assert.equal((await body<any>(kindRes)).code, 'plan_stale');
+});
+
+test('execute auto-video/batch：真实建项目，同计划二次执行防重放', async () => {
+  await setup();
+  const plan = await engine.buildDryRunPlan({ workflow: { kind: 'auto-video' }, inputs: { topic: '执行冒烟', sourceText: '这是一段足够长的正文内容'.repeat(8) } });
+  const first = await executeRoute.POST(execPost({ plan }));
+  assert.equal(first.status, 202, await first.clone().text());
+  const firstBody = await body<any>(first);
+  assert.equal(firstBody.ok, true);
+  assert.ok(firstBody.execution.projectId, '返回新建项目 id');
+  assert.ok(await db.project.findUnique({ where: { id: firstBody.execution.projectId } }), '项目真实落库');
+
+  const replay = await executeRoute.POST(execPost({ plan }));
+  assert.equal(replay.status, 409, '同一计划只执行一次');
+  assert.equal((await body<any>(replay)).code, 'already_executed');
+
+  const batchPlan = await engine.buildDryRunPlan({
+    workflow: { kind: 'batch' },
+    inputs: { items: [{ topic: '批次甲', sourceText: '足够长的正文'.repeat(8) }, { topic: '批次乙', sourceText: '足够长的正文'.repeat(8) }] },
+  });
+  const batchRes = await executeRoute.POST(execPost({ plan: batchPlan }));
+  assert.equal(batchRes.status, 201, await batchRes.clone().text());
+  assert.equal((await body<any>(batchRes)).execution.projects.length, 2, '批量逐项建项目');
+});
+
+test('execute template-apply：状态漂移先 plan_stale，重预览执行真生效，重放防重', async () => {
+  await setup();
+  const template = await saveProductionTemplate({
+    name: `执行用模板-${randomUUID().slice(0, 8)}`,
+    aspectRatio: '9:16',
+    subtitles: { preset: 'boxed', position: 'bottom', fontSize: 30 },
+    transition: 'fade',
+  });
+  assert.equal(template.aspectRatio, '9:16', '模板本体存的就是 9:16');
+  const projectId = (await db.project.create({ data: { name: '执行目标', sourceText: '正文。'.repeat(10), status: 'awaiting_review' } })).id;
+  await saveStoryboard(projectId, boardOf('执行目标'));
+  const inputs = { templateId: template.id, projectId, overrides: { aspectRatio: '9:16' } };
+
+  // 预览后项目被改动（revision 漂移）→ 执行时重算必须拒绝。
+  const previewed = await engine.buildDryRunPlan({ workflow: { kind: 'template-apply' }, inputs });
+  await saveStoryboard(projectId, boardOf('执行目标（改过）'));
+  const beforeBoard = JSON.parse((await db.project.findUnique({ where: { id: projectId } })).storyboardJson);
+  assert.equal(beforeBoard.aspectRatio, '16:9', '执行前项目是 16:9');
+  const drifted = await executeRoute.POST(execPost({ plan: previewed }));
+  assert.equal(drifted.status, 409, '预览后状态变化必须 plan_stale');
+  assert.equal((await body<any>(drifted)).code, 'plan_stale');
+
+  // 重新预览 → 执行真实生效（模板9:16 写进项目分镜）。
+  const fresh = await engine.buildDryRunPlan({ workflow: { kind: 'template-apply' }, inputs });
+  const executed = await executeRoute.POST(execPost({ plan: fresh }));
+  assert.equal(executed.status, 200, await executed.clone().text());
+  const payload = await body<any>(executed);
+  assert.equal(payload.ok, true, JSON.stringify(payload));
+  const project = await db.project.findUnique({ where: { id: projectId } });
+  assert.equal(JSON.parse(project.storyboardJson).aspectRatio, '9:16', `应用真实写入项目；execution=${JSON.stringify(payload.execution)}`);
+
+  const replay = await executeRoute.POST(execPost({ plan: fresh }));
+  assert.equal(replay.status, 409);
+  assert.equal((await body<any>(replay)).code, 'already_executed', '执行成功后的重放报 already_executed 而非被自身副作用误判');
 });
