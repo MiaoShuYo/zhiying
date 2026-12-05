@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "registry": "assets/demo/LICENSE.json",
+  "notice": "体验项目示例素材许可登记；全部素材为自制或一次性离线合成，不含用户录音、参考音色或第三方受版权保护内容。",
+  "assets": [
+    {
+      "path": "images/bg-{1,2,3}.png",
+      "kind": "image",
+      "origin": "本仓库 scripts/make-demo-assets.mjs 自绘 SVG 栅格化",
+      "license": "CC0-1.0（等同授权，知影项目）",
+      "generatedAt": "2026-12-05T10:44:12.625Z"
+    },
+    {
+      "path": "audio/demo-{1,2,3}.wav",
+      "kind": "narration",
+      "origin": "Windows 内置 Microsoft zh-CN 语音（SAPI）一次性离线合成，文本为项目原创",
+      "license": "随应用分发的合成语音；不含用户录音或参考音色",
+      "generatedAt": "2026-12-05T10:44:12.626Z"
+    },
+    {
+      "path": "storyboard.json",
+      "kind": "storyboard",
+      "origin": "项目原创分镜/字幕",
+      "license": "CC0-1.0（等同授权，知影项目）",
+      "generatedAt": "2026-12-05T10:44:12.626Z"
+    }
+  ]
+}
