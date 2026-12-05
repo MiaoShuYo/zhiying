@@ -678,7 +678,11 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         // #336: v3 缓存键——输入侧（策略版本/旁白/音色/语速/停顿/纠音作用域与读音）决定能否复用，
         // 实际 synthesisText/replacements 记录进 audioKey 的 artifact 段并由 sidecar 供再次对齐使用。
         // #468: engineTag 进键——在线/本地与在线模型不同的合成不共用缓存。
-        const cacheInput = buildPronunciationCacheInput({ text: scene.narration, voiceId, referenceKey, speed: effectiveSpeed, pause: scene.sentencePause ?? .12, scopes, engineTag: engineCacheTag(engine) });
+        // #469: 数字规范化策略版本进缓存指纹，判据与 Python normalize_numbers 一致
+        // （含数字且非纯英文 → 4 即发生过转换；否则 3）→ 受影响场景旧缓存自然失效，
+        // 未含数字的场景键不变、既有音频不误删。
+        const inputStrategyVersion = /\d/.test(scene.narration) && (!/[㐀-鿿]/.test(scene.narration) || !/[A-Za-z]/.test(scene.narration)) ? 4 : 3;
+        const cacheInput = buildPronunciationCacheInput({ text: scene.narration, voiceId, referenceKey, speed: effectiveSpeed, pause: scene.sentencePause ?? .12, scopes, engineTag: engineCacheTag(engine), strategyVersion: inputStrategyVersion });
         const cachedPronunciation = await readCachedPronunciation(pronunciationCacheDir, scene.id);
         const existing = scene.audioSrc ? resolve(process.cwd(), 'public', scene.audioSrc) : '';
         const cacheHit = Boolean(cachedPronunciation)
