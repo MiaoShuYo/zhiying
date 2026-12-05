@@ -17,9 +17,17 @@ const failure = (error: unknown, fallback: string) => NextResponse.json(
   { status: error instanceof ProductionTemplateError ? error.status : 500 },
 );
 
-export async function GET() {
+export async function GET(request?: Request) {
   try {
-    return NextResponse.json({ templates: await readProductionTemplates(), max: MAX_PRODUCTION_TEMPLATES });
+    const templates = await readProductionTemplates();
+    // #344: ?id= 取单个（MCP get 与页面编辑共用），缺省保持原列表形态。
+    const id = request ? new URL(request.url).searchParams.get('id') : null;
+    if (id) {
+      const template = templates.find(item => item.id === id);
+      if (!template) return NextResponse.json({ error: '找不到这个制作方案，可能已被删除' }, { status: 404 });
+      return NextResponse.json({ template });
+    }
+    return NextResponse.json({ templates, max: MAX_PRODUCTION_TEMPLATES });
   } catch {
     return NextResponse.json({ error: '读取制作方案失败' }, { status: 500 });
   }

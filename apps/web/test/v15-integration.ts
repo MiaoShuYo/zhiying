@@ -14,6 +14,8 @@ async function main() {
   const repo = process.cwd(), sandbox = resolve(repo, 'data', `test-v15-${randomUUID()}`);
   await mkdir(join(sandbox, 'apps/web/public/audio'), { recursive: true });
   await mkdir(join(sandbox, 'apps/web/public/projects'), { recursive: true });
+  // #344: 应用制作方案前会校验配音依赖（data/voices/<dir> 存在），沙箱里补上被引用的音色目录。
+  await mkdir(join(sandbox, 'data', 'voices', 'voice-1'), { recursive: true });
   process.env.DATABASE_URL = `file:${join(sandbox, 'test.db').replaceAll('\\', '/')}`;
   const sql = execFileSync(process.execPath, [join(repo, 'apps/web/node_modules/prisma/build/index.js'), 'migrate', 'diff', '--from-empty', '--to-schema-datamodel', join(repo, 'apps/web/prisma/schema.prisma'), '--script'], { env: process.env, encoding: 'utf8' });
   const database = new DatabaseSync(join(sandbox, 'test.db')); database.exec(sql); database.close();

@@ -1,11 +1,22 @@
 import { NextResponse } from 'next/server';
-import { StoryboardSchema, templateBoardPatch, templateChanges, templateScenePatch, type Storyboard } from '@m2v/schema';
+import { z } from 'zod';
+import { AspectRatioSchema, StoryboardSchema, templateBoardPatch, templateChanges, templateScenePatch, type ProductionTemplate, type Storyboard } from '@m2v/schema';
 import { db } from '@/lib/db';
 import { saveStoryboard } from '@/lib/pipeline';
 import { getProjectLock, projectLockedResponse } from '@/lib/project-lock';
-import { readProductionTemplates } from '@/lib/production-templates';
+import { readProductionTemplates, validateTemplateDependencies } from '@/lib/production-templates';
 
 export const runtime = 'nodejs';
+
+/** #344 参数覆盖白名单：只有这些字段允许在单次应用中覆盖模板值，非法字段/越界值直接 400。 */
+const OverridesSchema = z.object({
+  voiceId: z.string().max(120),
+  speechSpeed: z.number().min(0.5).max(3),
+  sentencePause: z.number().min(0).max(3),
+  sceneGap: z.number().min(0).max(10),
+  aspectRatio: AspectRatioSchema,
+  renderPreset: z.enum(['full', 'draft']),
+}).partial();
 
 /** Applies one saved production template: voice, project-level settings and the per-scene timing. */
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -14,7 +25,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   if (!lock.exists) return NextResponse.json({ error: '项目不存在' }, { status: 404 });
   if (lock.locked) return projectLockedResponse(lock.reason);
   try {
-    const body = await request.json() as { templateId?: unknown; applyVoice?: unknown; applyScenes?: unknown; applyExport?: unknown; renderPreset?: unknown };
+    const body = await request.json() as { templateId?: unknown; applyVoice?: unknown; applyScenes?: unknown; applyExport?: unknown; renderPreset?: unknown; overrides?: unknown };
     const template = (await readProductionTemplates()).find(item => item.id === body.templateId);
     if (!template) return NextResponse.json({ error: '找不到这个制作方案，可能已被删除' }, { status: 404 });
     const project = await db.project.findUniqueOrThrow({ where: { id } });
@@ -23,13 +34,20 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const applyExport = body.applyExport !== false;
     const applyScenes = body.applyScenes !== false;
     const applyVoice = body.applyVoice !== false;
-    const impact = templateChanges(board, project.voiceId, template, body.renderPreset === 'draft' ? 'draft' : 'full');
-    const patch = templateBoardPatch(template);
-    const settings = templateScenePatch(template);
+    // #344 参数覆盖：白名单字段覆盖在模板快照之上，只作用于本次应用，模板本体不动。
+    const overrides = OverridesSchema.safeParse(body.overrides ?? {});
+    if (!overrides.success) return NextResponse.json({ error: overrides.error.issues[0]?.message ?? '参数覆盖无效' }, { status: 400 });
+    const effective: ProductionTemplate = { ...template, ...overrides.data };
+    // #344 依赖校验：缺失返回明确缺项，且在任何写操作之前拦截（零副作用）。
+    const missing = await validateTemplateDependencies(effective, { checkVoice: applyVoice });
+    if (missing.length) return NextResponse.json({ error: '模板依赖缺失，未做任何修改', missing }, { status: 422 });
+    const impact = templateChanges(board, project.voiceId, effective, body.renderPreset === 'draft' ? 'draft' : 'full');
+    const patch = templateBoardPatch(effective);
+    const settings = templateScenePatch(effective);
     const staleAudio: number[] = [];
     // #243: switching the voice makes every recording stale, independently of the scene-settings
     // switch; otherwise preflight and rendering kept using audio made with the previous voice.
-    const voiceChanged = applyVoice && Boolean(template.voiceId) && template.voiceId !== project.voiceId;
+    const voiceChanged = applyVoice && Boolean(effective.voiceId) && effective.voiceId !== project.voiceId;
     const resetAudio = { audioSrc: undefined, audioKey: undefined, audioDuration: undefined, wordTimings: undefined, subtitleCues: undefined };
     const next: Storyboard = {
       ...board,
@@ -48,17 +66,17 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     // #238: guarded by the revision this board was read at, so a stale template application fails
     // with a save conflict instead of overwriting a newer storyboard.
     await saveStoryboard(id, next, project.revision);
-    if (applyVoice && template.voiceId && template.voiceId !== project.voiceId) {
-      await db.project.update({ where: { id }, data: { voiceId: template.voiceId } });
+    if (applyVoice && effective.voiceId && effective.voiceId !== project.voiceId) {
+      await db.project.update({ where: { id }, data: { voiceId: effective.voiceId } });
     }
     return NextResponse.json({
       ok: true,
-      voice: applyVoice && Boolean(template.voiceId) && template.voiceId !== project.voiceId,
+      voice: applyVoice && Boolean(effective.voiceId) && effective.voiceId !== project.voiceId,
       changedCount: impact.changedCount,
       sceneCount: applyScenes ? impact.sceneCount : 0,
       staleAudio,
       // Export quality is chosen per render, so the client adopts this as the render-tab default.
-      renderPreset: template.renderPreset,
+      renderPreset: effective.renderPreset,
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : '应用制作方案失败';

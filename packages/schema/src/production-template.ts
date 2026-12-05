@@ -22,6 +22,17 @@ export const ProductionTemplateSchema = z.object({
   bgmFadeIn: z.number().min(0).max(10).default(1),
   bgmFadeOut: z.number().min(0).max(10).default(1),
   renderPreset: z.enum(['full', 'draft']).default('full'),
+  // #344: 工作流模板扩展——步骤开关/合成模型/提示词先随模板存储、导入导出与应用校验，
+  // 消费端按第三批顺序在 #370/#343 接线；templateVersion 是导入兼容判据（当前格式=1）。
+  templateVersion: z.number().int().min(1).default(1),
+  steps: z.object({
+    storyboard: z.boolean().default(true),
+    voice: z.boolean().default(true),
+    render: z.boolean().default(true),
+    export: z.boolean().default(true),
+  }).default({ storyboard: true, voice: true, render: true, export: true }),
+  model: z.enum(['f5', 'mimo']).optional(),
+  prompt: z.string().max(2000).optional(),
   isDefault: z.boolean().default(false),
   createdAt: z.string(),
   updatedAt: z.string(),
@@ -77,6 +88,9 @@ export function templateFromProject(input: { board: Storyboard; voiceId?: string
     bgmFadeIn: board.bgmFadeIn ?? 1,
     bgmFadeOut: board.bgmFadeOut ?? 1,
     renderPreset: input.renderPreset ?? 'full',
+    // #344: 从项目提取的模板带当前格式版本与全开步骤；模型/提示词项目上没有对应配置，留空。
+    templateVersion: 1,
+    steps: { storyboard: true, voice: true, render: true, export: true },
     isDefault: false,
   };
 }
