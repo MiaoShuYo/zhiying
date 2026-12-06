@@ -57,7 +57,7 @@
             <span><i class="dot"></i>MIT License</span>
             <span><i class="dot"></i>Windows 10 / 11</span>
             <span><i class="dot"></i>当前源码 V1.9.4</span>
-            <span><i class="dot"></i>安装器 V1.8.0 Lite</span>
+            <span><i class="dot"></i>安装器 V1.9.4 Full（分段下载）</span>
           </div>
         </div>
 
@@ -396,12 +396,12 @@
         <div class="start-grid">
           <div>
             <ul class="req">
-              <li><span class="ic">1</span><div><b>Windows 安装包</b><small><a href="https://github.com/MiaoShuYo/zhiying/releases" target="_blank" rel="noopener">前往 Releases</a> 下载 Zhiying-Setup.exe；当前 v1.8.0 包为 Lite 验证版，不支持完整视频制作</small></div></li>
+              <li><span class="ic">1</span><div><b>Windows 安装包</b><small><a href="https://github.com/MiaoShuYo/zhiying/releases" target="_blank" rel="noopener">前往 Releases</a> 下载 v1.9.4 Full 的两个分段、合并脚本和 SHA-256 文件，放在同一文件夹；运行 <code>powershell -ExecutionPolicy Bypass -File .\join-zhiying-installer.ps1</code>，校验通过后运行生成的安装器</small></div></li>
               <li><span class="ic">2</span><div><b>完整制作：从源码运行</b><small>Windows 10/11 64 位；Node.js 20.19+、pnpm 11.25、Python 3.13、uv、Git LFS</small></div></li>
               <li><span class="ic">3</span><div><b>本地模型与媒体工具</b><small>Ollama + qwen3:4b、FFmpeg 8 full-shared；扫描 PDF OCR 需另装 Tesseract</small></div></li>
               <li><span class="ic">4</span><div><b>硬件建议</b><small>16 GB 内存起步，同时运行模型与语音服务建议 32 GB；CPU 可运行但语音合成较慢</small></div></li>
             </ul>
-            <p class="note">源码安装细节见 <a href="https://github.com/MiaoShuYo/zhiying/blob/V1.9.4/README.md" target="_blank" rel="noopener">README</a>；安装器构建说明见 <a href="https://github.com/MiaoShuYo/zhiying/blob/V1.9.4/doc/V1.8.0_install.md" target="_blank" rel="noopener">安装文档</a>。</p>
+            <p class="note">源码安装细节见 <a href="https://github.com/MiaoShuYo/zhiying/blob/V1.9.4/README.md" target="_blank" rel="noopener">README</a>；分段安装包的合并与校验步骤见 Releases 中的说明。</p>
           </div>
           <div>
 <pre><code><span class="c"># 从源码运行完整流程</span>
