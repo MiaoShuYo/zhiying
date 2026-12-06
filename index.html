@@ -4,11 +4,11 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>知影 · 本地 AI 讲解视频工作室</title>
-  <meta name="description" content="知影（Local Studio）是一个运行在本机的 AI 讲解视频工作室：把 PDF、Markdown、PowerPoint 或文章整理成分镜（含代码讲解四模式 focus/build/diff/trace、HTML 动态代码场景与语法高亮），用本地模型生成旁白、字幕与成片。资料不上传云端。">
-  <meta name="keywords" content="知影, Local Studio, AI 讲解视频, 本地 AI, 代码讲解, Code Scene, HTML CodeScene, 语法高亮, 代码高亮, build 模式, diff 模式, trace 模式, 逐步构建, 代码差异, 执行状态, Markdown 代码, Remotion, F5-TTS, Ollama, 视频生成">
+  <meta name="description" content="知影（Local Studio）是本地 AI 讲解视频工作室：导入 PDF、PPTX、Markdown、公开网页或文本，编辑故事板，生成旁白、字幕与 1080p 成片。支持代码讲解四模式、品牌套件、MCP 工作流和任务恢复。">
+  <meta name="keywords" content="知影, Local Studio, AI 讲解视频, 本地 AI, 代码讲解, Code Scene, focus, build, diff, trace, 品牌套件, MCP, Headless, 工作流自动化, Remotion, F5-TTS, Ollama, 视频生成">
   <meta property="og:type" content="website">
   <meta property="og:title" content="知影 · 本地 AI 讲解视频工作室">
-  <meta property="og:description" content="从资料到分镜、旁白、字幕与成片，全部在你的电脑上完成。">
+  <meta property="og:description" content="从资料到分镜、旁白、字幕与成片，在本机完成；支持代码讲解、品牌套件与 MCP 自动化。">
   <meta property="og:url" content="https://miaoshuyo.github.io/zhiying/">
   <meta property="og:image" content="https://miaoshuyo.github.io/zhiying/assets/zhiying-icon.svg">
   <link rel="icon" type="image/svg+xml" href="assets/zhiying-icon.svg">
@@ -30,8 +30,8 @@
         <a href="#start">快速开始</a>
         <a href="#faq">常见问题</a>
       </nav>
-      <a class="btn btn-primary" href="https://github.com/MiaoShuYo/zhiying" target="_blank" rel="noopener">
-        GitHub 仓库 ↗
+      <a class="btn btn-primary" href="https://github.com/MiaoShuYo/zhiying/releases" target="_blank" rel="noopener">
+        Windows 安装包 ↗
       </a>
     </div>
   </header>
@@ -44,18 +44,20 @@
           <p class="eyebrow">LOCAL AI EXPLAINER STUDIO</p>
           <h1>把复杂知识，<br><span class="gradient">讲得清楚</span>。</h1>
           <p class="lead">
-            知影是运行在你电脑上的 AI 讲解视频工作室。把 PDF、Markdown、PowerPoint
-            或一篇文章整理成分镜，用本地模型生成旁白、字幕与成片——资料不上传云端。
+            知影是运行在你电脑上的 AI 讲解视频工作室。把 PDF、PPTX、Markdown、公开网页
+            或文本整理成分镜，用本地模型生成旁白、字幕与成片——资料不上传云端。
           </p>
           <div class="hero-actions">
-            <a class="btn btn-primary" href="https://github.com/MiaoShuYo/zhiying" target="_blank" rel="noopener">在 GitHub 上查看</a>
+            <a class="btn btn-primary" href="https://github.com/MiaoShuYo/zhiying/releases" target="_blank" rel="noopener">查看 Windows 安装包</a>
+            <a class="btn btn-ghost" href="https://github.com/MiaoShuYo/zhiying/tree/V1.9.4" target="_blank" rel="noopener">查看源码</a>
             <a class="btn btn-ghost" href="#start">快速开始 ↓</a>
           </div>
           <div class="meta">
             <span><i class="dot"></i>全部本地运行</span>
             <span><i class="dot"></i>MIT License</span>
             <span><i class="dot"></i>Windows 10 / 11</span>
-            <span><i class="dot"></i>最新版本 V1.7.0</span>
+            <span><i class="dot"></i>当前源码 V1.9.4</span>
+            <span><i class="dot"></i>安装器 V1.8.0 Lite</span>
           </div>
         </div>
 
@@ -84,7 +86,7 @@
         <div class="section-head">
           <p class="eyebrow">FEATURES</p>
           <h2>一条本地流水线，从资料到成片</h2>
-          <p>导入、分镜、配音、字幕、预览、导出、质检——每个环节都在本机完成，不需要云端账号。</p>
+          <p>导入、分镜、配音、字幕、预览、导出和质检都由本机服务处理；公开网页、素材和模型下载按需联网。</p>
         </div>
 
         <div class="grid-9">
@@ -104,7 +106,7 @@
             <p>用一段参考音频克隆音色，本地 TTS 生成旁白；逐词时间轴可精修，支持中文多音字纠正。</p>
           </article>
           <article class="card">
-            <div class="tag">V1.6.7</div>
+            <div class="tag">BRAND KIT</div>
             <div class="icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="9" cy="9" r="1.2"/><circle cx="15" cy="9" r="1.2"/><circle cx="9" cy="15" r="1.2"/><circle cx="15" cy="15" r="1.2"/></svg></div>
             <h3>品牌套件</h3>
             <p>颜色、字体与 Logo 组成全局品牌库；新建或打开项目时套用，项目保存独立快照，可复现。</p>
@@ -122,7 +124,7 @@
           <article class="card">
             <div class="icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></div>
             <h3>长项目更可靠</h3>
-            <p>章节检查点、断点续跑、渲染前估算与增量渲染；失败任务可在任务中心继续或重试。</p>
+            <p>章节检查点、渲染缓存和任务日志；任务可暂停、恢复或重试，长项目不必每次从头开始。</p>
           </article>
           <article class="card">
             <div class="icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4M7 8h6M7 11h4"/></svg></div>
@@ -132,10 +134,15 @@
           <article class="card">
             <div class="icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v6c0 4.2-2.9 7.6-7 9-4.1-1.4-7-4.8-7-9V6z"/><path d="M9 12l2 2 4-4"/></svg></div>
             <h3>数据留在本机</h3>
-            <p>项目数据库、素材、音频与成片都保存在本地；除你主动发起的网页抓取外不访问云端。</p>
+            <p>项目数据库、素材、音频与成片都保存在本地；只有模型下载、公开网页导入和素材搜索等操作会联网。</p>
+          </article>
+          <article class="card">
+            <div class="icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v14H4z"/><path d="M8 9l3 3-3 3M13 15h3"/></svg></div>
+            <h3>MCP 与无界面自动化</h3>
+            <p>通过 Headless、MCP 和 API 管理制作计划、批量渲染及人工审核，不必在浏览器里逐项操作。</p>
           </article>
           <article class="card wide">
-            <div class="tag">V1.7.0</div>
+            <div class="tag">CODE SCENE</div>
             <div class="icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6l-5 6 5 6M16 6l5 6-5 6M13.5 4l-3 16"/></svg></div>
             <div class="wide-body">
               <h3>代码讲解四模式：focus / build / diff / trace</h3>
@@ -167,9 +174,9 @@
     <section id="code">
       <div class="container">
         <div class="section-head">
-          <p class="eyebrow">CODE SCENE · V1.7.0</p>
+          <p class="eyebrow">CODE SCENE</p>
           <h2>代码讲解，一屏看懂：聚焦、构建、差异与状态</h2>
-          <p>Markdown 里的 fenced code 会被保留成结构化代码块。V1.7.0 起 code scene 支持四种讲解模式：默认 <b>focus</b> 聚焦现有代码，<b>build</b> 按语义步骤逐步构建最终源码，<b>diff</b> 由系统对真实 before/after 计算 unified 差异，<b>trace</b> 让代码行焦点与变量/输出状态同步切换。模型只在资料明确支持时选择高级模式，数据不完整或不可验证时自动回退 focus；Standard 与 HTML 两种渲染方式共用同一份模式数据与主题化语法高亮。</p>
+          <p>Markdown 里的 fenced code 会保留为结构化代码块。代码场景支持四种讲解模式：默认 <b>focus</b> 聚焦现有代码，<b>build</b> 按语义步骤逐步构建，<b>diff</b> 对真实 before/after 计算差异，<b>trace</b> 同步展示代码行与变量/输出状态。只有资料明确支持时才使用高级模式；条件不足会回退 focus。Standard 与 HTML 共用同一份模式数据和主题化语法高亮。</p>
         </div>
 
         <div class="brand-split">
@@ -206,8 +213,8 @@
               <li>横屏代码区 ≥68%、说明卡在右列；竖屏上下布局，beat 提示卡不遮挡字幕</li>
               <li>源码保真：visual.code 必须逐字来自输入源码，幻觉代码或旁白复述源码会自动回退到安全分镜</li>
               <li>Standard 与 HTML 两种生成模式共用同一份结构化 visual，预览与成片表现一致</li>
-              <li>V1.6.9：HTML 模式不再注入静态代码 HTML，改为按 Remotion frame 动态解析 active beat 与 viewport，与 Standard 共用同一份 CodeVisual 和布局</li>
-              <li><span><b>V1.7.0 四模式</b>：<b>focus</b> 聚焦现有代码（默认）、<b>build</b> 按语义步骤逐段构建、<b>diff</b> 由系统计算真实 before/after 的 unified 差异、<b>trace</b> 同步展示执行状态；只有资料明确支持时才选高级模式，数据不完整或不可验证时自动回退 focus</span></li>
+              <li>HTML 模式按 Remotion frame 动态呈现代码焦点与滚动视口，与 Standard 共用同一份结构化代码数据和布局</li>
+              <li><span><b>四种讲解模式</b>：<b>focus</b> 聚焦现有代码（默认）、<b>build</b> 按语义步骤逐段构建、<b>diff</b> 计算真实 before/after 的差异、<b>trace</b> 同步展示执行状态；数据不完整或不可验证时回退 focus</span></li>
               <li>mode 选择与保真：prompt 强制默认 focus、禁止臆造 before/after 与变量值；diff 的 beforeCode / afterCode 必须逐字来自输入 codeBlocks，trace 的 state 只能来自资料</li>
               <li>build：步骤 revealLines 指向最终源码真实行，当前步聚焦行高亮、旧行弱化，未出现行隐藏占位；步骤时间复用旁白 / 字幕对齐，长代码照常 viewport 滚动</li>
               <li>diff：确定性行级 LCS + hunk 分组与缓存；add / remove / context 双行号、当前 hunk 跟随旁白；主题化 diff 配色（5 套风格 ≥3:1），9:16 保持单列可读</li>
@@ -271,9 +278,9 @@
 
         <div style="height:18px"></div>
         <div class="version">
-          <b>最新版本 V1.7.0</b>
-          <span>代码讲解四模式 focus / build / diff / trace · 逐步构建 · 系统计算 unified diff · 执行状态跟踪 · 107 个测试用例与 31 项验收全部通过</span>
-          <a class="pill" href="https://github.com/MiaoShuYo/zhiying#readme" target="_blank" rel="noopener">阅读更新记录 ↗</a>
+          <b>当前源码 V1.9.4</b>
+          <span>MCP 工作流与批量任务 · 计划预览 · 人工审核 · 任务暂停与恢复</span>
+          <a class="pill" href="https://github.com/MiaoShuYo/zhiying/blob/V1.9.4/README.md" target="_blank" rel="noopener">查看使用说明 ↗</a>
         </div>
       </div>
     </section>
@@ -281,7 +288,7 @@
     <section id="brand">
       <div class="container">
         <div class="section-head">
-          <p class="eyebrow">BRAND KIT · V1.6.7</p>
+          <p class="eyebrow">BRAND KIT</p>
           <h2>让每一条视频，都像你的作品</h2>
           <p>品牌套件（Brand Kit）管理「长什么样」：颜色、字体与 Logo。它与视觉风格（Style）、制作方案（Production Template）互相独立。</p>
         </div>
@@ -341,9 +348,9 @@
 
         <div style="height:18px"></div>
         <div class="version">
-          <b>V1.6.7 · 品牌套件</b>
-          <span>品牌套件设置页 · 新建/编辑器品牌选择与切换 · 导出前品牌 Logo 检查（缺失 / 字幕安全区 / 超大尺寸）</span>
-          <a class="pill" href="https://github.com/MiaoShuYo/zhiying#readme" target="_blank" rel="noopener">阅读更新记录 ↗</a>
+          <b>品牌套件</b>
+          <span>跨项目复用颜色、字体和 Logo；每个项目保存独立快照</span>
+          <a class="pill" href="https://github.com/MiaoShuYo/zhiying/blob/V1.9.4/README.md" target="_blank" rel="noopener">查看使用说明 ↗</a>
         </div>
       </div>
     </section>
@@ -363,6 +370,7 @@
           <span class="pill">Prisma + SQLite</span>
           <span class="pill">Ollama · qwen3:4b</span>
           <span class="pill">F5-TTS</span>
+          <span class="pill">MCP Server</span>
           <span class="pill">Tesseract OCR</span>
           <span class="pill">FFmpeg</span>
           <span class="pill">sharp</span>
@@ -370,9 +378,10 @@
         </div>
         <div style="height:20px"></div>
         <div class="grid-3">
-          <div class="card"><h3>本地优先</h3><p>没有云端生成服务。网页抓取与 Commons 素材搜索只在你主动操作时联网。</p></div>
-          <div class="card"><h3>可恢复</h3><p>任务保留状态、进度与检查点；长文生成和渲染可以继续或重试，不用从头再来。</p></div>
+          <div class="card"><h3>本地优先</h3><p>没有云端生成服务。模型与依赖下载、公开网页导入和 Commons 素材搜索会联网。</p></div>
+          <div class="card"><h3>可恢复</h3><p>任务保留状态、进度与检查点；生成和渲染可暂停、续跑或重试。</p></div>
           <div class="card"><h3>可复现</h3><p>项目保存分镜、品牌快照与素材引用，配合快照和 .m2v 项目包，旧项目仍可还原。</p></div>
+          <div class="card"><h3>可自动化</h3><p>Headless 与 MCP 支持计划预览、审核、批量制作和任务管理。</p></div>
         </div>
       </div>
     </section>
@@ -382,33 +391,43 @@
         <div class="section-head">
           <p class="eyebrow">QUICK START</p>
           <h2>在自己的电脑上跑起来</h2>
-          <p>Windows 10/11 本地运行；需要 Node.js、pnpm、Python、FFmpeg 与 Ollama。首次运行会下载约 4B 的本地模型。</p>
+          <p>可查看 Windows 安装包，或按完整源码步骤运行工作室。安装器与源码版的功能范围不同，请先看左侧说明。</p>
         </div>
         <div class="start-grid">
           <div>
             <ul class="req">
-              <li><span class="ic">1</span><div><b>Windows 10 22H2 / Windows 11（64 位）</b><small>16 GB 内存起步；同时运行 Ollama 与语音服务建议 32 GB</small></div></li>
-              <li><span class="ic">2</span><div><b>Node.js 与 pnpm 11</b><small>用于 Web / Worker / 渲染流程</small></div></li>
-              <li><span class="ic">3</span><div><b>Python 3 与 FFmpeg</b><small>语音合成、OCR 与视频编码</small></div></li>
-              <li><span class="ic">4</span><div><b>Ollama + qwen3:4b</b><small>本地分镜与读音推理；不需要云端 API Key</small></div></li>
+              <li><span class="ic">1</span><div><b>Windows 安装包</b><small><a href="https://github.com/MiaoShuYo/zhiying/releases" target="_blank" rel="noopener">前往 Releases</a> 下载 Zhiying-Setup.exe；当前 v1.8.0 包为 Lite 验证版，不支持完整视频制作</small></div></li>
+              <li><span class="ic">2</span><div><b>完整制作：从源码运行</b><small>Windows 10/11 64 位；Node.js 20.19+、pnpm 11.25、Python 3.13、uv、Git LFS</small></div></li>
+              <li><span class="ic">3</span><div><b>本地模型与媒体工具</b><small>Ollama + qwen3:4b、FFmpeg 8 full-shared；扫描 PDF OCR 需另装 Tesseract</small></div></li>
+              <li><span class="ic">4</span><div><b>硬件建议</b><small>16 GB 内存起步，同时运行模型与语音服务建议 32 GB；CPU 可运行但语音合成较慢</small></div></li>
             </ul>
-            <p class="note">完整环境变量、模型与排障说明见 <a href="https://github.com/MiaoShuYo/zhiying#readme" target="_blank" rel="noopener">README</a>。</p>
+            <p class="note">源码安装细节见 <a href="https://github.com/MiaoShuYo/zhiying/blob/V1.9.4/README.md" target="_blank" rel="noopener">README</a>；安装器构建说明见 <a href="https://github.com/MiaoShuYo/zhiying/blob/V1.9.4/doc/V1.8.0_install.md" target="_blank" rel="noopener">安装文档</a>。</p>
           </div>
           <div>
-<pre><code><span class="c"># 1. 克隆仓库</span>
-git clone https://github.com/MiaoShuYo/zhiying.git
+<pre><code><span class="c"># 从源码运行完整流程</span>
+git clone -b V1.9.4 https://github.com/MiaoShuYo/zhiying.git
 cd zhiying
 
-<span class="c"># 2. 安装依赖并初始化数据库</span>
+<span class="c"># 获取模型权重并安装 Web 依赖</span>
+git lfs install
+git lfs pull
+corepack enable
+corepack prepare pnpm@11.25.0 --activate
+Copy-Item apps\web\.env.example apps\web\.env
 pnpm install
+pnpm db:generate
 pnpm db:push
 
-<span class="c"># 3. 启动（Python + Web + Worker）</span>
-.\start.ps1
+<span class="c"># 下载模型，安装 Python 语音服务</span>
+ollama pull qwen3:4b
+cd services\python
+uv sync --python 3.13 --extra tts
+cd ..\..
 
-<span class="c"># PowerShell 拦截未签名脚本时：</span>
-<span class="g">powershell -ExecutionPolicy Bypass -File .\start.ps1</span></code></pre>
-            <p class="note">启动后访问 <b style="color:var(--accent)">http://127.0.0.1:3000</b>。停止服务用 <code>.\stop.ps1</code>（同样可加 <code>-ExecutionPolicy Bypass</code>）。</p>
+<span class="c"># 安装 FFmpeg 8 并加入 PATH 后启动</span>
+.\start.ps1
+</code></pre>
+            <p class="note">启动后访问 <b style="color:var(--accent)">http://127.0.0.1:3000</b>。停止服务用 <code>.\stop.ps1</code>。如果 PowerShell 阻止脚本，可运行 <code>powershell -ExecutionPolicy Bypass -File .\start.ps1</code>。</p>
           </div>
         </div>
       </div>
@@ -423,7 +442,7 @@ pnpm db:push
         <div class="faq">
           <details>
             <summary>我的资料会被上传到云端吗？</summary>
-            <p>不会。资料抽取、分镜、语音、渲染与导出都在本机完成；除你主动发起的网页抓取和 Wikimedia Commons 搜索外，不访问云端服务。</p>
+            <p>资料抽取、分镜、语音、渲染与导出都在本机完成。安装依赖、下载模型，以及主动导入网页或搜索 Wikimedia Commons 图片时会联网。</p>
           </details>
           <details>
             <summary>必须要有独立显卡吗？</summary>
@@ -439,11 +458,11 @@ pnpm db:push
           </details>
           <details>
             <summary>能用自己的品牌颜色和 Logo 吗？</summary>
-            <p>可以。V1.6.7 提供品牌套件：在设置页创建品牌（颜色、字体、Logo），新建项目或在项目编辑器里应用。项目保存独立快照，所以之后修改品牌库不会影响已有项目。</p>
+            <p>可以。在设置页创建包含颜色、字体和 Logo 的品牌套件，再应用到新项目或现有项目。项目保存独立快照，所以之后修改品牌库不会影响已有项目。</p>
           </details>
           <details>
             <summary>代码讲解是怎么做的？</summary>
-            <p>V1.6.8 把 Markdown 里的 fenced code 保留为结构化源码块。生成分镜时，模型只为每段旁白选择要聚焦的代码行和一句简短提示，画面据此高亮当前行、弱化其余行，长代码按 viewport 自动平滑滚动。V1.6.9 起 HTML 生成模式也按 frame 动态渲染同一份代码数据，并加入主题化语法高亮（TypeScript / JavaScript / Python / JSON，5 套风格自动保证对比度，未知语言回退纯文本），Standard 与 HTML 共用同一份 token 数据。V1.7.0 进一步支持 code scene 四模式：<b>focus</b>（默认）、<b>build</b>（按步骤逐段显示最终源码）、<b>diff</b>（对真实 before/after 计算 unified 差异）、<b>trace</b>（代码行与变量 / 输出状态同步）。模式只在资料明确支持时选择，数据不完整或不可验证会自动回退 focus，模型不能凭空生成 before/after 或变量值；源码必须逐字来自你的资料；16:9 与 9:16 有各自布局，字幕继续遵循项目字幕设置。</p>
+            <p>Markdown fenced code 会保留为结构化源码。模型可选择 <b>focus</b> 聚焦代码、<b>build</b> 逐步构建、<b>diff</b> 对比真实前后版本，或 <b>trace</b> 同步展示变量与输出。来源不充分时回退到 focus；代码必须来自输入资料，不会臆造。</p>
           </details>
           <details>
             <summary>build / diff / trace 三种高级模式是怎么选出来的？</summary>
