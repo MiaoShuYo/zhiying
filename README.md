@@ -27,7 +27,13 @@
 
 ## 安装与本地运行
 
-Windows 安装包可从 [GitHub Releases](https://github.com/MiaoShuYo/zhiying/releases) 下载。当前发布的 `v1.8.0` 安装包随附清单标记为 `lite`，仅用于验证安装流程，不包含完整的视频制作服务；仓库内的 `dist/Zhiying-Setup.exe` 也是 lite 包。要完整制作视频，请按下方步骤从源码运行。
+Windows 完整安装包 `v1.9.4` 已发布在 [GitHub Releases](https://github.com/MiaoShuYo/zhiying/releases)。安装包约 3.58 GB，超过 GitHub 单个 Release 资产 2 GiB 的限制，因此分为 `Zhiying-Setup.exe.part01` 和 `Zhiying-Setup.exe.part02`。下载这两个分段、`join-zhiying-installer.ps1` 与 `Zhiying-Setup.exe.sha256` 并放在同一目录，再运行以下命令。脚本会重组安装包并校验大小与 SHA-256：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\join-zhiying-installer.ps1
+```
+
+完成后运行同目录生成的 `Zhiying-Setup.exe` 安装。模型可在安装后通过应用中的模型管理器下载。也可按下方步骤从源码运行完整流程。
 
 ### 源码运行要求
 
