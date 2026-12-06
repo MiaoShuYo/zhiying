@@ -13,13 +13,25 @@ import {
 export const runtime = 'nodejs';
 
 const failure = (error: unknown, fallback: string) => NextResponse.json(
-  { error: error instanceof Error ? error.message : fallback },
+  {
+    error: error instanceof Error ? error.message : fallback,
+    // #344: 409 带稳定 code，MCP/页面不必解析中文文案分支。
+    ...(error instanceof ProductionTemplateError && error.code ? { code: error.code } : {}),
+  },
   { status: error instanceof ProductionTemplateError ? error.status : 500 },
 );
 
-export async function GET() {
+export async function GET(request: Request) {
   try {
-    return NextResponse.json({ templates: await readProductionTemplates(), max: MAX_PRODUCTION_TEMPLATES });
+    const templates = await readProductionTemplates();
+    // #344: ?id= 取单个（MCP get 与页面编辑共用），缺省保持原列表形态。
+    const id = new URL(request.url).searchParams.get('id');
+    if (id) {
+      const template = templates.find(item => item.id === id);
+      if (!template) return NextResponse.json({ error: '找不到这个制作方案，可能已被删除' }, { status: 404 });
+      return NextResponse.json({ template });
+    }
+    return NextResponse.json({ templates, max: MAX_PRODUCTION_TEMPLATES });
   } catch {
     return NextResponse.json({ error: '读取制作方案失败' }, { status: 500 });
   }

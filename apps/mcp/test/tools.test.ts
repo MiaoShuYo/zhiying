@@ -59,7 +59,8 @@ function apiRoutes(): string[] {
 /** The path a tool calls, taken from its `METHOD /path` route label. */
 function toolPath(route: string): string {
   const afterMethod = route.slice(route.indexOf(' ') + 1);
-  return afterMethod.split('?')[0]!.split(' (')[0]!;
+  // Strip query strings and any explanatory suffix (`（仅生成计划，不发请求）`).
+  return afterMethod.split('?')[0]!.split(' (')[0]!.split('（')[0]!;
 }
 
 test('每个工具都有页面、路由与中文描述，命名符合 zhiying_<domain>_<action>', () => {
@@ -79,14 +80,37 @@ test('每个工具都有页面、路由与中文描述，命名符合 zhiying_<d
   assert.ok(seen.size >= 70, `工具总数偏少：${seen.size}`);
 });
 
+/**
+ * Routes that exist but whose MCP tool is not written yet, with the reason.
+ *
+ * Deliberately empty right now: a brand-new route (e.g. #470 的 `/api/demo`) is
+ * meant to turn this test red so the tool gets written — no silent exemptions.
+ */
+const PENDING_ROUTES: Record<string, string> = {};
+
+/**
+ * 反向登记：工具已写好、端点尚未落盘（契约已批准，后端在做）。
+ * 与 PENDING_ROUTES 相反——这里豁免的是「工具指向的路由还不存在」。
+ * 落盘后必须删掉登记项，让测试恢复为硬校验。
+ *
+ * 当前为空：#370 的 `POST /api/plan/dryrun` 已落盘（Johnson 引擎完成），
+ * zhiying_dryrun_plan 恢复硬校验。
+ */
+const PENDING_TOOL_ROUTES: Record<string, string> = {};
+
 test('TOOLS.md 覆盖每一个真实 API 路由（逐行对应，不抽样）', () => {
   assert.ok(existsSync(TOOLS_MD), '缺少 apps/mcp/TOOLS.md');
   const doc = readFileSync(TOOLS_MD, 'utf8');
   const routes = apiRoutes();
   assert.ok(routes.length >= 50, `路由数偏少：${routes.length}`);
 
-  const missing = routes.filter(route => !doc.includes(route));
+  const missing = routes.filter(route => !doc.includes(route) && !PENDING_ROUTES[route]);
   assert.deepEqual(missing, [], `TOOLS.md 未覆盖的路由：\n${missing.join('\n')}`);
+
+  const pending = routes.filter(route => PENDING_ROUTES[route]);
+  if (pending.length) {
+    console.log(`    ⚠️ 在途路由（已登记，待对应 issue 定稿后补工具）：${pending.map(route => `${route} — ${PENDING_ROUTES[route]}`).join('；')}`);
+  }
 });
 
 test('TOOLS.md 覆盖每一个工具名', () => {
@@ -97,11 +121,31 @@ test('TOOLS.md 覆盖每一个工具名', () => {
 test('每个工具调用的路由都真实存在（不发明端点）', () => {
   const routes = new Set(apiRoutes());
   const missing: string[] = [];
+  const awaiting: string[] = [];
   for (const tool of TOOLS) {
     const path = toolPath(tool.route);
-    if (!routes.has(path)) missing.push(`${tool.name} → ${path}`);
+    if (routes.has(path)) continue;
+    const reason = PENDING_TOOL_ROUTES[tool.name];
+    if (reason) awaiting.push(`${tool.name} → ${path}（${reason}）`);
+    else missing.push(`${tool.name} → ${path}`);
   }
   assert.deepEqual(missing, [], `工具指向了不存在的路由：\n${missing.join('\n')}`);
+  // 反向的在途登记：工具先写、端点后落。打印而不是静默放过，落盘后须移除登记。
+  if (awaiting.length) {
+    console.log(`    ⚠️ 在途端点（工具已就位，等后端落盘，落盘后请移除登记）：\n      ${awaiting.join('\n      ')}`);
+  }
+});
+
+test('#370 execute 回传剥离预览附加字段：verified 不进计划契约，其余原样', async () => {
+  const tool = TOOLS.find(item => item.name === 'zhiying_dryrun_execute');
+  assert.ok(tool, 'execute 工具必须注册');
+  assert.ok(tool!.build, 'execute 工具必须有 build');
+  const plan = { planContractVersion: '1', fingerprint: 'sha256:x', workflow: { kind: 'auto-video' }, inputs: {}, expiresAt: '2099-01-01T00:00:00Z', verified: true };
+  const request = await tool!.build!({ plan } as never);
+  const sent = (request as { json: { plan: Record<string, unknown> } }).json.plan;
+  assert.ok(!('verified' in sent), 'verified 必须被剥离（服务端 TOP_KEYS 精确校验会 400）');
+  assert.equal(sent.fingerprint, 'sha256:x', '其余计划字段原样回传');
+  assert.equal(sent.planContractVersion, '1');
 });
 
 test('TOOLS.md 标注了每个敏感工具与 #339/#340/#346 新端点', () => {

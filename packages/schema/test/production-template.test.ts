@@ -55,7 +55,7 @@ test('没有声音或没有场景时给出可用的默认值', () => {
 test('方案→分镜的补丁只碰项目级设置，场景级设置单独给出', () => {
   const template = fromProject({ aspectRatio: '9:16', bgmVolume: 0.4, transition: 'fade', renderPreset: 'draft' });
   const patch = templateBoardPatch(template);
-  assert.deepEqual(Object.keys(patch).sort(), ['aspectRatio', 'bgmFadeIn', 'bgmFadeOut', 'bgmVolume', 'intro', 'outro', 'subtitles', 'transition']);
+  assert.deepEqual(Object.keys(patch).sort(), ['aspectRatio', 'bgmFadeIn', 'bgmFadeOut', 'bgmVolume', 'intro', 'outro', 'stylePack', 'subtitles', 'transition', 'transitionDuration']);
   assert.equal(patch.aspectRatio, '9:16');
   assert.equal(patch.bgmVolume, 0.4);
   assert.equal(patch.transition, 'fade');
@@ -65,7 +65,7 @@ test('方案→分镜的补丁只碰项目级设置，场景级设置单独给�
 test('保存下来的方案原样应用时没有一项变化', () => {
   const template = uniformTemplate();
   const impact = templateChanges(uniform, 'voice-1', template, 'full');
-  assert.equal(impact.rows.length, 11, '每一项设置都要出现在预览表里');
+  assert.equal(impact.rows.length, 12, '每一项设置都要出现在预览表里');
   assert.equal(impact.changedCount, 0);
   assert.equal(impact.sceneCount, 0);
   assert.ok(impact.rows.every(row => row.current === row.next), '预览表要能读出前后的值');

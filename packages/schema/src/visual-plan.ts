@@ -36,7 +36,7 @@ export const VisualPlanSchema = z.object({
   beats: z.array(VisualBeatSchema).max(80).default([]),
   motionPresets: z.array(MotionActionSchema).max(240).default([]),
   /** source element id -> target id; only identifiers are stored, never markup or code. */
-  elementMap: z.record(z.string().min(1).max(80)).default({}),
+  elementMap: z.record(z.string().min(1).max(80), z.string().min(1).max(80)).default({}),
   manualOverride: z.boolean().default(false),
   provenance: z.enum(['rule', 'local-model', 'user']).default('rule'),
 });

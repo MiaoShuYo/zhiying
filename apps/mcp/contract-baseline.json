@@ -1,0 +1,2667 @@
+{
+  "schema": "zhiying.mcp.contract/1",
+  "contractVersion": "3.2.0",
+  "generatedBy": "apps/mcp/scripts/generate-contract-baseline.ts",
+  "note": "破坏性变更必须先升 CONTRACT_VERSION 并在 CHANGELOG.md 写迁移说明，再重新生成本文件。",
+  "tools": [
+    {
+      "name": "zhiying_asset_delete",
+      "route": "DELETE /api/projects/{id}/assets",
+      "capability": "delete",
+      "sensitive": true,
+      "properties": {
+        "id": {
+          "type": "string",
+          "required": true
+        },
+        "path": {
+          "type": "string",
+          "required": true
+        },
+        "confirm": {
+          "required": false
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": [
+        "id",
+        "path"
+      ]
+    },
+    {
+      "name": "zhiying_asset_from_commons",
+      "route": "POST /api/projects/{id}/assets/commons",
+      "capability": "write",
+      "sensitive": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "required": true
+        },
+        "title": {
+          "type": "string",
+          "required": true
+        },
+        "attribution": {
+          "type": "string",
+          "required": false
+        },
+        "confirmed": {
+          "type": "boolean",
+          "required": false
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": [
+        "id",
+        "title"
+      ]
+    },
+    {
+      "name": "zhiying_asset_purge",
+      "route": "PATCH /api/projects/{id}/assets (action=purge)",
+      "capability": "delete",
+      "sensitive": true,
+      "properties": {
+        "id": {
+          "type": "string",
+          "required": true
+        },
+        "path": {
+          "type": "string",
+          "required": true
+        },
+        "confirm": {
+          "required": false
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": [
+        "id",
+        "path"
+      ]
+    },
+    {
+      "name": "zhiying_asset_restore",
+      "route": "PATCH /api/projects/{id}/assets (action=restore)",
+      "capability": "write",
+      "sensitive": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "required": true
+        },
+        "path": {
+          "type": "string",
+          "required": true
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": [
+        "id",
+        "path"
+      ]
+    },
+    {
+      "name": "zhiying_asset_upload",
+      "route": "POST /api/projects/{id}/assets",
+      "capability": "write",
+      "sensitive": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "required": true
+        },
+        "file": {
+          "type": "object",
+          "required": true
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "image",
+            "audio"
+          ],
+          "required": false
+        },
+        "replace": {
+          "type": "string",
+          "required": false
+        },
+        "scenes": {
+          "type": "array",
+          "required": false
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": [
+        "file",
+        "id"
+      ]
+    },
+    {
+      "name": "zhiying_asset_usage",
+      "route": "GET /api/projects/{id}/assets/usage",
+      "capability": "read",
+      "sensitive": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "required": true
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": [
+        "id"
+      ]
+    },
+    {
+      "name": "zhiying_auto_plan",
+      "route": "POST /api/projects（仅生成计划，不发请求）",
+      "capability": "write",
+      "sensitive": false,
+      "properties": {
+        "topic": {
+          "type": "string",
+          "required": false
+        },
+        "sourceText": {
+          "type": "string",
+          "required": false
+        },
+        "name": {
+          "type": "string",
+          "required": false
+        },
+        "aspectRatio": {
+          "type": "string",
+          "enum": [
+            "16:9",
+            "9:16"
+          ],
+          "required": false
+        },
+        "styleId": {
+          "type": "string",
+          "enum": [
+            "minimal-tech",
+            "clean-light",
+            "academic",
+            "social-short",
+            "whiteboard"
+          ],
+          "required": false
+        },
+        "language": {
+          "type": "string",
+          "required": false
+        },
+        "durationSeconds": {
+          "type": "integer",
+          "required": false
+        },
+        "allowIssues": {
+          "type": "boolean",
+          "required": false
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": []
+    },
+    {
+      "name": "zhiying_auto_start",
+      "route": "POST /api/projects",
+      "capability": "execute",
+      "sensitive": false,
+      "properties": {
+        "topic": {
+          "type": "string",
+          "required": false
+        },
+        "sourceText": {
+          "type": "string",
+          "required": false
+        },
+        "name": {
+          "type": "string",
+          "required": false
+        },
+        "aspectRatio": {
+          "type": "string",
+          "enum": [
+            "16:9",
+            "9:16"
+          ],
+          "required": false
+        },
+        "styleId": {
+          "type": "string",
+          "enum": [
+            "minimal-tech",
+            "clean-light",
+            "academic",
+            "social-short",
+            "whiteboard"
+          ],
+          "required": false
+        },
+        "language": {
+          "type": "string",
+          "required": false
+        },
+        "durationSeconds": {
+          "type": "integer",
+          "required": false
+        },
+        "allowIssues": {
+          "type": "boolean",
+          "required": false
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": []
+    },
+    {
+      "name": "zhiying_auto_status",
+      "route": "GET /api/projects/{id}",
+      "capability": "execute",
+      "sensitive": false,
+      "properties": {
+        "projectId": {
+          "type": "string",
+          "required": true
+        },
+        "topic": {
+          "type": "string",
+          "required": false
+        },
+        "sourceText": {
+          "type": "string",
+          "required": false
+        },
+        "name": {
+          "type": "string",
+          "required": false
+        },
+        "aspectRatio": {
+          "type": "string",
+          "enum": [
+            "16:9",
+            "9:16"
+          ],
+          "required": false
+        },
+        "styleId": {
+          "type": "string",
+          "enum": [
+            "minimal-tech",
+            "clean-light",
+            "academic",
+            "social-short",
+            "whiteboard"
+          ],
+          "required": false
+        },
+        "language": {
+          "type": "string",
+          "required": false
+        },
+        "durationSeconds": {
+          "type": "integer",
+          "required": false
+        },
+        "allowIssues": {
+          "type": "boolean",
+          "required": false
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": [
+        "projectId"
+      ]
+    },
+    {
+      "name": "zhiying_backup_create",
+      "route": "POST /api/projects/{id}/backups",
+      "capability": "write",
+      "sensitive": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "required": true
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": [
+        "id"
+      ]
+    },
+    {
+      "name": "zhiying_backup_download_url",
+      "route": "GET /api/projects/{id}/backups?download=",
+      "capability": "export",
+      "sensitive": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "required": true
+        },
+        "snapshotId": {
+          "type": "string",
+          "required": true
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": [
+        "id",
+        "snapshotId"
+      ]
+    },
+    {
+      "name": "zhiying_backup_duplicate",
+      "route": "POST /api/projects/{id}/backups (action=duplicate)",
+      "capability": "write",
+      "sensitive": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "required": true
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": [
+        "id"
+      ]
+    },
+    {
+      "name": "zhiying_backup_import",
+      "route": "POST /api/backups/restore",
+      "capability": "write",
+      "sensitive": false,
+      "properties": {
+        "file": {
+          "type": "object",
+          "required": true
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": [
+        "file"
+      ]
+    },
+    {
+      "name": "zhiying_backup_list",
+      "route": "GET /api/projects/{id}/backups",
+      "capability": "export",
+      "sensitive": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "required": true
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": [
+        "id"
+      ]
+    },
+    {
+      "name": "zhiying_backup_lock",
+      "route": "POST /api/projects/{id}/backups (action=lock)",
+      "capability": "write",
+      "sensitive": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "required": true
+        },
+        "snapshotId": {
+          "type": "string",
+          "required": true
+        },
+        "locked": {
+          "type": "boolean",
+          "required": true
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": [
+        "id",
+        "locked",
+        "snapshotId"
+      ]
+    },
+    {
+      "name": "zhiying_backup_restore",
+      "route": "POST /api/projects/{id}/backups (action=restore)",
+      "capability": "delete",
+      "sensitive": true,
+      "properties": {
+        "id": {
+          "type": "string",
+          "required": true
+        },
+        "snapshotId": {
+          "type": "string",
+          "required": true
+        },
+        "confirm": {
+          "required": false
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": [
+        "id",
+        "snapshotId"
+      ]
+    },
+    {
+      "name": "zhiying_backup_verify",
+      "route": "GET /api/projects/{id}/backups?verify=",
+      "capability": "export",
+      "sensitive": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "required": true
+        },
+        "snapshotId": {
+          "type": "string",
+          "required": true
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": [
+        "id",
+        "snapshotId"
+      ]
+    },
+    {
+      "name": "zhiying_batch_cancel",
+      "route": "POST /api/batches/{id}/cancel",
+      "capability": "execute",
+      "sensitive": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "required": true
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": [
+        "id"
+      ]
+    },
+    {
+      "name": "zhiying_batch_retry",
+      "route": "POST /api/batches/{id}/retry",
+      "capability": "execute",
+      "sensitive": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "required": true
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": [
+        "id"
+      ]
+    },
+    {
+      "name": "zhiying_batch_status",
+      "route": "GET /api/batches/{id}",
+      "capability": "read",
+      "sensitive": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "required": true
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": [
+        "id"
+      ]
+    },
+    {
+      "name": "zhiying_batch_submit",
+      "route": "POST /api/batches",
+      "capability": "execute",
+      "sensitive": false,
+      "properties": {
+        "items": {
+          "type": "array",
+          "required": true
+        },
+        "name": {
+          "type": "string",
+          "required": false
+        },
+        "priority": {
+          "type": "integer",
+          "required": false
+        },
+        "concurrency": {
+          "type": "integer",
+          "required": false
+        },
+        "templateId": {
+          "type": "string",
+          "required": false
+        },
+        "allowIssues": {
+          "type": "boolean",
+          "required": false
+        },
+        "confirmRisks": {
+          "type": "boolean",
+          "required": false
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": [
+        "items"
+      ]
+    },
+    {
+      "name": "zhiying_brand_apply",
+      "route": "POST /api/projects/{id}/brand-kit",
+      "capability": "write",
+      "sensitive": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "required": true
+        },
+        "brandKitId": {
+          "type": "string",
+          "required": true
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": [
+        "brandKitId",
+        "id"
+      ]
+    },
+    {
+      "name": "zhiying_brand_remove",
+      "route": "DELETE /api/projects/{id}/brand-kit",
+      "capability": "delete",
+      "sensitive": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "required": true
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": [
+        "id"
+      ]
+    },
+    {
+      "name": "zhiying_brandkit_create",
+      "route": "POST /api/settings/brand-kits",
+      "capability": "write",
+      "sensitive": false,
+      "properties": {
+        "brandKit": {
+          "type": "object",
+          "required": true
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": [
+        "brandKit"
+      ]
+    },
+    {
+      "name": "zhiying_brandkit_delete",
+      "route": "DELETE /api/settings/brand-kits?id=",
+      "capability": "delete",
+      "sensitive": true,
+      "properties": {
+        "id": {
+          "type": "string",
+          "required": true
+        },
+        "confirm": {
+          "required": false
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": [
+        "id"
+      ]
+    },
+    {
+      "name": "zhiying_brandkit_list",
+      "route": "GET /api/settings/brand-kits",
+      "capability": "read",
+      "sensitive": false,
+      "properties": {
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": []
+    },
+    {
+      "name": "zhiying_brandkit_logo_upload",
+      "route": "POST /api/settings/brand-kits/logo",
+      "capability": "write",
+      "sensitive": false,
+      "properties": {
+        "logo": {
+          "type": "object",
+          "required": true
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": [
+        "logo"
+      ]
+    },
+    {
+      "name": "zhiying_brandkit_update",
+      "route": "PATCH /api/settings/brand-kits",
+      "capability": "write",
+      "sensitive": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "required": true
+        },
+        "action": {
+          "type": "string",
+          "enum": [
+            "update",
+            "rename",
+            "duplicate",
+            "default"
+          ],
+          "required": true
+        },
+        "name": {
+          "type": "string",
+          "required": false
+        },
+        "patch": {
+          "type": "object",
+          "required": false
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": [
+        "action",
+        "id"
+      ]
+    },
+    {
+      "name": "zhiying_chapter_retry",
+      "route": "POST /api/projects/{id}/chapters/{index}/retry",
+      "capability": "execute",
+      "sensitive": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "required": true
+        },
+        "index": {
+          "type": "integer",
+          "required": true
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": [
+        "id",
+        "index"
+      ]
+    },
+    {
+      "name": "zhiying_commons_search",
+      "route": "GET /api/commons/search",
+      "capability": "read",
+      "sensitive": false,
+      "properties": {
+        "q": {
+          "type": "string",
+          "required": true
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": [
+        "q"
+      ]
+    },
+    {
+      "name": "zhiying_delivery_create",
+      "route": "POST /api/projects/{id}/delivery",
+      "capability": "write",
+      "sensitive": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "required": true
+        },
+        "jobId": {
+          "type": "string",
+          "required": true
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": [
+        "id",
+        "jobId"
+      ]
+    },
+    {
+      "name": "zhiying_delivery_get",
+      "route": "GET /api/projects/{id}/delivery/{jobId}",
+      "capability": "export",
+      "sensitive": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "required": true
+        },
+        "jobId": {
+          "type": "string",
+          "required": true
+        },
+        "probe": {
+          "type": "string",
+          "enum": [
+            "0",
+            "1"
+          ],
+          "required": false
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": [
+        "id",
+        "jobId"
+      ]
+    },
+    {
+      "name": "zhiying_demo_open",
+      "route": "POST /api/demo/open",
+      "capability": "write",
+      "sensitive": false,
+      "properties": {
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": []
+    },
+    {
+      "name": "zhiying_demo_status",
+      "route": "GET /api/demo",
+      "capability": "read",
+      "sensitive": false,
+      "properties": {
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": []
+    },
+    {
+      "name": "zhiying_dryrun_execute",
+      "route": "POST /api/plan/dryrun/execute",
+      "capability": "delete",
+      "sensitive": true,
+      "properties": {
+        "plan": {
+          "type": "object",
+          "required": true
+        },
+        "confirm": {
+          "required": false
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": [
+        "plan"
+      ]
+    },
+    {
+      "name": "zhiying_dryrun_plan",
+      "route": "POST /api/plan/dryrun",
+      "capability": "read",
+      "sensitive": false,
+      "properties": {
+        "workflow": {
+          "type": "string",
+          "enum": [
+            "auto-video",
+            "batch",
+            "template-apply",
+            "review-resume"
+          ],
+          "required": true
+        },
+        "inputs": {
+          "type": "object",
+          "required": true
+        },
+        "projectId": {
+          "type": "string",
+          "required": false
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": [
+        "inputs",
+        "workflow"
+      ]
+    },
+    {
+      "name": "zhiying_environment_check",
+      "route": "GET /api/environment",
+      "capability": "read",
+      "sensitive": false,
+      "properties": {
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": []
+    },
+    {
+      "name": "zhiying_export_flow",
+      "route": "GET /api/projects/{id}/export-flow",
+      "capability": "export",
+      "sensitive": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "required": true
+        },
+        "preset": {
+          "type": "string",
+          "enum": [
+            "full",
+            "draft"
+          ],
+          "required": false
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": [
+        "id"
+      ]
+    },
+    {
+      "name": "zhiying_export_list",
+      "route": "GET /api/projects/{id}/exports",
+      "capability": "export",
+      "sensitive": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "required": true
+        },
+        "validate": {
+          "type": "string",
+          "enum": [
+            "0",
+            "1"
+          ],
+          "required": false
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": [
+        "id"
+      ]
+    },
+    {
+      "name": "zhiying_export_validate",
+      "route": "POST /api/projects/{id}/exports/{jobId}/validate",
+      "capability": "write",
+      "sensitive": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "required": true
+        },
+        "jobId": {
+          "type": "string",
+          "required": true
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": [
+        "id",
+        "jobId"
+      ]
+    },
+    {
+      "name": "zhiying_exportpreset_create",
+      "route": "POST /api/settings/export-presets",
+      "capability": "write",
+      "sensitive": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "required": false
+        },
+        "preset": {
+          "type": "object",
+          "required": true
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": [
+        "preset"
+      ]
+    },
+    {
+      "name": "zhiying_exportpreset_delete",
+      "route": "DELETE /api/settings/export-presets?id=",
+      "capability": "delete",
+      "sensitive": true,
+      "properties": {
+        "id": {
+          "type": "string",
+          "required": true
+        },
+        "confirm": {
+          "required": false
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": [
+        "id"
+      ]
+    },
+    {
+      "name": "zhiying_exportpreset_list",
+      "route": "GET /api/settings/export-presets",
+      "capability": "read",
+      "sensitive": false,
+      "properties": {
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": []
+    },
+    {
+      "name": "zhiying_exportpreset_update",
+      "route": "PATCH /api/settings/export-presets",
+      "capability": "write",
+      "sensitive": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "required": true
+        },
+        "action": {
+          "type": "string",
+          "enum": [
+            "rename",
+            "duplicate",
+            "update"
+          ],
+          "required": true
+        },
+        "name": {
+          "type": "string",
+          "required": false
+        },
+        "preset": {
+          "type": "object",
+          "required": false
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": [
+        "action",
+        "id"
+      ]
+    },
+    {
+      "name": "zhiying_health_check",
+      "route": "GET /api/health",
+      "capability": "read",
+      "sensitive": false,
+      "properties": {
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": []
+    },
+    {
+      "name": "zhiying_job_cancel",
+      "route": "POST /api/jobs/{id}/cancel",
+      "capability": "execute",
+      "sensitive": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "required": true
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": [
+        "id"
+      ]
+    },
+    {
+      "name": "zhiying_job_get",
+      "route": "GET /api/jobs/{id}",
+      "capability": "read",
+      "sensitive": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "required": true
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": [
+        "id"
+      ]
+    },
+    {
+      "name": "zhiying_job_logs",
+      "route": "GET /api/jobs/{id}/logs",
+      "capability": "read",
+      "sensitive": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "required": true
+        },
+        "tail": {
+          "type": "integer",
+          "required": false
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": [
+        "id"
+      ]
+    },
+    {
+      "name": "zhiying_job_pause",
+      "route": "POST /api/jobs/{id}/pause",
+      "capability": "execute",
+      "sensitive": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "required": true
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": [
+        "id"
+      ]
+    },
+    {
+      "name": "zhiying_job_resume",
+      "route": "POST /api/jobs/{id}/resume",
+      "capability": "execute",
+      "sensitive": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "required": true
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": [
+        "id"
+      ]
+    },
+    {
+      "name": "zhiying_job_retry",
+      "route": "POST /api/jobs/{id}",
+      "capability": "delete",
+      "sensitive": true,
+      "properties": {
+        "id": {
+          "type": "string",
+          "required": true
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "resume",
+            "restart"
+          ],
+          "required": false
+        },
+        "allowIssues": {
+          "type": "boolean",
+          "required": false
+        },
+        "confirmRisks": {
+          "type": "boolean",
+          "required": false
+        },
+        "confirm": {
+          "required": false
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": [
+        "id"
+      ]
+    },
+    {
+      "name": "zhiying_mimo_connection_test",
+      "route": "POST /api/settings/mimo-tts/test",
+      "capability": "execute",
+      "sensitive": false,
+      "properties": {
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": []
+    },
+    {
+      "name": "zhiying_mimo_settings_get",
+      "route": "GET /api/settings/mimo-tts",
+      "capability": "read",
+      "sensitive": false,
+      "properties": {
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": []
+    },
+    {
+      "name": "zhiying_mimo_settings_update",
+      "route": "PUT /api/settings/mimo-tts",
+      "capability": "write",
+      "sensitive": false,
+      "properties": {
+        "defaultProvider": {
+          "type": "string",
+          "enum": [
+            "local",
+            "mimo"
+          ],
+          "required": false
+        },
+        "baseUrl": {
+          "type": "string",
+          "required": false
+        },
+        "apiKey": {
+          "type": "string",
+          "required": false
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": []
+    },
+    {
+      "name": "zhiying_models_list",
+      "route": "GET /api/models",
+      "capability": "read",
+      "sensitive": false,
+      "properties": {
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": []
+    },
+    {
+      "name": "zhiying_output_url",
+      "route": "GET /api/projects/{id}/output",
+      "capability": "export",
+      "sensitive": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "required": true
+        },
+        "jobId": {
+          "type": "string",
+          "required": false
+        },
+        "inline": {
+          "type": "boolean",
+          "required": false
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": [
+        "id"
+      ]
+    },
+    {
+      "name": "zhiying_preflight_check",
+      "route": "GET /api/projects/{id}/preflight",
+      "capability": "execute",
+      "sensitive": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "required": true
+        },
+        "preset": {
+          "type": "string",
+          "enum": [
+            "full",
+            "draft"
+          ],
+          "required": false
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": [
+        "id"
+      ]
+    },
+    {
+      "name": "zhiying_productiontemplate_create",
+      "route": "POST /api/settings/production-templates",
+      "capability": "write",
+      "sensitive": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "required": false
+        },
+        "template": {
+          "type": "object",
+          "required": true
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": [
+        "template"
+      ]
+    },
+    {
+      "name": "zhiying_productiontemplate_delete",
+      "route": "DELETE /api/settings/production-templates?id=",
+      "capability": "delete",
+      "sensitive": true,
+      "properties": {
+        "id": {
+          "type": "string",
+          "required": true
+        },
+        "confirm": {
+          "required": false
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": [
+        "id"
+      ]
+    },
+    {
+      "name": "zhiying_productiontemplate_export",
+      "route": "GET /api/settings/production-templates/export",
+      "capability": "export",
+      "sensitive": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "required": false
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": []
+    },
+    {
+      "name": "zhiying_productiontemplate_extract",
+      "route": "POST /api/projects/{id}/production-template/extract",
+      "capability": "write",
+      "sensitive": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "required": true
+        },
+        "name": {
+          "type": "string",
+          "required": false
+        },
+        "renderPreset": {
+          "type": "string",
+          "enum": [
+            "full",
+            "draft"
+          ],
+          "required": false
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": [
+        "id"
+      ]
+    },
+    {
+      "name": "zhiying_productiontemplate_get",
+      "route": "GET /api/settings/production-templates?id=",
+      "capability": "read",
+      "sensitive": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "required": true
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": [
+        "id"
+      ]
+    },
+    {
+      "name": "zhiying_productiontemplate_import",
+      "route": "POST /api/settings/production-templates/import",
+      "capability": "write",
+      "sensitive": false,
+      "properties": {
+        "envelope": {
+          "type": "object",
+          "required": false
+        },
+        "templates": {
+          "type": "array",
+          "required": false
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": []
+    },
+    {
+      "name": "zhiying_productiontemplate_list",
+      "route": "GET /api/settings/production-templates",
+      "capability": "read",
+      "sensitive": false,
+      "properties": {
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": []
+    },
+    {
+      "name": "zhiying_productiontemplate_update",
+      "route": "PATCH /api/settings/production-templates",
+      "capability": "write",
+      "sensitive": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "required": true
+        },
+        "action": {
+          "type": "string",
+          "enum": [
+            "rename",
+            "duplicate",
+            "default"
+          ],
+          "required": true
+        },
+        "name": {
+          "type": "string",
+          "required": false
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": [
+        "action",
+        "id"
+      ]
+    },
+    {
+      "name": "zhiying_project_apply_template",
+      "route": "POST /api/projects/{id}/production-template",
+      "capability": "execute",
+      "sensitive": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "required": true
+        },
+        "templateId": {
+          "type": "string",
+          "required": true
+        },
+        "applyVoice": {
+          "type": "boolean",
+          "required": false
+        },
+        "applyScenes": {
+          "type": "boolean",
+          "required": false
+        },
+        "applyExport": {
+          "type": "boolean",
+          "required": false
+        },
+        "renderPreset": {
+          "type": "string",
+          "enum": [
+            "full",
+            "draft"
+          ],
+          "required": false
+        },
+        "overrides": {
+          "type": "object",
+          "required": false
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": [
+        "id",
+        "templateId"
+      ]
+    },
+    {
+      "name": "zhiying_project_create",
+      "route": "POST /api/projects",
+      "capability": "write",
+      "sensitive": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "required": true
+        },
+        "text": {
+          "type": "string",
+          "required": false
+        },
+        "file": {
+          "type": "object",
+          "required": false
+        },
+        "styleId": {
+          "type": "string",
+          "required": false
+        },
+        "stylePack": {
+          "type": "string",
+          "required": false
+        },
+        "aspectRatio": {
+          "type": "string",
+          "enum": [
+            "16:9",
+            "9:16"
+          ],
+          "required": false
+        },
+        "importMode": {
+          "type": "string",
+          "enum": [
+            "rebuild",
+            "preserve"
+          ],
+          "required": false
+        },
+        "generationMode": {
+          "type": "string",
+          "enum": [
+            "standard",
+            "html"
+          ],
+          "required": false
+        },
+        "preferLocalAI": {
+          "type": "boolean",
+          "required": false
+        },
+        "brandKitId": {
+          "type": "string",
+          "required": false
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": [
+        "name"
+      ]
+    },
+    {
+      "name": "zhiying_project_delete",
+      "route": "DELETE /api/projects/{id}",
+      "capability": "delete",
+      "sensitive": true,
+      "properties": {
+        "id": {
+          "type": "string",
+          "required": true
+        },
+        "confirm": {
+          "required": false
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": [
+        "id"
+      ]
+    },
+    {
+      "name": "zhiying_project_get",
+      "route": "GET /api/projects/{id}",
+      "capability": "read",
+      "sensitive": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "required": true
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": [
+        "id"
+      ]
+    },
+    {
+      "name": "zhiying_project_list",
+      "route": "GET /api/projects",
+      "capability": "read",
+      "sensitive": false,
+      "properties": {
+        "q": {
+          "type": "string",
+          "required": false
+        },
+        "status": {
+          "type": "string",
+          "required": false
+        },
+        "sort": {
+          "type": "string",
+          "required": false
+        },
+        "order": {
+          "type": "string",
+          "required": false
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": []
+    },
+    {
+      "name": "zhiying_project_recover",
+      "route": "POST /api/projects/{id}/recover",
+      "capability": "execute",
+      "sensitive": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "required": true
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": [
+        "id"
+      ]
+    },
+    {
+      "name": "zhiying_project_rename",
+      "route": "PATCH /api/projects/{id}",
+      "capability": "write",
+      "sensitive": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "required": true
+        },
+        "name": {
+          "type": "string",
+          "required": true
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": [
+        "id",
+        "name"
+      ]
+    },
+    {
+      "name": "zhiying_project_retry",
+      "route": "POST /api/projects/{id}/retry",
+      "capability": "delete",
+      "sensitive": true,
+      "properties": {
+        "id": {
+          "type": "string",
+          "required": true
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "step",
+            "restart"
+          ],
+          "required": false
+        },
+        "confirm": {
+          "required": false
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": [
+        "id"
+      ]
+    },
+    {
+      "name": "zhiying_project_storage",
+      "route": "GET /api/projects/{id}/storage",
+      "capability": "read",
+      "sensitive": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "required": true
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": [
+        "id"
+      ]
+    },
+    {
+      "name": "zhiying_project_storage_clean",
+      "route": "DELETE /api/projects/{id}/storage",
+      "capability": "delete",
+      "sensitive": true,
+      "properties": {
+        "id": {
+          "type": "string",
+          "required": true
+        },
+        "paths": {
+          "type": "array",
+          "required": true
+        },
+        "confirm": {
+          "required": false
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": [
+        "id",
+        "paths"
+      ]
+    },
+    {
+      "name": "zhiying_pronunciation_get",
+      "route": "GET /api/settings/pronunciation",
+      "capability": "read",
+      "sensitive": false,
+      "properties": {
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": []
+    },
+    {
+      "name": "zhiying_pronunciation_update",
+      "route": "PUT /api/settings/pronunciation",
+      "capability": "write",
+      "sensitive": false,
+      "properties": {
+        "rules": {
+          "type": "object",
+          "required": true
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": [
+        "rules"
+      ]
+    },
+    {
+      "name": "zhiying_qc_report",
+      "route": "GET /api/projects/{id}/qc",
+      "capability": "read",
+      "sensitive": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "required": true
+        },
+        "refresh": {
+          "type": "string",
+          "enum": [
+            "0",
+            "1"
+          ],
+          "required": false
+        },
+        "cached": {
+          "type": "string",
+          "enum": [
+            "0",
+            "1"
+          ],
+          "required": false
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": [
+        "id"
+      ]
+    },
+    {
+      "name": "zhiying_render_estimate",
+      "route": "GET /api/projects/{id}/render-estimate",
+      "capability": "execute",
+      "sensitive": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "required": true
+        },
+        "preset": {
+          "type": "string",
+          "enum": [
+            "full",
+            "draft"
+          ],
+          "required": false
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": [
+        "id"
+      ]
+    },
+    {
+      "name": "zhiying_render_start",
+      "route": "POST /api/projects/{id}/render",
+      "capability": "execute",
+      "sensitive": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "required": true
+        },
+        "preset": {
+          "type": "string",
+          "enum": [
+            "full",
+            "draft"
+          ],
+          "required": false
+        },
+        "allowIssues": {
+          "type": "boolean",
+          "required": false
+        },
+        "confirmRisks": {
+          "type": "boolean",
+          "required": false
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": [
+        "id"
+      ]
+    },
+    {
+      "name": "zhiying_review_config_get",
+      "route": "GET /api/projects/{id}/review/config",
+      "capability": "read",
+      "sensitive": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "required": true
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": [
+        "id"
+      ]
+    },
+    {
+      "name": "zhiying_review_config_set",
+      "route": "PUT /api/projects/{id}/review/config",
+      "capability": "write",
+      "sensitive": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "required": true
+        },
+        "nodes": {
+          "type": "object",
+          "required": true
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": [
+        "id",
+        "nodes"
+      ]
+    },
+    {
+      "name": "zhiying_review_decide",
+      "route": "POST /api/projects/{id}/review",
+      "capability": "execute",
+      "sensitive": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "required": true
+        },
+        "action": {
+          "type": "string",
+          "enum": [
+            "approve",
+            "reject",
+            "modify"
+          ],
+          "required": true
+        },
+        "note": {
+          "type": "string",
+          "required": false
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": [
+        "action",
+        "id"
+      ]
+    },
+    {
+      "name": "zhiying_review_state",
+      "route": "GET /api/projects/{id}/review",
+      "capability": "read",
+      "sensitive": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "required": true
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": [
+        "id"
+      ]
+    },
+    {
+      "name": "zhiying_scene_regenerate",
+      "route": "POST /api/projects/{id}/scenes/{sceneId}/regenerate",
+      "capability": "execute",
+      "sensitive": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "required": true
+        },
+        "sceneId": {
+          "type": "string",
+          "required": true
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": [
+        "id",
+        "sceneId"
+      ]
+    },
+    {
+      "name": "zhiying_scene_template_create",
+      "route": "POST /api/templates",
+      "capability": "write",
+      "sensitive": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "required": true
+        },
+        "scene": {
+          "type": "object",
+          "required": true
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": [
+        "name",
+        "scene"
+      ]
+    },
+    {
+      "name": "zhiying_scene_template_list",
+      "route": "GET /api/templates",
+      "capability": "read",
+      "sensitive": false,
+      "properties": {
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": []
+    },
+    {
+      "name": "zhiying_source_get",
+      "route": "GET /api/projects/{id}/source",
+      "capability": "read",
+      "sensitive": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "required": true
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": [
+        "id"
+      ]
+    },
+    {
+      "name": "zhiying_source_pages_update",
+      "route": "POST /api/projects/{id}/source/pages",
+      "capability": "write",
+      "sensitive": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "required": true
+        },
+        "pages": {
+          "type": "array",
+          "required": true
+        },
+        "forceOcr": {
+          "type": "boolean",
+          "required": false
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": [
+        "id",
+        "pages"
+      ]
+    },
+    {
+      "name": "zhiying_source_replace",
+      "route": "POST /api/projects/{id}/source/replace",
+      "capability": "delete",
+      "sensitive": true,
+      "properties": {
+        "id": {
+          "type": "string",
+          "required": true
+        },
+        "expectedUpdatedAt": {
+          "type": "string",
+          "required": true
+        },
+        "file": {
+          "type": "object",
+          "required": false
+        },
+        "text": {
+          "type": "string",
+          "required": false
+        },
+        "importMode": {
+          "type": "string",
+          "enum": [
+            "rebuild",
+            "preserve"
+          ],
+          "required": false
+        },
+        "invalidateStoryboard": {
+          "type": "boolean",
+          "required": false
+        },
+        "confirm": {
+          "required": false
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": [
+        "expectedUpdatedAt",
+        "id"
+      ]
+    },
+    {
+      "name": "zhiying_source_replace_impact",
+      "route": "GET /api/projects/{id}/source/replace",
+      "capability": "read",
+      "sensitive": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "required": true
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": [
+        "id"
+      ]
+    },
+    {
+      "name": "zhiying_source_update",
+      "route": "POST /api/projects/{id}/source",
+      "capability": "write",
+      "sensitive": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "required": true
+        },
+        "text": {
+          "type": "string",
+          "required": true
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": [
+        "id",
+        "text"
+      ]
+    },
+    {
+      "name": "zhiying_storyboard_save",
+      "route": "PUT /api/projects/{id}/storyboard",
+      "capability": "delete",
+      "sensitive": true,
+      "properties": {
+        "id": {
+          "type": "string",
+          "required": true
+        },
+        "storyboard": {
+          "type": "object",
+          "required": true
+        },
+        "revision": {
+          "type": "integer",
+          "required": false
+        },
+        "confirm": {
+          "required": false
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": [
+        "id",
+        "storyboard"
+      ]
+    },
+    {
+      "name": "zhiying_subtitles_export",
+      "route": "GET /api/projects/{id}/subtitles",
+      "capability": "export",
+      "sensitive": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "required": true
+        },
+        "format": {
+          "type": "string",
+          "enum": [
+            "srt",
+            "vtt",
+            "ass"
+          ],
+          "required": false
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": [
+        "id"
+      ]
+    },
+    {
+      "name": "zhiying_system_capabilities",
+      "route": "GET /api/capabilities",
+      "capability": "read",
+      "sensitive": false,
+      "properties": {
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": []
+    },
+    {
+      "name": "zhiying_task_list",
+      "route": "GET /api/tasks",
+      "capability": "read",
+      "sensitive": false,
+      "properties": {
+        "status": {
+          "type": "string",
+          "required": false
+        },
+        "kind": {
+          "type": "string",
+          "required": false
+        },
+        "projectId": {
+          "type": "string",
+          "required": false
+        },
+        "limit": {
+          "type": "integer",
+          "required": false
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": []
+    },
+    {
+      "name": "zhiying_task_recover",
+      "route": "POST /api/tasks/recover",
+      "capability": "execute",
+      "sensitive": false,
+      "properties": {
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": []
+    },
+    {
+      "name": "zhiying_visual_qa_report",
+      "route": "GET /api/projects/{id}/visual-qa",
+      "capability": "export",
+      "sensitive": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "required": true
+        },
+        "jobId": {
+          "type": "string",
+          "required": false
+        },
+        "file": {
+          "type": "string",
+          "required": false
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": [
+        "id"
+      ]
+    },
+    {
+      "name": "zhiying_voice_draft_get",
+      "route": "GET /api/projects/{id}/voice/draft",
+      "capability": "read",
+      "sensitive": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "required": true
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": [
+        "id"
+      ]
+    },
+    {
+      "name": "zhiying_voice_draft_update",
+      "route": "PATCH /api/projects/{id}/voice/draft",
+      "capability": "write",
+      "sensitive": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "required": true
+        },
+        "transcript": {
+          "type": "string",
+          "required": false
+        },
+        "speed": {
+          "type": "number",
+          "required": false
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": [
+        "id"
+      ]
+    },
+    {
+      "name": "zhiying_voice_draft_upload",
+      "route": "POST /api/projects/{id}/voice/draft",
+      "capability": "write",
+      "sensitive": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "required": true
+        },
+        "audio": {
+          "type": "object",
+          "required": true
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": [
+        "audio",
+        "id"
+      ]
+    },
+    {
+      "name": "zhiying_voice_generate",
+      "route": "POST /api/projects/{id}/voice/generate",
+      "capability": "execute",
+      "sensitive": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "required": true
+        },
+        "speed": {
+          "type": "number",
+          "required": false
+        },
+        "sceneId": {
+          "type": "string",
+          "required": false
+        },
+        "force": {
+          "type": "boolean",
+          "required": false
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": [
+        "id"
+      ]
+    },
+    {
+      "name": "zhiying_voice_preview",
+      "route": "POST /api/projects/{id}/voice/preview",
+      "capability": "execute",
+      "sensitive": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "required": true
+        },
+        "text": {
+          "type": "string",
+          "required": true
+        },
+        "speed": {
+          "type": "number",
+          "required": false
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": [
+        "id",
+        "text"
+      ]
+    },
+    {
+      "name": "zhiying_voice_profile_create",
+      "route": "POST /api/projects/{id}/voice",
+      "capability": "write",
+      "sensitive": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "required": true
+        },
+        "voiceId": {
+          "type": "string",
+          "required": false
+        },
+        "transcript": {
+          "type": "string",
+          "required": true
+        },
+        "audio": {
+          "type": "object",
+          "required": false
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": [
+        "id",
+        "transcript"
+      ]
+    },
+    {
+      "name": "zhiying_voice_setting_get",
+      "route": "GET /api/settings/voice",
+      "capability": "read",
+      "sensitive": false,
+      "properties": {
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": []
+    },
+    {
+      "name": "zhiying_voice_setting_update",
+      "route": "POST /api/settings/voice",
+      "capability": "write",
+      "sensitive": false,
+      "properties": {
+        "transcript": {
+          "type": "string",
+          "required": true
+        },
+        "audio": {
+          "type": "object",
+          "required": false
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": [
+        "transcript"
+      ]
+    }
+  ]
+}

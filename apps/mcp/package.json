@@ -18,7 +18,9 @@
     "build": "tsc --noEmit",
     "typecheck": "tsc --noEmit",
     "tools:md": "tsx scripts/generate-tools-md.ts",
-    "test": "tsx --test test/token.test.ts test/confirm.test.ts test/confirmation.test.ts test/schema.test.ts test/errors.test.ts test/tools.test.ts"
+    "contract:baseline": "tsx scripts/generate-contract-baseline.ts",
+    "tokens": "tsx src/tokens.ts",
+    "test": "tsx --test test/token.test.ts test/confirm.test.ts test/confirmation.test.ts test/permissions.test.ts test/contract.test.ts test/dryrun.test.ts test/batch.test.ts test/auto.test.ts test/schema.test.ts test/errors.test.ts test/tools.test.ts"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2"

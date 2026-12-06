@@ -441,6 +441,8 @@ class SynthesisOutcome:
     synthesis_text: str
     replacements: list[Any]
     readings: list[str]
+    # #469：本场景是否发生了数字规范化（决定 strategyVersion 走新缓存指纹）。
+    normalized: bool = False
 
 
 class F5TTSProvider:
@@ -476,7 +478,8 @@ class F5TTSProvider:
         vocoder_weights = F5TTS_VOCODER_DIR / "pytorch_model.bin"
         if vocoder_config.is_file() and vocoder_weights.is_file():
             model_options["vocoder_local_path"] = str(F5TTS_VOCODER_DIR)
-        from app.pronunciation import resolve as resolve_pronunciation, f5_pronunciation
+        from app.pronunciation import resolve as resolve_pronunciation, f5_pronunciation, _f5_pinyin_vocab
+        from app.number_normalization import normalize_with_readings
 
         prompt_audio, prompt_text = _prepare_reference_prompt(ref_file, ref_text)
         # Match the Chinese sentence-ending punctuation used in the reference
@@ -500,6 +503,10 @@ class F5TTSProvider:
             apply_fallbacks = fallback_apply
         replacements: list[Any] = []
         synthetic_segments: list[str] = []
+        # #469：数字规范化只作用于送入 F5 的文本；synthetic_segments 保持原文坐标，
+        # #336 的逐字映射契约（synthesisText 与旁白等长）不受影响。
+        f5_vocab = _f5_pinyin_vocab()
+        any_converted = False
         try:
             with tempfile.TemporaryDirectory(dir=AUDIO_DIR) as temp_dir:
                 workspace = Path(temp_dir)
@@ -517,9 +524,12 @@ class F5TTSProvider:
                             dataclass_replace(item, index=item.index + offset) for item in planned
                         )
                     synthetic_segments.append(segment_text)
+                    # #469：转换后的文本与读音成对进 F5（等长），原文坐标只留在 synthetic_segments。
+                    spoken_text, spoken_readings, converted = normalize_with_readings(segment_text, segment_readings, f5_vocab)
+                    any_converted = any_converted or converted
                     segment_path = workspace / f"segment-{index}.wav"
-                    with f5_pronunciation(segment_text, segment_readings, warnings=pronunciation_warnings):
-                        engine.infer(ref_file=str(prompt_path), ref_text=prompt_text, gen_text=segment_text, file_wave=str(segment_path), speed=speed, seed=42)
+                    with f5_pronunciation(spoken_text, spoken_readings, warnings=pronunciation_warnings):
+                        engine.infer(ref_file=str(prompt_path), ref_text=prompt_text, gen_text=spoken_text, file_wave=str(segment_path), speed=speed, seed=42)
                     _segment_audio_format(segment_path, index)
                     segment_paths.append(segment_path)
                     offset += len(segment) + 1
@@ -548,6 +558,7 @@ class F5TTSProvider:
             synthesis_text=outcome_text,
             replacements=outcome_replacements,
             readings=_high_risk_readings(outcome_text, outcome_readings, outcome_replacements),
+            normalized=any_converted,
         )
 
 def _tesseract_executable():
@@ -1308,7 +1319,9 @@ async def synthesize(text: str = Form(...), voice_id: str = Form(...), speed: fl
             duration = audio_file.getnframes() / audio_file.getframerate()
     except (wave.Error, ZeroDivisionError):
         duration = 0
-    return {"audioPath": str(output), "filename": output.name, "duration": duration, "warnings": outcome.warnings, "memory": sampler.result, "alignModelLoaded": _align_model_loaded(), "synthesisText": outcome.synthesis_text, "replacements": [{"index": item.index, "original": item.original, "replacement": item.replacement, "reading": item.reading} for item in outcome.replacements], "readings": _readings_for_response(outcome.synthesis_text, outcome.readings), "strategyVersion": strategy_version(), "toneChecks": []}
+    # #469：发生数字规范化的场景用策略 4（新缓存指纹，旧错读音频不复用）；
+    # 未转换场景保持 3，既有缓存继续命中（不误失效）。在线 MiMo 分支不带此字段，不受影响。
+    return {"audioPath": str(output), "filename": output.name, "duration": duration, "warnings": outcome.warnings, "memory": sampler.result, "alignModelLoaded": _align_model_loaded(), "synthesisText": outcome.synthesis_text, "replacements": [{"index": item.index, "original": item.original, "replacement": item.replacement, "reading": item.reading} for item in outcome.replacements], "readings": _readings_for_response(outcome.synthesis_text, outcome.readings), "strategyVersion": 4 if outcome.normalized else strategy_version(), "toneChecks": []}
 
 def _source_coordinate_artifacts(
     text: str,
@@ -1486,6 +1499,18 @@ async def align_audio(file: UploadFile = File(...), text: str = Form(...), langu
         raise HTTPException(400, 'tone_readings 必须是 JSON 字符串数组') from exc
     if not isinstance(tone_targets, list) or any(not isinstance(item, str) for item in tone_targets):
         raise HTTPException(400, 'tone_readings 必须是 JSON 字符串数组')
+    # #469：对齐模型词表没有数字，阿拉伯数字原样送入会整段 unk 失败。中文旁白先按
+    # 与合成侧完全相同的规则+词表转成中文读法再对齐；词级结果随后映射回原文坐标，
+    # 字幕与声调契约仍在原文（synthesis_text）坐标上。
+    from app.number_normalization import merge_aligned_words, normalize_numbers, tone_targets_for_converted
+    from app.pronunciation import _f5_pinyin_vocab
+
+    aligned_text = align_text
+    conversion = None
+    if language == "zh":
+        conversion = normalize_numbers(align_text, _f5_pinyin_vocab())
+        if conversion.changed:
+            aligned_text = conversion.text
     tone_warnings: list[str] = []
     try:
         import torch
@@ -1520,7 +1545,7 @@ async def align_audio(file: UploadFile = File(...), text: str = Form(...), langu
             waveform, sample_rate = torchaudio.load(str(audio_path))
             waveform = waveform.mean(dim=0)
             if sample_rate != 16_000: waveform = torchaudio.functional.resample(waveform, sample_rate, 16_000)
-            clean_text = re.sub(r"[^\w\s\u3400-\u9fff']", " ", align_text).strip()
+            clean_text = re.sub(r"[^\w\s\u3400-\u9fff']", " ", aligned_text).strip()
             # The English CTC vocabulary contains uppercase letters only.
             # Lowercase targets otherwise become <unk> despite valid audio.
             if language == "en": clean_text = clean_text.upper()
@@ -1573,11 +1598,17 @@ async def align_audio(file: UploadFile = File(...), text: str = Form(...), langu
             if tone_targets and len(tone_targets) != len(align_text):
                 tone_warnings.append("声调检测跳过：读音数量与对齐文本长度不一致")
             elif tone_targets:
-                mapped = _alignment_tone_spans(align_text, words, tone_targets)
+                # #469：先在转换后坐标上做字符级映射（词条与转换文本等长），
+                # 再把 srcIndex 与词条合并回原文坐标，字幕/声调契约都落在原文下标。
+                aligned_targets = tone_targets_for_converted(tone_targets, conversion) if conversion is not None and conversion.changed else tone_targets
+                mapped = _alignment_tone_spans(aligned_text, words, aligned_targets)
                 if mapped is None:
                     tone_warnings.append("声调检测跳过：对齐词条数与文本保留字符数不一致")
                 else:
                     tone_spans, span_readings = mapped
+                    if conversion is not None and conversion.changed:
+                        for span in tone_spans:
+                            span["srcIndex"] = conversion.spans[span["srcIndex"]][0]
                     try:
                         from app.tone_verify import verify_spans
                         tone_checks = verify_spans(waveform, tone_spans, span_readings, sample_rate=16_000)
@@ -1586,6 +1617,10 @@ async def align_audio(file: UploadFile = File(...), text: str = Form(...), langu
                         tone_checks = []
                     else:
                         tone_checks = _remap_tone_check_indexes(tone_checks, tone_spans)
+            # #469：词级结果合并回原文坐标——同一数字块合并为一个词，text 取原文
+            # 子串（如 09:30、100），满足 Web 侧对 synthesisText 的 indexOf 单调定位。
+            if conversion is not None and conversion.changed:
+                words = merge_aligned_words(words, conversion, align_text)
             return words, tone_checks
         async with _ALIGN_LOCK:
             words, tone_checks = await run_in_threadpool(run_alignment)

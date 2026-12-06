@@ -5,10 +5,14 @@ import { getProjectLock, projectLockedResponse } from '@/lib/project-lock';
 import { projectPreflight } from '@/lib/preflight-server';
 import { publicFileExists } from '@/lib/public-paths';
 import { blockingFindings, buildRenderEstimate, planSummary } from '@/lib/render-plan-server';
+import { checkReviewBlock } from '@/lib/review-gate';
 export const runtime = 'nodejs';
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params; const lock = await getProjectLock(id); if (!lock.exists) return NextResponse.json({ error: '项目不存在' }, { status: 404 }); if (lock.locked) return projectLockedResponse(lock.reason); const project = await db.project.findUnique({ where: { id }, include: { scenes: true } });
   if (!project?.storyboardJson) return NextResponse.json({ error: '请先生成并保存分镜' }, { status: 400 });
+  // #342：成片启动点拦截（只读链式检查；final 开闸在渲染完成点，见 worker finishJob）。
+  const finalGate = await checkReviewBlock(id);
+  if (finalGate.hang) return NextResponse.json({ error: `审核节点「${finalGate.state.kind ?? '成片'}」待批准，渲染已暂停`, code: 'review_pending', review: finalGate.state }, { status: 409 });
   const body = await request.json().catch(() => ({}));
   const preset = body.preset === 'draft' ? 'draft' : 'full';
   // Severe issues need a second confirmation instead of silently producing a broken export.

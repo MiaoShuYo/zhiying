@@ -24,7 +24,7 @@ export const SfxCueSchema = z.object({
   durationSeconds: z.number().min(0.05).max(8).optional(),
   gain: z.number().min(0).max(1).default(0.65),
   assetSrc: LocalSfxPathSchema.optional(),
-  license: SfxLicenseMetadataSchema.default({}),
+  license: SfxLicenseMetadataSchema.prefault({}),
 }).strict().refine(cue => !cue.assetSrc?.startsWith('projects/') || cue.license.kind !== 'procedural', {
   path: ['license'],
   message: '用户导入的本地音效必须声明 CC0 或自有许可来源',

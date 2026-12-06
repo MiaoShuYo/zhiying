@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "name": "体验项目",
+  "sceneCount": 3,
+  "durationSeconds": 36,
+  "license": {
+    "images": "自制几何图形（CC0-1.0 等同授权）",
+    "narration": "SAPI zh-CN 离线一次性合成（无用户录音/参考音色）",
+    "registry": "assets/demo/LICENSE.json"
+  },
+  "files": [
+    "storyboard.json",
+    "LICENSE.json",
+    "images/bg-1.png",
+    "audio/demo-1.wav",
+    "images/bg-2.png",
+    "audio/demo-2.wav",
+    "images/bg-3.png",
+    "audio/demo-3.wav"
+  ]
+}

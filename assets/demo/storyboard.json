@@ -1,0 +1,83 @@
+{
+  "title": "体验项目",
+  "aspectRatio": "16:9",
+  "styleId": "minimal-tech",
+  "transition": "fade",
+  "bgmEnabled": false,
+  "durationTarget": 36,
+  "subtitles": {
+    "enabled": true
+  },
+  "scenes": [
+    {
+      "id": "demo-scene-1",
+      "type": "media",
+      "title": "开篇",
+      "narration": "欢迎打开知影体验项目。三步了解本地知识视频的制作流程。",
+      "duration": 12,
+      "audioSrc": "audio/demo-1.wav",
+      "audioDuration": 7.317,
+      "subtitleCues": [
+        {
+          "text": "欢迎打开知影体验项目，三步了解本地知识视频的制作流程",
+          "start": 0.2,
+          "end": 7.117
+        }
+      ],
+      "visual": {
+        "src": "projects/demo-placeholder/assets/bg-1.png",
+        "fullBleed": true
+      }
+    },
+    {
+      "id": "demo-scene-2",
+      "type": "media",
+      "title": "编辑",
+      "narration": "在这里，你可以修改标题、调整画面文字，并且实时预览每一次改动。",
+      "duration": 12,
+      "audioSrc": "audio/demo-2.wav",
+      "audioDuration": 8.097,
+      "subtitleCues": [
+        {
+          "text": "在这里，你可以修改标题",
+          "start": 0.2,
+          "end": 3.224
+        },
+        {
+          "text": "调整画面文字并且实时预览每一次改动",
+          "start": 3.224,
+          "end": 7.897
+        }
+      ],
+      "visual": {
+        "src": "projects/demo-placeholder/assets/bg-2.png",
+        "fullBleed": true
+      }
+    },
+    {
+      "id": "demo-scene-3",
+      "type": "media",
+      "title": "导出",
+      "narration": "完成后用本地渲染导出清晰视频，全程不联网，也不依赖任何模型。",
+      "duration": 12,
+      "audioSrc": "audio/demo-3.wav",
+      "audioDuration": 7.951,
+      "subtitleCues": [
+        {
+          "text": "完成后用本地渲染导出清晰视频，全程不联网",
+          "start": 0.2,
+          "end": 5.594
+        },
+        {
+          "text": "也不依赖任何模型",
+          "start": 5.594,
+          "end": 7.751
+        }
+      ],
+      "visual": {
+        "src": "projects/demo-placeholder/assets/bg-3.png",
+        "fullBleed": true
+      }
+    }
+  ]
+}

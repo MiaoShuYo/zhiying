@@ -1,24 +1,24 @@
 {
   "version": 1,
-  "release": "V1.9.3",
+  "release": "V1.9.4",
   "binding": {
-    "requireBranch": "V1.9.3",
-    "expectVersion": "1.9.3",
+    "requireBranch": "V1.9.4",
+    "expectVersion": "1.9.4",
     "artifacts": [
       {
         "id": "installer",
-        "path": "dist/.installer-staging/Zhiying-Setup.exe",
-        "sha256": "47d2ccc898c804a8c281f52bb0f66e5108295816d5c4c67f37ab4820fd8bbe09"
+        "path": "dist/Zhiying-Setup.exe",
+        "sha256": "18508ae0fe678959bf617e00e85033dfdf19976c0275122e383d79ed6b220084"
       },
       {
         "id": "release-info",
         "path": "dist/release-info.json",
-        "sha256": "aa5052e0951a20aa9442c015699eefc04e5f4aac0d465daae722fbb06665f9f5"
+        "sha256": "6a1491d9b6f20a0465737632239da8ac77ad4c34e98bbecf951ac2972b913381"
       },
       {
         "id": "desktop-payload",
-        "path": "dist/desktop",
-        "sha256": "4c140f374d17f819529930883cc6b8de7c8af120b48c90779d8325400d3a499d"
+        "path": "dist/desktop/Zhiying-1.9.4-full",
+        "sha256": "82873ab95899517701c2c9708871ac9b37fa314d80d7f5859e6000b69e6edc74"
       }
     ]
   },

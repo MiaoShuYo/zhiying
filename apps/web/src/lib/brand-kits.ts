@@ -20,8 +20,8 @@ export const BrandKitInputSchema = BrandSnapshotSchema.strict();
 export const BrandKitPatchSchema = z.object({
   name: BrandSnapshotSchema.shape.name.optional(),
   baseStyleId: StyleIdSchema.optional(),
-  colors: BrandPaletteSchema.deepPartial().optional(),
-  typography: BrandTypographySchema.deepPartial().optional(),
+  colors: BrandPaletteSchema.partial().optional(),
+  typography: BrandTypographySchema.partial().optional(),
   logo: BrandLogoSchema.partial().nullable().optional(),
 }).strict().refine(patch => Object.keys(patch).length > 0, '至少提供一个要更新的字段');
 export type BrandKitPatch = z.infer<typeof BrandKitPatchSchema>;

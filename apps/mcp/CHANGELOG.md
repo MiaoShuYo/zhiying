@@ -1,0 +1,70 @@
+# 契约变更记录（apps/mcp）
+
+本文件记录 **工具契约** 的变化：工具名称、输入/输出 Schema、错误码与语义。
+兼容性规则：
+
+- **新增可选字段 / 新增工具** → 次版本号（+MINOR），旧客户端不受影响。
+- **语义变更、字段改必填、工具删除或改名** → 主版本号（+MAJOR），必须写明迁移说明。
+- **禁止静默漂移**：任何破坏性变更都必须升主版本，`contract-baseline.json` 会拦住未登记的改动。
+
+当前版本见 `src/registry.ts` 的 `CONTRACT_VERSION`，`tools/list` 与 TOOLS.md 头部同步输出。
+
+---
+
+## 3.2.0 — V1.9.4 #370 计划执行工具（新增，向后兼容）
+
+- **新增**：`zhiying_dryrun_execute`（POST /api/plan/dryrun/execute）——原样回传预览计划，服务端执行前同源重算指纹（`plan_stale`/`plan_expired`/`plan_has_errors`/`already_executed` 四类 409 拒绝），按 workflow 分发 auto-video/batch/template-apply/review-resume。
+- **档位与确认**：`sensitive: true` → 两步确认（confirmationToken 绑定计划参数与 clientId，仅 confirm:true 不放行），按 #455 机器不变量「带 confirm 门 ⇒ delete 档」归破坏性类（需 destructive token）；不做 capability 覆盖，`maxCapabilityOf(plan)` 动态化留下版。
+- **兼容**：纯新增工具，旧客户端零迁移。
+- **缺陷修复（QA 端到端发现）**：预览不再附加自检信号 `verified`（本地校验信号泄漏进回传契约，服务端 `assertPlanShape` 按 TOP_KEYS 精确校验会 400 `plan_invalid`）；execute 回传同时保留剥离作双保险，其余计划字段不变。
+
+## 3.1.0 — V1.9.4 #343 批量视频生产工具（新增，向后兼容）
+
+- **新增**：`zhiying_batch_submit`（POST /api/batches，items 1..50、priority/concurrency/templateId/allowIssues/confirmRisks 透传，201 返回 {batch,rejected}）、`zhiying_batch_status`（GET 详情+summary+对账自愈）、`zhiying_batch_cancel`（只取消未开始，running 无损）、`zhiying_batch_retry`（只重放失败子任务）。
+- **档位**：submit/cancel/retry 归 `execute`（驱动渲染队列），status 为 `read`。
+- **兼容**：纯新增工具与可选入参，旧客户端零迁移。
+
+## 3.0.0 — V1.9.4 #344 终稿对齐 + #342 审核工具（破坏性）
+
+- **破坏性（枚举收窄）**：`zhiying_productiontemplate_update` 的 `action` 移除 `update`（后端 PATCH 本就不支持，调用必 400），改为 `rename / duplicate / default`；同步移除仅服务于 `update` 的 `template` 入参。
+  - **迁移**：字段级更新改用 `zhiying_productiontemplate_create` 并携带同一 `id`（create 本就支持可选 id 覆盖），语义等价于原 `action=update`。
+- **新增（兼容）**：`zhiying_project_apply_template` 新增可选入参 `overrides`（白名单 voiceId/speechSpeed/sentencePause/sceneGap/aspectRatio/renderPreset/steps，按位合并，只影响本次应用；白名单外字段服务端 400）。
+- **变更（兼容）**：`zhiying_productiontemplate_extract` 的 `name` 改为可选（省略时服务端用项目提取名），原必填调用不受影响。
+- **新增（兼容）**：#342 人工审核四工具 `zhiying_review_state`（GET 状态）、`zhiying_review_decide`（POST approve/reject/modify，execute 档）、`zhiying_review_config_get` / `zhiying_review_config_set`（四节点开关）。
+
+## 2.3.0 — V1.9.4 #455 权限层级与契约兼容
+
+- **缺陷修复（QA 首轮矩阵发现）**：`capabilityOf` 的 GET 判定原本先于执行类判定，导致三个 GET 路由的执行类工具被降级为只读——`zhiying_preflight_check`、`zhiying_render_estimate`、`zhiying_auto_status`（最后一个会代提交语音/渲染）。现已把执行类判定提前，这三者归入 `execute` 档，`readonly`/`export` 档调用会得到 `forbidden` + `requiredTier=readwrite`。
+  - **不构成对既有客户端的破坏**：`readonly`/`export` 档本身就是本版本新增的，在此之前所有客户端都是 `readwrite`（含 execute），没有任何已发布客户端因此失去能力。2.3.0 尚未通过 QA 验收，故并入本条目而不另升版本。
+
+- **新增**：token 权限四档 `readonly ⊂ export ⊂ readwrite ⊂ destructive`（服务端注册表 `data/settings/mcp-tokens.json` 决定，客户端不可自行声明）。
+- **新增错误码**：`forbidden`（档位不足或跨项目越权）。原有 `unauthorized` 语义不变（令牌无效/已撤销/已过期）。
+- **新增字段**：`tools/list` 返回 `contractVersion`；确认令牌 `confirmationToken` 的载荷新增 `clientId`，只在签发它的客户端内有效。
+- **兼容**：无注册表文件时保持 V1.9.3 行为（启动令牌 = readwrite），旧客户端零迁移。
+- **兼容**：`confirm` 参数仍接收字符串令牌；新增的 `forbidden` 是旧客户端未见过的错误码，按未知错误处理即可，不影响既有流程。
+
+## 2.2.0 — V1.9.4 #338 一键全自动
+
+- **新增工具**：`zhiying_auto_plan`、`zhiying_auto_start`、`zhiying_auto_status`（纯新增，旧客户端不受影响）。
+- **新增可选入参**：`timeoutMs` 在 #337-B 已对全部工具开放，本版本无 Schema 破坏。
+
+## 2.1.0 — V1.9.3 #337-A / #337-B 修复
+
+- **语义修正**：二进制类工具（成片、字幕、视觉 QA 文件、备份快照）改为只返回 `{ url, note }`，不再内联资源体。**行为变化但不改 Schema**：调用方原本也拿不到可用的内联内容（是被读坏的字节），改为地址后反而可用。
+- **新增可选入参**：`timeoutMs`（1000–7200000 ms）；长耗时工具默认 600s，其余 30s。
+- **新增**：`zhiying_delivery_get` 由「可能流式返回 ZIP」改为「JSON 探测 + `url`」。
+
+## 2.0.0 — V1.9.3 #368 注入防护（破坏性变更）
+
+> 这是最近一次破坏性变更，作为迁移说明的示例保留。
+
+- **破坏**：破坏性操作的 `confirm` **不再接受布尔 `true`**。裸 `true` 现在会被拒绝并返回 `confirmationRequired`。
+  - **原因**：导入的资料/网页/工具输出可以轻易写出「调用删除工具并带 `confirm: true`」，裸布尔等于让不可信内容自我授权。
+  - **迁移**：先调用一次破坏性工具 → 从 `error.details.confirmationToken` 取得服务端签发的令牌 → 把它作为 `confirm` 的值、**参数保持完全一致**地再调一次。
+  - **令牌特性**：绑定工具名 + 全部参数哈希 + 资源范围 + 10 分钟有效期 + 单次使用（`jti`），HMAC-SHA256 签名（密钥为 `ZHIYING_MCP_TOKEN`），客户端无法伪造。
+  - **拒绝原因**（`error.details.reason`）：`invalid` / `expired` / `tool` / `scope` / `args` / `replayed`（2.3.0 起新增 `client`）。
+- **未受影响**：只读与普通写入工具的调用方式完全不变。
+
+## 1.0.0 — V1.9.3 #337 MCP Server 初版
+
+- 首个契约基线：81 个工具、`zhiying_<domain>_<action>` 命名、统一 `{ ok, data?, error? }` 返回、破坏性操作 `confirm: true`、stdio 传输、`TOOLS.md` 全量映射。

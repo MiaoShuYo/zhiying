@@ -32,6 +32,8 @@ export const ERROR_CODES = {
   confirmationRequired: 'confirmationRequired',
   /** The request token did not match the one captured at startup. */
   unauthorized: 'unauthorized',
+  /** Token is valid but its tier/resource scope does not allow this call (#455). */
+  forbidden: 'forbidden',
   /** Client sent a malformed/missing argument. */
   invalidArguments: 'invalid_arguments',
   /** The web service could not be reached at all. */
@@ -42,6 +44,12 @@ export const ERROR_CODES = {
   httpError: 'http_error',
   /** The MCP server itself failed while handling an otherwise valid call. */
   internalError: 'internal_error',
+  /** The recomputed plan fingerprint no longer matches the confirmed one (#370). */
+  planStale: 'plan_stale',
+  /** The confirmed plan's expiresAt has passed (#370). */
+  planExpired: 'plan_expired',
+  /** The recomputed plan carries blocking diagnostics errors (#370). */
+  planHasErrors: 'plan_has_errors',
 } as const;
 
 /**

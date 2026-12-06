@@ -29,6 +29,7 @@ import { MimoSettingsError, engineCacheTag, resolveSynthesisEngine, type Synthes
 import { readLocalLlmConfig } from '@/lib/local-llm-config';
 import { COMPLETION_WRITABLE_STATUSES } from '@/lib/task-state';
 import { voiceDirectoryName } from '@/lib/voice-id';
+import { openReviewGate, checkReviewBlock } from '@/lib/review-gate';
 export const runtime = 'nodejs';
 
 type SynthesisResult = {
@@ -613,6 +614,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     forceRegenerate = body.force === true || sceneId !== undefined;
   } catch { /* Older clients may omit the optional speed body. */ }
   if (!project?.storyboardJson) return NextResponse.json({ error: '请先生成并保存故事板' }, { status: 400 });
+  // #342：素材启动点拦截（只读链式检查；assets 开闸在语音生成完成点）。
+  const assetsGate = await checkReviewBlock(id);
+  if (assetsGate.hang) return NextResponse.json({ error: `审核节点「${assetsGate.state.kind ?? '素材'}」待批准，语音生成已暂停`, code: 'review_pending', review: assetsGate.state }, { status: 409 });
   let voiceId = project.voiceId;
   if (!voiceId) {
     try {
@@ -678,7 +682,11 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         // #336: v3 缓存键——输入侧（策略版本/旁白/音色/语速/停顿/纠音作用域与读音）决定能否复用，
         // 实际 synthesisText/replacements 记录进 audioKey 的 artifact 段并由 sidecar 供再次对齐使用。
         // #468: engineTag 进键——在线/本地与在线模型不同的合成不共用缓存。
-        const cacheInput = buildPronunciationCacheInput({ text: scene.narration, voiceId, referenceKey, speed: effectiveSpeed, pause: scene.sentencePause ?? .12, scopes, engineTag: engineCacheTag(engine) });
+        // #469: 数字规范化策略版本进缓存指纹，判据与 Python normalize_numbers 一致
+        // （含数字且非纯英文 → 4 即发生过转换；否则 3）→ 受影响场景旧缓存自然失效，
+        // 未含数字的场景键不变、既有音频不误删。
+        const inputStrategyVersion = /\d/.test(scene.narration) && (!/[㐀-鿿]/.test(scene.narration) || !/[A-Za-z]/.test(scene.narration)) ? 4 : 3;
+        const cacheInput = buildPronunciationCacheInput({ text: scene.narration, voiceId, referenceKey, speed: effectiveSpeed, pause: scene.sentencePause ?? .12, scopes, engineTag: engineCacheTag(engine), strategyVersion: inputStrategyVersion });
         const cachedPronunciation = await readCachedPronunciation(pronunciationCacheDir, scene.id);
         const existing = scene.audioSrc ? resolve(process.cwd(), 'public', scene.audioSrc) : '';
         const cacheHit = Boolean(cachedPronunciation)
@@ -757,6 +765,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       // #339 fix: same terminal-write rule as finishCaptionAlignment — a pause that arrived
       // after the last batch boundary must not strand the job in `pausing`.
       await db.job.updateMany({ where: { id: job.id, status: { in: [...COMPLETION_WRITABLE_STATUSES] } }, data: { status: 'completed', stage: 'awaiting_review', sceneId: null, progress: JSON.stringify({ message: `${batchCount} 批语音已生成 (${targetScenes.length}/${targetScenes.length} 个场景)`, batchIndex: batchCount, batchCount, completedScenes: targetScenes.length, totalScenes: targetScenes.length, percent: 100 }) } });
+      // #342：assets 素材节点——语音生成完成即开闸（开关未启用零副作用）。
+      await openReviewGate(id, 'assets', '语音生成完成，素材待人工审核');
       return NextResponse.json({ storyboard: persisted ?? storyboard, message: `${generatedMessage}${pronunciationNote ? `；${pronunciationNote}` : ''}` });
     }
 
@@ -781,6 +791,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     });
     const persisted = await mergeSceneAudio(id, new Map(), { status: 'generating_audio', jobId: job.id });
     after(() => finishCaptionAlignment({ projectId: id, jobId: job.id, service, pending: pendingAlignments, sceneCount: targetScenes.length, batchCount, publicAudio, cacheDir: pronunciationCacheDir }));
+    // #342：assets 素材节点——合成完成即开闸（逐词字幕对齐在后台继续，不阻塞开闸）。
+    await openReviewGate(id, 'assets', '语音生成完成，素材待人工审核');
     return NextResponse.json({ storyboard: persisted ?? storyboard, message: `${generatedMessage}；逐词字幕正在后台补齐${pronunciationNote ? `；${pronunciationNote}` : ''}` });
   } catch (error) {
     if (error instanceof RunEndedError) return NextResponse.json({ error: error.message }, { status: 409 });

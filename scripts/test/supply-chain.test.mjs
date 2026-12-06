@@ -155,7 +155,7 @@ test('sha256Directory 稳定且随内容变化', () => {
 test('dist/desktop 摘要与门禁矩阵冻结值一致（算法未偏离）', () => {
   const matrix = JSON.parse(readFileSync(join(SCRIPTS, 'release-gate.matrix.json'), 'utf8'));
   const frozen = (matrix.binding?.artifacts ?? []).find(artifact => artifact.id === 'desktop-payload');
-  const dir = join(REPO_ROOT, 'dist', 'desktop');
+  const dir = frozen?.path ? resolve(REPO_ROOT, frozen.path) : join(REPO_ROOT, 'dist', 'desktop');
   if (!frozen?.sha256 || !existsSync(dir)) {
     // 未构建时不能假装验证过——如实跳过该断言。
     console.log('    （dist/desktop 未构建或未冻结，跳过算法一致性断言）');

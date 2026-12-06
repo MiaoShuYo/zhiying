@@ -23,11 +23,11 @@ function codeScene(visual: Record<string, unknown> | undefined, patch: Record<st
   };
 }
 
-function issuePaths(result: { success: true } | { success: false; error: { issues: { path: (string | number)[]; message: string }[] } }): string[] {
+function issuePaths(result: { success: true } | { success: false; error: { issues: { path: PropertyKey[]; message: string }[] } }): string[] {
   return result.success ? [] : result.error.issues.map(issue => issue.path.join('.'));
 }
 
-function issueMessages(result: { success: true } | { success: false; error: { issues: { path: (string | number)[]; message: string }[] } }): string {
+function issueMessages(result: { success: true } | { success: false; error: { issues: { path: PropertyKey[]; message: string }[] } }): string {
   return result.success ? '' : result.error.issues.map(issue => issue.message).join(' | ');
 }
 

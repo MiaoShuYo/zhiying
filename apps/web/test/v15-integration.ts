@@ -14,6 +14,8 @@ async function main() {
   const repo = process.cwd(), sandbox = resolve(repo, 'data', `test-v15-${randomUUID()}`);
   await mkdir(join(sandbox, 'apps/web/public/audio'), { recursive: true });
   await mkdir(join(sandbox, 'apps/web/public/projects'), { recursive: true });
+  // #344: 应用制作方案前会校验配音依赖（data/voices/<dir> 存在），沙箱里补上被引用的音色目录。
+  await mkdir(join(sandbox, 'data', 'voices', 'voice-1'), { recursive: true });
   process.env.DATABASE_URL = `file:${join(sandbox, 'test.db').replaceAll('\\', '/')}`;
   const sql = execFileSync(process.execPath, [join(repo, 'apps/web/node_modules/prisma/build/index.js'), 'migrate', 'diff', '--from-empty', '--to-schema-datamodel', join(repo, 'apps/web/prisma/schema.prisma'), '--script'], { env: process.env, encoding: 'utf8' });
   const database = new DatabaseSync(join(sandbox, 'test.db')); database.exec(sql); database.close();
@@ -235,7 +237,7 @@ async function main() {
     const created = await body(await saveTemplate(post({ ...template, name: '快速口播', renderPreset: 'draft' })));
     assert.ok(created.template.id);
     assert.equal(created.template.renderPreset, 'draft');
-    const listed = await body(await readSettings());
+    const listed = await body(await readSettings(new Request(url('/api/settings/production-templates'))));
     assert.equal(listed.max, 30);
     assert.deepEqual(listed.templates.map((item: any) => item.name), ['快速口播']);
 
@@ -302,7 +304,7 @@ async function main() {
     assert.equal(defaulted.template.isDefault, true);
     assert.equal((await deleteTemplate(new Request(url('/api/settings/production-templates?id=missing'), { method: 'DELETE' }))).status, 404);
     assert.equal((await deleteTemplate(new Request(url(`/api/settings/production-templates?id=${created.template.id}`), { method: 'DELETE' }))).status, 200);
-    assert.deepEqual((await body(await readSettings())).templates.map((item: any) => item.name), [copied.template.name]);
+    assert.deepEqual((await body(await readSettings(new Request(url('/api/settings/production-templates'))))).templates.map((item: any) => item.name), [copied.template.name]);
 
     // ── 缺失素材修复：补齐上传或就地替换之后，导出检查不再拦缺图 ────────
     const fixId = (await db.project.create({ data: { name: '缺失修复', sourceText: '正文。'.repeat(20), status: 'awaiting_review' } })).id;

@@ -14,7 +14,10 @@
 import type { ApiClient } from './api.js';
 import type { Impact } from './confirm.js';
 import type { ConfirmationGate } from './confirmation.js';
-import { LONG_TIMEOUT_MS } from './config.js';
+import { ERROR_CODES, fail, ok, type ToolResult } from './result.js';
+import { advanceAutoRun, buildAutoPlan, KNOWN_STYLE_IDS, resolveSourceText, validateAutoInput } from './auto.js';
+import { assertReadOnly, planFingerprint, PLAN_CONTRACT_VERSION, validatePlanShape, DRYRUN_PREVIEW_ENDPOINT } from './dryrun.js';
+import { LONG_TIMEOUT_MS, resolveTimeoutMs } from './config.js';
 
 export type JsonSchema = { type?: string; description?: string; [key: string]: unknown };
 
@@ -31,6 +34,10 @@ export type ToolContext = {
   api: ApiClient;
   /** Signs and verifies destructive-operation confirmations (#368). */
   confirmation: ConfirmationGate;
+  /** Server-side rights registry (#455): tiers, revocation, resource scope. */
+  tokens: import('./token-registry.js').TokenRegistry;
+  /** Background driver for #338 runs; absent in unit tests that drive steps directly. */
+  auto?: import('./auto.js').AutoDriver;
 };
 
 export type ToolDef = {
@@ -69,7 +76,17 @@ export type ToolDef = {
    * must NOT appear in the download URL (otherwise it would return the JSON probe).
    */
   attachUrl?: { strip?: string[] };
-  build: (args: Record<string, unknown>) => RequestPlan | Promise<RequestPlan>;
+  /**
+   * Composite handler for tools that are more than one HTTP call (the #338
+   * orchestrator validates, creates a project, then advances the chain). When set
+   * it replaces `build` + the single request, after schema/confirm validation.
+   */
+  execute?: (args: Record<string, unknown>, ctx: ToolContext) => Promise<ToolResult<unknown>>;
+  /** Explicit capability override when the classification rules would get it wrong
+   * (e.g. the #370 preview must stay callable by a readonly token). */
+  capability?: import('./permissions.js').Capability;
+  /** Single-request handler. Every tool must provide `execute` or `build`. */
+  build?: (args: Record<string, unknown>) => RequestPlan | Promise<RequestPlan>;
 };
 
 /** Appended to every URL payload so the client knows where the bytes actually live. */
@@ -133,6 +150,18 @@ const CONFIRM: JsonSchema = {
     '破坏性操作确认凭据。首次调用不带它会返回 confirmationToken；把该令牌原样作为本参数再次调用才会执行。传 true 不再放行（#368 参数绑定 + 时效）',
 };
 
+/** Shared by the three #338 tools so plan/start/status accept the same constraints. */
+const AUTO_INPUT_SCHEMA: Record<string, JsonSchema> = {
+  topic: str('创作主题。与 sourceText 二选一；主题会套用固定模板生成资料正文（不做模型调用）'),
+  sourceText: str('资料原文（网页链接或正文，30-2000000 字符）。与 topic 二选一，提供后优先使用'),
+  name: str('项目名称，1-100 字符，省略时自动生成'),
+  aspectRatio: str('画幅比例 16:9（默认）/ 9:16', { enum: ['16:9', '9:16'] }),
+  styleId: str('视觉风格', { enum: [...KNOWN_STYLE_IDS] }),
+  language: str('期望语言标签（如 zh/en/ja）。仅记录：旁白语言跟随资料正文语言'),
+  durationSeconds: int('期望时长（秒，10-7200）。仅记录：实际时长由分镜场景时长决定', { minimum: 10, maximum: 7200 }),
+  allowIssues: bool('是否接受导出前检查的阻断项与渲染风险（等价于页面上手动确认；默认 false，不代用户放行）'),
+};
+
 // ---------------------------------------------------------------------------
 // Shared impact previews (they read the current state so the preview is real)
 // ---------------------------------------------------------------------------
@@ -185,6 +214,13 @@ function idImpact(summary: string, label: string): (args: UnknownRecord) => Impa
 // ---------------------------------------------------------------------------
 // Registry
 // ---------------------------------------------------------------------------
+
+/**
+ * Version of the tool contract (names, schemas, error codes, semantics).
+ * Bump MINOR for compatible additions, MAJOR for anything a client could notice
+ * breaking — see CHANGELOG.md for the rules and the history.
+ */
+export const CONTRACT_VERSION = '3.2.0';
 
 const PROJECTS = '/api/projects';
 
@@ -285,7 +321,7 @@ const RAW_TOOLS: ToolDef[] = [
     name: 'zhiying_project_apply_template',
     page: '项目编辑器 · 制作方案',
     route: 'POST /api/projects/{id}/production-template',
-    description: '把已保存的制作方案应用到项目（语音、项目设置与逐场景语速/停顿）。切换声音会使受影响场景的语音失效并需重新生成',
+    description: '把已保存的制作方案应用到项目（语音、项目设置与逐场景语速/停顿）。切换声音会使受影响场景的语音失效并需重新生成；overrides 只影响本次应用、模板本体不动',
     inputSchema: obj({
       id: projectId(),
       templateId: str('制作方案 ID', { minLength: 1 }),
@@ -293,6 +329,10 @@ const RAW_TOOLS: ToolDef[] = [
       applyScenes: bool('是否应用逐场景语速与停顿（默认 true）'),
       applyExport: bool('是否应用导出设置（默认 true）'),
       renderPreset: str('渲染预设：full（默认）或 draft', { enum: ['full', 'draft'] }),
+      overrides: {
+        type: 'object',
+        description: '单次应用的参数覆盖，只影响本次应用（白名单：voiceId/speechSpeed/sentencePause/sceneGap/aspectRatio/renderPreset/steps{storyboard,voice,render,export}，steps 按位合并；白名单外字段服务端 400 拒绝）',
+      },
     }, ['id', 'templateId']),
     build: args => ({
       method: 'POST',
@@ -303,6 +343,7 @@ const RAW_TOOLS: ToolDef[] = [
         applyScenes: args.applyScenes !== false,
         applyExport: args.applyExport !== false,
         ...(args.renderPreset ? { renderPreset: args.renderPreset } : {}),
+        ...(args.overrides ? { overrides: args.overrides } : {}),
       },
     }),
   },
@@ -392,6 +433,56 @@ const RAW_TOOLS: ToolDef[] = [
     description: '把分镜检查点回退到指定章节之前的批边界并重跑该章（依赖变化的坏产物会失效重做）。项目已有活动任务时返回 409',
     inputSchema: obj({ id: projectId(), index: int('章节序号，从 1 开始', { minimum: 1 }) }, ['id', 'index']),
     build: args => ({ method: 'POST', path: `${PROJECTS}/${encodeURIComponent(String(args.id))}/chapters/${encodeURIComponent(String(args.index))}/retry` }),
+  },
+  {
+    name: 'zhiying_source_replace_impact',
+    page: '项目编辑器 · 来源资料（#474 重新导入）',
+    route: 'GET /api/projects/{id}/source/replace',
+    description: '重新导入前的影响面预览：当前资料类型/文件名、受影响的分镜场景与语音段数量、能否替换及被阻断原因。先读它拿到 updatedAt，再调 zhiying_source_replace',
+    inputSchema: obj({ id: projectId() }, ['id']),
+    build: args => ({ method: 'GET', path: `${PROJECTS}/${encodeURIComponent(String(args.id))}/source/replace` }),
+  },
+  {
+    name: 'zhiying_source_replace',
+    page: '项目编辑器 · 来源资料（#474 重新导入）',
+    route: 'POST /api/projects/{id}/source/replace',
+    description: '替换项目资料来源（暂存→解析→原子替换，202 异步；解析失败时旧资料零改动、状态回滚）。expectedUpdatedAt 必传（取自影响面预览），不一致返回 409 stale_source；invalidateStoryboard=true 会作废现有分镜与检查点，属破坏性操作需两步确认',
+    inputSchema: obj({
+      id: projectId(),
+      expectedUpdatedAt: str('当前资料的 updatedAt，来自 GET /source/replace，用于防止并发覆盖', { minLength: 1 }),
+      file: filePayload('新资料文件内容（pdf/md/pptx）'),
+      text: str('新资料正文，或 http(s) 开头的网页链接'),
+      importMode: str('PPTX 导入方式：rebuild（默认）/ preserve', { enum: ['rebuild', 'preserve'] }),
+      invalidateStoryboard: bool('是否同时作废现有分镜与检查点（默认 false，保留旧分镜；成片与导出永不删除）'),
+      confirm: CONFIRM,
+    }, ['id', 'expectedUpdatedAt']),
+    // 最大伤害决定能力：清分镜时它是删除类，因此整体归入 delete 档（保守）。
+    sensitive: args => args.invalidateStoryboard === true,
+    preview: async (args, ctx) => {
+      const impact = await ctx.api.request('GET', `${PROJECTS}/${encodeURIComponent(String(args.id))}/source/replace`);
+      const data = impact.ok ? (impact.data as { impact?: { storyboardScenes?: number; audioScenes?: number; exports?: number } } | null) : null;
+      const scenes = data?.impact?.storyboardScenes;
+      const audio = data?.impact?.audioScenes;
+      return {
+        summary: `将作废现有分镜与检查点并重新导入资料${scenes === undefined ? '' : `（当前 ${scenes} 个分镜场景、${audio ?? 0} 段语音将失效，${data?.impact?.exports ?? 0} 个成片与导出保留）`}`,
+        affected: [
+          `项目 ${String(args.id)}`,
+          ...(scenes === undefined ? [] : [`分镜场景 ${scenes} 个（将作废）`, `场景语音 ${audio ?? 0} 段（将失效）`]),
+          '成片与导出记录（保留，不删除）',
+        ],
+      };
+    },
+    validate: args => (args.file || typeof args.text === 'string' ? null : '必须提供 file 或 text 之一'),
+    build: args => {
+      const form = new FormData();
+      const file = asRecord(args.file);
+      if (file) form.set('file', toFile(file, 30 * 1024 * 1024));
+      if (typeof args.text === 'string') form.set('text', args.text);
+      if (typeof args.importMode === 'string') form.set('importMode', args.importMode);
+      form.set('expectedUpdatedAt', String(args.expectedUpdatedAt));
+      form.set('invalidateStoryboard', args.invalidateStoryboard === true ? 'true' : 'false');
+      return { method: 'POST', path: `${PROJECTS}/${encodeURIComponent(String(args.id))}/source/replace`, form };
+    },
   },
 
   // ----- 声音设置 -----------------------------------------------------------
@@ -899,9 +990,9 @@ const RAW_TOOLS: ToolDef[] = [
     name: 'zhiying_productiontemplate_update',
     page: '设置页 · 制作模板',
     route: 'PATCH /api/settings/production-templates',
-    description: '更新制作模板：rename / duplicate / update',
-    inputSchema: obj({ id: str('模板 ID', { minLength: 1 }), action: str('操作：rename / duplicate / update', { enum: ['rename', 'duplicate', 'update'] }), name: str('action=rename 时的新名称'), template: { type: 'object', description: 'action=update 时的新字段' } }, ['id', 'action']),
-    build: args => ({ method: 'PATCH', path: '/api/settings/production-templates', json: { id: args.id, action: args.action, ...(typeof args.name === 'string' ? { name: args.name } : {}), ...(args.template ? { template: args.template } : {}) } }),
+    description: '更新制作模板：rename / duplicate / default（设为默认）。字段级更新（改语速、步骤开关等）改用 zhiying_productiontemplate_create 并带同 id 覆盖',
+    inputSchema: obj({ id: str('模板 ID', { minLength: 1 }), action: str('操作：rename（改名，配 name）/ duplicate（复制）/ default（设为默认）', { enum: ['rename', 'duplicate', 'default'] }), name: str('action=rename 时的新名称') }, ['id', 'action']),
+    build: args => ({ method: 'PATCH', path: '/api/settings/production-templates', json: { id: args.id, action: args.action, ...(typeof args.name === 'string' ? { name: args.name } : {}) } }),
   },
   {
     name: 'zhiying_productiontemplate_delete',
@@ -949,6 +1040,170 @@ const RAW_TOOLS: ToolDef[] = [
     inputSchema: obj({}),
     build: () => ({ method: 'POST', path: '/api/settings/mimo-tts/test' }),
   },
+
+  // ----- #344 制作模板补充工具（get / extract / export / import） -----
+  {
+    name: 'zhiying_productiontemplate_get',
+    page: '设置页 · 制作模板',
+    route: 'GET /api/settings/production-templates?id=',
+    description: '按 ID 读取单个制作方案（缺省 list 返回全部）。不存在返回 404',
+    inputSchema: obj({ id: str('制作方案 ID', { minLength: 1 }) }, ['id']),
+    build: args => ({ method: 'GET', path: '/api/settings/production-templates', query: { id: args.id } }),
+  },
+  {
+    name: 'zhiying_productiontemplate_extract',
+    page: '设置页 · 制作模板',
+    route: 'POST /api/projects/{id}/production-template/extract',
+    description: '从当前项目的分镜配置提取为制作方案（201 返回 template）。name 省略时由服务端用项目提取名；项目无分镜返回 409',
+    inputSchema: obj({ id: projectId(), name: str('新方案名称（可选，省略用项目提取名）', { maxLength: 40 }), renderPreset: str('渲染预设：full / draft', { enum: ['full', 'draft'] }) }, ['id']),
+    build: args => ({
+      method: 'POST',
+      path: `${PROJECTS}/${encodeURIComponent(String(args.id))}/production-template/extract`,
+      json: { ...(typeof args.name === 'string' && args.name ? { name: args.name } : {}), ...(args.renderPreset ? { renderPreset: args.renderPreset } : {}) },
+    }),
+  },
+  {
+    name: 'zhiying_productiontemplate_export',
+    page: '设置页 · 制作模板',
+    route: 'GET /api/settings/production-templates/export',
+    description: '导出制作方案为 JSON 信封（format/formatVersion/exportedAt/templates），敏感字段（apiKey/token/secret 等）已深度剔除。不带 id 导出全部',
+    inputSchema: obj({ id: str('只导出该方案；省略则导出全部') }),
+    build: args => ({ method: 'GET', path: '/api/settings/production-templates/export', query: { id: args.id } }),
+  },
+  {
+    name: 'zhiying_productiontemplate_import',
+    page: '设置页 · 制作模板',
+    route: 'POST /api/settings/production-templates/import',
+    description: '导入制作方案（信封或 {templates:[...]}）。formatVersion>1 拒绝；重名自动加「副本」；返回 imported 与 skipped 及原因',
+    inputSchema: obj({
+      envelope: { type: 'object', description: '导出得到的信封 {format,formatVersion,exportedAt,templates}' },
+      templates: arr('或直接给出模板数组', { type: 'object' }),
+    }),
+    validate: args => (args.envelope || Array.isArray(args.templates) ? null : '必须提供 envelope 或 templates 之一'),
+    build: args => ({
+      method: 'POST',
+      path: '/api/settings/production-templates/import',
+      json: args.envelope ? args.envelope : { templates: args.templates },
+    }),
+  },
+
+  // ----- #470 免模型体验项目 -----
+  {
+    name: 'zhiying_demo_status',
+    page: '首页 dashboard · 体验项目（#470）',
+    route: 'GET /api/demo',
+    description: '探测体验项目示例包是否可用：available/missing（示例缺件）与 render.ok/missing（渲染组件缺失，不拦打开）。缺件时返回 422 + 中文缺项清单',
+    inputSchema: obj({}),
+    build: () => ({ method: 'GET', path: '/api/demo' }),
+  },
+  {
+    name: 'zhiying_demo_open',
+    page: '首页 dashboard · 体验项目（#470）',
+    route: 'POST /api/demo/open',
+    description: '打开体验项目：复制示例为一个全新的独立项目（新 ID、素材全拷贝、不引用原件），201 返回 {id,name,status:awaiting_review}。每次打开都是干净副本，可重复调用；示例缺件返回 422 + missing',
+    inputSchema: obj({}),
+    build: () => ({ method: 'POST', path: '/api/demo/open' }),
+  },
+
+  // ----- #342 人工审核节点（四节点挂起/批准/开关） -----
+  {
+    name: 'zhiying_review_state',
+    page: '项目编辑器 · 人工审核（#342）',
+    route: 'GET /api/projects/{id}/review',
+    description: '读取项目人工审核状态：none/awaiting/approved/rejected，awaiting 时带 kind（文案/分镜/素材/成片）、requestedAt、reason，终态带最近一次 record',
+    inputSchema: obj({ id: projectId() }, ['id']),
+    build: args => ({ method: 'GET', path: `${PROJECTS}/${encodeURIComponent(String(args.id))}/review` }),
+  },
+  {
+    name: 'zhiying_review_decide',
+    page: '项目编辑器 · 人工审核（#342）',
+    route: 'POST /api/projects/{id}/review',
+    description: '对挂起的审核节点作出裁决：approve 批准并继续任务链、reject 拒绝并停止、modify 修改后继续。仅 awaiting 可操作，重复批准返回 409 already_reviewed；批准与任务续跑是同一原子决定',
+    inputSchema: obj({
+      id: projectId(),
+      action: str('裁决：approve（批准并继续）/ reject（拒绝并停止）/ modify（修改后继续）', { enum: ['approve', 'reject', 'modify'] }),
+      note: str('备注（可选，≤200 字，只存动作摘要不存项目正文）'),
+    }, ['id', 'action']),
+    build: args => ({
+      method: 'POST',
+      path: `${PROJECTS}/${encodeURIComponent(String(args.id))}/review`,
+      json: { action: args.action, ...(typeof args.note === 'string' && args.note ? { note: args.note } : {}) },
+    }),
+  },
+  {
+    name: 'zhiying_review_config_get',
+    page: '项目编辑器 · 人工审核（#342）',
+    route: 'GET /api/projects/{id}/review/config',
+    description: '读取四个人工审核节点开关（script/storyboard/assets/final，默认全关）',
+    inputSchema: obj({ id: projectId() }, ['id']),
+    build: args => ({ method: 'GET', path: `${PROJECTS}/${encodeURIComponent(String(args.id))}/review/config` }),
+  },
+  {
+    name: 'zhiying_review_config_set',
+    page: '项目编辑器 · 人工审核（#342）',
+    route: 'PUT /api/projects/{id}/review/config',
+    description: '更新人工审核节点开关：只需给出要改的节点（可部分给出，服务端补齐其余位），未知节点或非布尔值返回 400 不静默剥离',
+    inputSchema: obj({
+      id: projectId(),
+      nodes: { type: 'object', description: '节点开关（可部分）：{"script":true,"storyboard":false,"assets":true,"final":false}' },
+    }, ['id', 'nodes']),
+    build: args => ({ method: 'PUT', path: `${PROJECTS}/${encodeURIComponent(String(args.id))}/review/config`, json: { nodes: args.nodes } }),
+  },
+
+  // ----- #343 批量视频生产 -----
+  {
+    name: 'zhiying_batch_submit',
+    page: '任务中心 · 批量渲染（#343）',
+    route: 'POST /api/batches',
+    description: '提交批量渲染：N 个项目参数组入现有渲染队列，201 返回 {batch,rejected}。部分非法项逐条 rejected、合法项照常入批；全部拒绝 400 不落盘。失败隔离：单个子任务失败不阻断批次',
+    inputSchema: obj({
+      items: arr('子任务列表（1..50 项），每项 {projectId, preset?}；批内重复项目/无分镜/已有在途渲染的项会被逐条 rejected', { type: 'object', description: '{projectId: 项目 ID（必填）, preset: full（默认）或 draft}' }, { minItems: 1, maxItems: 50 }),
+      name: str('批次名称（≤60 字，缺省按时间自动生成）', { maxLength: 60 }),
+      priority: int('优先级 -100..100（默认 0，越大越先跑）', { minimum: -100, maximum: 100 }),
+      concurrency: int('并发上限 1..8（默认 1，沿用 worker 单并发）', { minimum: 1, maximum: 8 }),
+      templateId: str('套用制作方案 ID（须 steps.render 开启，否则整单 400 step_disabled）'),
+      allowIssues: bool('允许带导出警告继续渲染（默认 false）'),
+      confirmRisks: bool('确认接受渲染风险（默认 false）'),
+    }, ['items']),
+    build: args => ({
+      method: 'POST',
+      path: '/api/batches',
+      json: {
+        items: args.items,
+        ...(typeof args.name === 'string' && args.name ? { name: args.name } : {}),
+        ...(args.priority !== undefined ? { priority: args.priority } : {}),
+        ...(args.concurrency !== undefined ? { concurrency: args.concurrency } : {}),
+        ...(typeof args.templateId === 'string' && args.templateId ? { templateId: args.templateId } : {}),
+        ...(args.allowIssues === true ? { allowIssues: true } : {}),
+        ...(args.confirmRisks === true ? { confirmRisks: true } : {}),
+      },
+    }),
+  },
+  {
+    name: 'zhiying_batch_status',
+    page: '任务中心 · 批量渲染（#343）',
+    route: 'GET /api/batches/{id}',
+    description: '读取批次详情与汇总：子任务逐项状态（pending/queued/running/completed/failed/cancelled）、summary 计数与 outputPath；读取即触发对账与调度自愈，重启后可直接恢复。不存在返回 404',
+    inputSchema: obj({ id: str('批次 ID', { minLength: 1 }) }, ['id']),
+    build: args => ({ method: 'GET', path: `/api/batches/${encodeURIComponent(String(args.id))}` }),
+  },
+  {
+    name: 'zhiying_batch_cancel',
+    page: '任务中心 · 批量渲染（#343）',
+    route: 'POST /api/batches/{id}/cancel',
+    description: '取消批次：只取消未开始的子任务（pending/queued），已在跑的继续跑完——running 无损。返回取消后的 {batch}',
+    inputSchema: obj({ id: str('批次 ID', { minLength: 1 }) }, ['id']),
+    build: args => ({ method: 'POST', path: `/api/batches/${encodeURIComponent(String(args.id))}/cancel` }),
+  },
+  {
+    name: 'zhiying_batch_retry',
+    page: '任务中心 · 批量渲染（#343）',
+    route: 'POST /api/batches/{id}/retry',
+    description: '重试批次：只把失败的子任务放回队列并立即尝试释放，成功与已取消的原样保留（不重复渲染）。返回重试后的 {batch}',
+    inputSchema: obj({ id: str('批次 ID', { minLength: 1 }) }, ['id']),
+    build: args => ({ method: 'POST', path: `/api/batches/${encodeURIComponent(String(args.id))}/retry` }),
+  },
+
   {
     name: 'zhiying_pronunciation_get',
     page: '设置页 · 读音规则',
@@ -1044,6 +1299,165 @@ const RAW_TOOLS: ToolDef[] = [
     description: '探测本机能力（如是否支持保留原页画面的 PPT 导入）',
     inputSchema: obj({}),
     build: () => ({ method: 'GET', path: '/api/capabilities' }),
+  },
+
+  // ----- #338 一键全自动视频生成（编排，不新建后端能力） -----
+  {
+    name: 'zhiying_auto_plan',
+    page: '一键全自动 · 计划',
+    route: 'POST /api/projects（仅生成计划，不发请求）',
+    description: '按创作约束生成执行计划（纯校验，无副作用）：逐项标注每个约束是「强制」还是「仅记录+原因」，并列出将要执行的 5 个步骤与所用接口。先看计划再 zhiying_auto_start',
+    inputSchema: obj(AUTO_INPUT_SCHEMA),
+    execute: async args => {
+      const validated = validateAutoInput(args);
+      if (!validated.ok) return fail(ERROR_CODES.invalidArguments, `参数校验失败：${validated.errors.join('；')}`, { errors: validated.errors });
+      return ok(buildAutoPlan(validated.input));
+    },
+  },
+  {
+    name: 'zhiying_auto_start',
+    page: '一键全自动 · 执行',
+    route: 'POST /api/projects',
+    description: '一键全自动：建项目并驱动「资料→分镜→语音→渲染→导出」全链，无需打开页面。返回 planId、projectId 与当前阶段；用 zhiying_auto_status 轮询直到拿到成品路径',
+    inputSchema: obj(AUTO_INPUT_SCHEMA),
+    execute: async (args, ctx) => {
+      const validated = validateAutoInput(args);
+      if (!validated.ok) return fail(ERROR_CODES.invalidArguments, `参数校验失败：${validated.errors.join('；')}`, { errors: validated.errors });
+      const plan = buildAutoPlan(validated.input);
+
+      const form = new FormData();
+      form.set('name', validated.input.name ?? `一键生成 ${plan.planId}`);
+      form.set('text', resolveSourceText(validated.input));
+      form.set('styleId', validated.input.styleId ?? 'minimal-tech');
+      form.set('aspectRatio', validated.input.aspectRatio ?? '16:9');
+      form.set('importMode', 'rebuild');
+      form.set('generationMode', 'standard');
+      form.set('preferLocalAI', 'false');
+      form.set('brandKitId', '');
+
+      const created = await ctx.api.request('POST', '/api/projects', { form, timeoutMs: LONG_TIMEOUT_MS });
+      if (!created.ok) return created;
+      const projectId = (created.data as { id?: unknown } | null)?.id;
+      if (typeof projectId !== 'string' || !projectId) {
+        return fail(ERROR_CODES.httpError, '创建项目成功但服务端未返回项目 ID', {});
+      }
+      ctx.auto?.track(projectId, plan);
+      const state = await advanceAutoRun(ctx, projectId, plan);
+      if ('error' in state) return fail(ERROR_CODES.httpError, state.error, { projectId });
+      return ok({ projectId, planId: plan.planId, plan, state });
+    },
+  },
+  {
+    name: 'zhiying_auto_status',
+    page: '一键全自动 · 状态',
+    route: 'GET /api/projects/{id}',
+    description: '查询一键生成进度并顺带推进一步（幂等）：返回当前步骤、阶段 running/completed/failed、真实失败原因与成品路径/下载地址。可反复轮询，完成或失败后自动停止驱动',
+    inputSchema: obj({ projectId: str('项目 ID', { minLength: 1 }), ...AUTO_INPUT_SCHEMA }, ['projectId']),
+    execute: async (args, ctx) => {
+      const projectId = String(args.projectId ?? '');
+      if (!projectId) return fail(ERROR_CODES.invalidArguments, '缺少必填参数 projectId');
+
+      // Prefer constraints the caller repeats, then what `start` registered here,
+      // and finally a safe default — never one that silently allows render risks.
+      let plan: import('./auto.js').AutoPlan;
+      const supplied = validateAutoInput(args);
+      if (supplied.ok) plan = buildAutoPlan(supplied.input);
+      else plan = ctx.auto?.planOf(projectId) ?? buildAutoPlan({});
+
+      const state = await advanceAutoRun(ctx, projectId, plan);
+      if ('error' in state) return fail(ERROR_CODES.httpError, state.error, { projectId });
+      if (state.phase === 'running') ctx.auto?.track(projectId, plan);
+      else ctx.auto?.untrack(projectId);
+      return ok(state);
+    },
+  },
+
+  // ----- #370 DryRun 计划预览（零副作用） -----
+  {
+    name: 'zhiying_dryrun_plan',
+    page: 'DryRun 计划预览（#370）',
+    route: 'POST /api/plan/dryrun',
+    description:
+      '零副作用预览执行计划：有序步骤+依赖+将创建/修改对象+可复用产物+外部调用+资源估算（估不了标 unknown）+风险与未知项，附 diagnostics（缺模型/文件/权限、循环依赖、参数冲突）。'
+      + '只读档即可调用；不建 job、不写文件、不发起任何生成或收费调用。返回的 fingerprint 用于确认执行时绑定（10 分钟过期，参数或环境变化需重新预览）',
+    inputSchema: obj({
+      workflow: str('工作流类型', { enum: ['auto-video', 'batch', 'template-apply', 'review-resume'] }),
+      inputs: { type: 'object', description: '该工作流的入参；与计划契约的 inputs 同源，参与指纹计算' },
+      projectId: str('涉及的项目 ID（单项目类工作流必填，用于权限与状态摘要）'),
+    }, ['workflow', 'inputs']),
+    // §7：预览只需只读能力，readonly 档必须能看计划。
+    capability: 'read',
+    execute: async (args, ctx) => {
+      assertReadOnly('POST', DRYRUN_PREVIEW_ENDPOINT);
+
+      const requested = String(args.workflow ?? '');
+      const inputs = args.inputs && typeof args.inputs === 'object' && !Array.isArray(args.inputs)
+        ? (args.inputs as Record<string, unknown>)
+        : {};
+
+      const preview = await ctx.api.request('POST', '/api/plan/dryrun', {
+        json: {
+          workflow: { kind: requested, version: '1' },
+          inputs,
+          ...(typeof args.projectId === 'string' && args.projectId ? { projectId: args.projectId } : {}),
+          planContractVersion: PLAN_CONTRACT_VERSION,
+        },
+        timeoutMs: resolveTimeoutMs(args[TIMEOUT_ARGUMENT], undefined),
+      });
+      if (!preview.ok) return preview;
+
+      // 结构校验 + 指纹自校验：任何一侧的 schema/算法漂移都在这里暴露，
+      // 而不是等到执行时才失败。
+      const plan = preview.data;
+      const shape = validatePlanShape(plan);
+      if (!shape.valid) {
+        return fail(ERROR_CODES.httpError, `计划引擎返回的计划不符合契约：${shape.errors.join('；')}`, { errors: shape.errors });
+      }
+      const typed = plan as import('./dryrun.js').DryRunPlan;
+      const expected = planFingerprint(typed);
+      if (typed.fingerprint !== expected) {
+        return fail(
+          ERROR_CODES.httpError,
+          '计划指纹与本地重算结果不一致：Web 与 MCP 的指纹算法或计划契约版本不一致，请核对 planContractVersion',
+          { reported: typed.fingerprint, recomputed: expected, planContractVersion: typed.planContractVersion },
+        );
+      }
+      // 自检信号不进返回体：指纹不一致时上面已直接报错，能返回即自校验通过；
+      // 附加字段会污染回传契约（服务端 TOP_KEYS 精确校验）。
+      return ok({ ...typed, planContractVersion: PLAN_CONTRACT_VERSION });
+    },
+  },
+  {
+    name: 'zhiying_dryrun_execute',
+    page: 'DryRun 计划执行（#370）',
+    route: 'POST /api/plan/dryrun/execute',
+    description:
+      '执行已确认的 DryRun 计划：把 zhiying_dryrun_plan 返回的完整 plan 对象原样回传。服务端执行前按同源数据重算指纹——改参或环境变化→plan_stale、过期→plan_expired、含阻断错误→plan_has_errors、同一计划只执行一次→already_executed。'
+      + '按 workflow 分发：auto-video/batch 建项目并排队分镜链，template-apply 应用制作方案，review-resume 批准即原子续跑。破坏性两步确认：首次返回 confirmationToken，原样作为 confirm 回传（仅 confirm:true 不放行）',
+    inputSchema: obj({
+      plan: { type: 'object', description: '预览返回的完整计划对象（原样回传，必须含 fingerprint/expiresAt/diagnostics；服务端执行前会按当前状态重算比对）' },
+      confirm: CONFIRM,
+    }, ['plan']),
+    sensitive: true,
+    // #455 机器不变量：带 confirm 门的工具必须归 delete 档（破坏性类，需 destructive token），
+    // 不做 capability 覆盖；§7 的动态 maxCapabilityOf(plan) 留待下版再议。
+    preview: args => {
+      const plan = args.plan as { workflow?: { kind?: unknown }; inputs?: Record<string, unknown> } | undefined;
+      const kind = typeof plan?.workflow?.kind === 'string' ? plan.workflow.kind : '未知工作流';
+      const inputs = plan?.inputs ?? {};
+      const affected: string[] = [];
+      if (typeof inputs.topic === 'string' && inputs.topic) affected.push(`主题：${inputs.topic.slice(0, 40)}`);
+      if (typeof inputs.projectId === 'string' && inputs.projectId) affected.push(`项目：${inputs.projectId}`);
+      if (Array.isArray(inputs.items)) affected.push(`批次子任务：${inputs.items.length} 项`);
+      return { summary: `将按已确认计划执行「${kind}」，创建/修改对象与预览一致；执行后该计划不可重放`, affected };
+    },
+    build: args => {
+      // 双保险：预览已不附加 verified（#370 QA 缺陷修复），此处仍剥离以防任何调用方
+      // 自行拼入非契约字段——服务端 assertPlanShape 按 TOP_KEYS 精确校验会 400 plan_invalid。
+      const plan = { ...(args.plan as Record<string, unknown>) };
+      delete plan.verified;
+      return { method: 'POST', path: '/api/plan/dryrun/execute', json: { plan } };
+    },
   },
 ];
 

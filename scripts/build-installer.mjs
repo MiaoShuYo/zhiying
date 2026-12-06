@@ -16,13 +16,13 @@
 
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync } from 'node:fs';
-import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { closeSync, existsSync, openSync, readSync } from 'node:fs';
+import { copyFile, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { buildDesktop, normalizePeExecutable, parseBuildArgs } from './build-desktop.mjs';
+import { buildDesktop, isOllamaGpuPath, normalizePeExecutable, parseBuildArgs } from './build-desktop.mjs';
 
 const execFileAsync = promisify(execFile);
 const SCRIPT_PATH = fileURLToPath(import.meta.url);
@@ -32,6 +32,7 @@ const ISS_PATH = join(REPO_ROOT, 'apps', 'desktop', 'native', 'ZhiyingSetup.iss'
 const BOOTSTRAPPER_PATH = join(REPO_ROOT, 'apps', 'desktop', 'native', 'ZhiyingSetupBootstrapper.cs');
 const LANGUAGE_PATH = join(REPO_ROOT, 'apps', 'desktop', 'native', 'languages', 'ChineseSimplified.isl');
 const CSC_PATH = process.env.CSC_PATH || 'C:\\Windows\\Microsoft.NET\\Framework64\\v4.0.30319\\csc.exe';
+const MAX_CSC_RESOURCE_BYTES = 2 ** 31 - 1;
 
 function parseInstallerArgs(argv) {
   const options = {
@@ -170,6 +171,30 @@ function locateIscc(explicitPath) {
   );
 }
 
+async function mapPayloadToShortDrive(productDir) {
+  if (process.platform !== 'win32') return { sourceDir: productDir, cleanup: async () => {} };
+  for (const letter of 'ZYXWVUTSRQPONMLKJIHGFEDCBA') {
+    const drive = `${letter}:`;
+    if (existsSync(`${drive}\\`)) continue;
+    await execFileAsync('subst.exe', [drive, resolve(productDir)], {
+      windowsHide: true,
+      timeout: 10_000,
+      maxBuffer: 1024 * 1024,
+    });
+    return {
+      sourceDir: drive,
+      cleanup: async () => {
+        await execFileAsync('subst.exe', [drive, '/D'], {
+          windowsHide: true,
+          timeout: 10_000,
+          maxBuffer: 1024 * 1024,
+        });
+      },
+    };
+  }
+  throw new Error('没有可用于缩短 Inno payload 路径的空闲盘符');
+}
+
 async function detectInnoVersion() {
   const script = [
     "$keys = @('HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Inno Setup 6_is1',",
@@ -191,9 +216,26 @@ async function detectInnoVersion() {
 }
 
 function readPeSubsystem(path) {
-  const buffer = readFileSync(path);
-  const peOffset = buffer.readUInt32LE(0x3c);
-  return buffer.readUInt16LE(peOffset + 0x5c);
+  const descriptor = openSync(path, 'r');
+  try {
+    const dosHeader = Buffer.alloc(64);
+    if (readSync(descriptor, dosHeader, 0, dosHeader.length, 0) !== dosHeader.length) {
+      throw new Error(`安装器 PE 头不完整：${path}`);
+    }
+    const peOffset = dosHeader.readUInt32LE(0x3c);
+    const signature = Buffer.alloc(4);
+    if (readSync(descriptor, signature, 0, signature.length, peOffset) !== signature.length ||
+        !signature.equals(Buffer.from([0x50, 0x45, 0, 0]))) {
+      throw new Error(`安装器缺少有效的 PE 签名：${path}`);
+    }
+    const subsystem = Buffer.alloc(2);
+    if (readSync(descriptor, subsystem, 0, subsystem.length, peOffset + 0x5c) !== subsystem.length) {
+      throw new Error(`安装器 PE 子系统字段不完整：${path}`);
+    }
+    return subsystem.readUInt16LE(0);
+  } finally {
+    closeSync(descriptor);
+  }
 }
 
 async function sha256File(path) {
@@ -241,7 +283,7 @@ async function verifySetupExecutable(setupExe, version) {
   }
 }
 
-/** 将 Inno 单文件安装器嵌入 GUI 启动壳，并为 Inno 子进程提供独立可写的 TEMP/TMP。 */
+/** 将较小的 Inno 安装器嵌入 GUI 启动壳，并为 Inno 子进程提供独立可写的 TEMP/TMP。 */
 async function compileSetupBootstrapper(outputPath, payloadPath, version) {
   if (process.platform !== 'win32') throw new Error('安装器启动壳只能在 Windows 上通过 csc.exe 构建');
   if (!existsSync(CSC_PATH)) throw new Error(`未找到 csc.exe：${CSC_PATH}（可通过 CSC_PATH 环境变量指定）`);
@@ -321,6 +363,18 @@ export async function buildInstaller(options) {
       throw new Error(`发行目录不完整：缺少 ${required}（${productDir}）。请先运行 pnpm build:desktop。`);
     }
   }
+  if (profile === 'full') {
+    const ollamaRoot = join(productDir, 'runtime', 'ollama');
+    for (const subdir of ['', join('lib', 'ollama')]) {
+      const directory = join(ollamaRoot, subdir);
+      if (!existsSync(directory)) continue;
+      const entries = await readdir(directory);
+      const backend = entries.find(name => isOllamaGpuPath(join(subdir, name)));
+      if (backend) {
+        throw new Error(`full 安装包只分发 CPU 版 Ollama，发现 GPU 后端 ${join(directory, backend)}。请重新构建 desktop 发行目录。`);
+      }
+    }
+  }
   if (!existsSync(ISS_PATH)) throw new Error(`缺少 Inno Setup 脚本：${ISS_PATH}`);
   if (!existsSync(BOOTSTRAPPER_PATH)) throw new Error(`缺少安装器启动壳源码：${BOOTSTRAPPER_PATH}`);
   if (!existsSync(LANGUAGE_PATH)) throw new Error(`缺少中文语言文件：${LANGUAGE_PATH}（来源 Inno 官方 issrc Files/Languages/ChineseSimplified.isl）`);
@@ -328,12 +382,12 @@ export async function buildInstaller(options) {
   const iscc = locateIscc(options.isccPath);
   const outDir = resolve(options.outDir);
   const setupExe = join(outDir, 'Zhiying-Setup.exe');
-  const makeIsccArgs = payloadOutDir => [
+  const makeIsccArgs = (payloadOutDir, payloadSourceDir = productDir) => [
     '/Qp',
     `/DAppVersion=${version}`,
     `/DAppVersion4=${assemblyVersion(version)}`,
     `/DAppProfile=${profile}`,
-    `/DPayloadDir=${resolve(productDir)}`,
+    `/DPayloadDir=${resolve(payloadSourceDir)}`,
     `/DOutDir=${payloadOutDir}`,
     ISS_PATH,
   ];
@@ -369,73 +423,103 @@ export async function buildInstaller(options) {
   await mkdir(outDir, { recursive: true });
   await rm(setupExe, { force: true }).catch(() => undefined);
   await rm(`${setupExe}.sha256`, { force: true }).catch(() => undefined);
-  const buildDir = await mkdtemp(join(tmpdir(), 'zhiying-installer-build-'));
-  const payloadSetupExe = join(buildDir, 'Zhiying-Setup.exe');
-  const isccArgs = makeIsccArgs(buildDir);
-  const actualCommandLine = [iscc, ...isccArgs].map(quoteForDisplay).join(' ');
-  try {
-    await execFileAsync(iscc, isccArgs, {
-      cwd: REPO_ROOT,
-      windowsHide: true,
-      timeout: 1_800_000,
-      maxBuffer: 64 * 1024 * 1024,
-    });
-  } catch (error) {
-    const output = `${error.stdout ?? ''}${error.stderr ?? ''}`.trim();
-    await rm(buildDir, { recursive: true, force: true }).catch(() => undefined);
-    throw new Error(`ISCC 编译安装程序失败：\n${output || error.message}\n命令：${actualCommandLine}`);
+  // #470 full：12GB 级载荷 ISCC 压缩实测 ~49 分钟，超过旧 30 分钟超时（第 2 轮失败根因）。
+  // ZHIYING_PAYLOAD_EXE 指向已产出的 payload 时直接复用跳过重压，收尾仍走下方已验证链路。
+  const reusablePayload = process.env.ZHIYING_PAYLOAD_EXE ? resolve(process.env.ZHIYING_PAYLOAD_EXE) : '';
+  const useReusable = Boolean(reusablePayload && existsSync(reusablePayload));
+  let buildDir = null;
+  if (!useReusable) {
+    const stagingRoot = join(outDir, '.installer-staging');
+    await mkdir(stagingRoot, { recursive: true });
+    buildDir = await mkdtemp(join(stagingRoot, 'build-'));
+  }
+  const payloadSetupExe = useReusable ? reusablePayload : join(buildDir, 'Zhiying-Setup.exe');
+  const payloadAlias = useReusable ? null : await mapPayloadToShortDrive(productDir);
+  let installerVerified = false;
+  if (useReusable) {
+    console.log(`复用已有 ISCC payload（跳过重压）：${reusablePayload}`);
+  } else {
+    const isccArgs = makeIsccArgs(buildDir, payloadAlias.sourceDir);
+    isccArgs.shift(); // Keep compiler output captured so an ISCC error includes the failing input path.
+    const actualCommandLine = [iscc, ...isccArgs].map(quoteForDisplay).join(' ');
+    try {
+      await execFileAsync(iscc, isccArgs, {
+        cwd: REPO_ROOT,
+        windowsHide: true,
+        timeout: 5_400_000,
+        maxBuffer: 64 * 1024 * 1024,
+      });
+    } catch (error) {
+      const output = `${error.stdout ?? ''}${error.stderr ?? ''}`.trim();
+      const outputTail = output.split(/\r?\n/).slice(-30).join('\n').trim();
+      await rm(buildDir, { recursive: true, force: true }).catch(() => undefined);
+      throw new Error(`ISCC 编译安装程序失败：\n${outputTail || error.message}\n命令：${actualCommandLine}`);
+    } finally {
+      await payloadAlias.cleanup().catch(() => undefined);
+    }
   }
   try {
     await verifySetupExecutable(payloadSetupExe, version);
-    await compileSetupBootstrapper(setupExe, payloadSetupExe, version);
+    const payloadSizeBytes = (await stat(payloadSetupExe)).size;
+    const directInno = payloadSizeBytes > MAX_CSC_RESOURCE_BYTES;
+    if (directInno) {
+      // csc.exe /resource is limited to 2 GiB. Keep large packages as the verified Inno installer.
+      if (resolve(payloadSetupExe) !== resolve(setupExe)) await copyFile(payloadSetupExe, setupExe);
+    } else {
+      await compileSetupBootstrapper(setupExe, payloadSetupExe, version);
+    }
     await verifySetupExecutable(setupExe, version);
+    const setupSha256 = await sha256File(setupExe);
+    const setupSizeBytes = (await stat(setupExe)).size;
+    await writeFile(join(outDir, 'Zhiying-Setup.exe.sha256'), `${setupSha256}  Zhiying-Setup.exe\n`, 'utf8');
+    const components = await readComponents(productDir);
+    const innoVersion = await detectInnoVersion();
+    const releaseInfo = {
+      schemaVersion: 1,
+      product: 'zhiying',
+      version,
+      profile,
+      installer: 'inno-setup',
+      innoVersion,
+      setup: {
+        file: 'Zhiying-Setup.exe',
+        sha256: setupSha256,
+        sizeBytes: setupSizeBytes,
+        bootstrapper: directInno ? 'inno-direct' : 'csharp-gui',
+        ...(!directInno && {
+          tempDirectory: '%LOCALAPPDATA%\\Zhiying\\InstallerStaging\\<run-id> (fallback: %TEMP%/%TMP% or %USERPROFILE%\\Temp)',
+        }),
+      },
+      payload: {
+        embedded: true,
+        mode: 'inno-files',
+        source: `desktop/Zhiying-${version}-${profile}`,
+      },
+      components,
+      createdAt: new Date().toISOString(),
+    };
+    await writeFile(join(outDir, 'release-info.json'), `${JSON.stringify(releaseInfo, null, 2)}\n`, 'utf8');
+    installerVerified = true;
+    return {
+      ok: true,
+      dryRun: false,
+      installer: 'inno-setup',
+      innoVersion,
+      iscc,
+      productDir,
+      version,
+      profile,
+      setupExe,
+      setupSha256,
+      setupSizeBytes,
+      bootstrapper: directInno ? 'inno-direct' : 'csharp-gui',
+      sha256Path: join(outDir, 'Zhiying-Setup.exe.sha256'),
+      releaseInfoPath: join(outDir, 'release-info.json'),
+      build: buildSummary,
+    };
   } finally {
-    await rm(buildDir, { recursive: true, force: true }).catch(() => undefined);
+    if (buildDir && installerVerified) await rm(buildDir, { recursive: true, force: true }).catch(() => undefined);
   }
-  const setupSha256 = await sha256File(setupExe);
-  const setupSizeBytes = (await stat(setupExe)).size;
-  await writeFile(join(outDir, 'Zhiying-Setup.exe.sha256'), `${setupSha256}  Zhiying-Setup.exe\n`, 'utf8');
-  const components = await readComponents(productDir);
-  const innoVersion = await detectInnoVersion();
-  const releaseInfo = {
-    schemaVersion: 1,
-    product: 'zhiying',
-    version,
-    profile,
-    installer: 'inno-setup',
-    innoVersion,
-    setup: {
-      file: 'Zhiying-Setup.exe',
-      sha256: setupSha256,
-      sizeBytes: setupSizeBytes,
-      bootstrapper: 'csharp-gui',
-      tempDirectory: '%LOCALAPPDATA%\\Zhiying\\InstallerStaging\\<run-id> (fallback: %TEMP%/%TMP% or %USERPROFILE%\\Temp)',
-    },
-    payload: {
-      embedded: true,
-      mode: 'inno-files',
-      source: `desktop/Zhiying-${version}-${profile}`,
-    },
-    components,
-    createdAt: new Date().toISOString(),
-  };
-  await writeFile(join(outDir, 'release-info.json'), `${JSON.stringify(releaseInfo, null, 2)}\n`, 'utf8');
-  return {
-    ok: true,
-    dryRun: false,
-    installer: 'inno-setup',
-    innoVersion,
-    iscc,
-    productDir,
-    version,
-    profile,
-    setupExe,
-    setupSha256,
-    setupSizeBytes,
-    sha256Path: join(outDir, 'Zhiying-Setup.exe.sha256'),
-    releaseInfoPath: join(outDir, 'release-info.json'),
-    build: buildSummary,
-  };
 }
 
 function printHelp() {
