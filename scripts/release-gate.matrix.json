@@ -7,18 +7,18 @@
     "artifacts": [
       {
         "id": "installer",
-        "path": "dist/.installer-staging/Zhiying-Setup.exe",
-        "sha256": "58e4cbd0e980260944abaf7d985a78423208f24cf9e34d71add30c256700d333"
+        "path": "dist/Zhiying-Setup.exe",
+        "sha256": "18508ae0fe678959bf617e00e85033dfdf19976c0275122e383d79ed6b220084"
       },
       {
         "id": "release-info",
         "path": "dist/release-info.json",
-        "sha256": "81561610d4623171fb1bf2dedb538a4ad35f453f8ea538924b792b8b49eb6943"
+        "sha256": "6a1491d9b6f20a0465737632239da8ac77ad4c34e98bbecf951ac2972b913381"
       },
       {
         "id": "desktop-payload",
-        "path": "dist/desktop",
-        "sha256": "731b7b4ac8387a34dd0e05fc8d63f2c7a292902cea9e76cccee16068c59a01f6"
+        "path": "dist/desktop/Zhiying-1.9.4-full",
+        "sha256": "82873ab95899517701c2c9708871ac9b37fa314d80d7f5859e6000b69e6edc74"
       }
     ]
   },

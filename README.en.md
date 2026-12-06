@@ -140,7 +140,7 @@ These are recommendations for local development and video generation, not hard a
 | GPU | Optional. Intel Arc/XPU can accelerate F5-TTS; 8 GB or more dedicated/shared memory is recommended. CPU fallback is used when XPU is unavailable. |
 | Video encoding | Intel Quick Sync is optional; FFmpeg uses libx264 when hardware encoding is unavailable. |
 
-The Python dependencies use a PyTorch XPU build, and the speech acceleration path targets Intel XPU. NVIDIA and AMD GPUs do not use this XPU path; speech runs on CPU. Ollama GPU support depends on Ollama and the installed driver.
+The Python dependencies use a PyTorch XPU build, and speech acceleration targets Intel XPU. On systems with only NVIDIA or AMD GPUs, speech runs on the CPU. The Ollama bundled with the full Windows installer currently uses CPU inference only. GPU support for a separately installed Ollama depends on its version and driver.
 
 ## Required software and models
 

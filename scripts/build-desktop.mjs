@@ -17,7 +17,7 @@ import { createHash } from 'node:crypto';
 import { createReadStream, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { cp, mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 
@@ -167,6 +167,43 @@ async function copyNodeRuntime(nodeSource, destination) {
   if (!existsSync(source)) throw new Error(`Node 运行时不存在：${source}`);
   await mkdir(dirname(destination), { recursive: true });
   await cp(source, destination);
+}
+
+const FULL_PROFILE_BUILD_ONLY_EXTENSIONS = new Set(['.ilk', '.pdb', '.map']);
+
+/** Full runtime doesn't need incremental-link databases, native debug symbols, or source maps. */
+export function shouldCopyFullProfilePath(source) {
+  return !FULL_PROFILE_BUILD_ONLY_EXTENSIONS.has(extname(source).toLowerCase());
+}
+
+function isProjectAudioFile(source, sourceRoot) {
+  const relativePath = relative(sourceRoot, source).split(sep).join('/').toLowerCase();
+  if (!relativePath.startsWith('public/audio/')) return false;
+  return relativePath !== 'public/audio/sfx' && !relativePath.startsWith('public/audio/sfx/');
+}
+
+export function isOllamaGpuPath(relativePath) {
+  const parts = relativePath.toLowerCase().split(/[\\/]+/);
+  const name = parts[0] === 'lib' && parts[1] === 'ollama' ? parts[2] : parts[0];
+  return /^(?:cuda|rocm|vulkan)(?:$|[_-])/.test(name ?? '') ||
+    /^ggml-(?:cuda|hip|vulkan)(?:[-_][^.]*)?\.dll$/.test(name ?? '');
+}
+
+/** Copy a runtime tree without debug artifacts or generated user project audio. */
+export async function copyFullProfileDirectory(source, destination, options = {}) {
+  const { excludeProjectAudio = false, cpuOnlyOllama = false, ...copyOptions } = options;
+  const sourceRoot = resolve(source);
+  await cp(source, destination, {
+    recursive: true,
+    force: true,
+    ...copyOptions,
+    filter: sourcePath => shouldCopyFullProfilePath(sourcePath) &&
+      !(excludeProjectAudio && isProjectAudioFile(sourcePath, sourceRoot)) &&
+      !(cpuOnlyOllama && isOllamaGpuPath(relative(sourceRoot, sourcePath))),
+  });
+  if (excludeProjectAudio) {
+    await mkdir(join(destination, 'public', 'audio'), { recursive: true });
+  }
 }
 
 async function writeLiteFixtures(fixturesDir) {
@@ -408,6 +445,7 @@ async function detectComponents(options) {
       version: ollamaExe && existsSync(ollamaExe) ? await runVersionCommand(ollamaExe, ['--version'], dirname(ollamaExe)) : 'unknown',
       source: options.ollamaDir || 'unknown',
       license: 'MIT',
+      inference: 'cpu',
     };
     components.web = { version: options.version, source: options.webStandalone || 'unknown', license: 'AGPL-3.0（Next.js/Remotion 等以各自许可证为准）' };
   } else {
@@ -510,12 +548,18 @@ async function copyFullPayload(productDir, options) {
   await mkdir(join(productDir, 'app', 'web'), { recursive: true });
   await mkdir(join(productDir, 'app', 'worker'), { recursive: true });
   await mkdir(join(productDir, 'app', 'python'), { recursive: true });
-  await cp(options.pythonDir, join(productDir, 'runtime', 'python'), { recursive: true, force: true, dereference: true });
-  await cp(options.ffmpegDir, join(productDir, 'runtime', 'ffmpeg'), { recursive: true, force: true, dereference: true });
-  await cp(options.ollamaDir, join(productDir, 'runtime', 'ollama'), { recursive: true, force: true, dereference: true });
-  await cp(options.webStandalone, join(productDir, 'app', 'web'), { recursive: true, force: true, dereference: true });
+  await copyFullProfileDirectory(options.pythonDir, join(productDir, 'runtime', 'python'), { dereference: true });
+  await copyFullProfileDirectory(options.ffmpegDir, join(productDir, 'runtime', 'ffmpeg'), { dereference: true });
+  await copyFullProfileDirectory(options.ollamaDir, join(productDir, 'runtime', 'ollama'), {
+    dereference: true,
+    cpuOnlyOllama: true,
+  });
+  await copyFullProfileDirectory(options.webStandalone, join(productDir, 'app', 'web'), {
+    dereference: true,
+    excludeProjectAudio: true,
+  });
   const workerBuilt = join(REPO_ROOT, 'apps', 'worker', 'dist');
-  if (existsSync(workerBuilt)) await cp(workerBuilt, join(productDir, 'app', 'worker'), { recursive: true, force: true });
+  if (existsSync(workerBuilt)) await copyFullProfileDirectory(workerBuilt, join(productDir, 'app', 'worker'));
   else {
     await writeFile(
       join(productDir, 'app', 'worker', 'README.txt'),
@@ -524,7 +568,7 @@ async function copyFullPayload(productDir, options) {
     );
   }
   const pythonApp = join(REPO_ROOT, 'services', 'python', 'app');
-  if (existsSync(pythonApp)) await cp(pythonApp, join(productDir, 'app', 'python'), { recursive: true, force: true });
+  if (existsSync(pythonApp)) await copyFullProfileDirectory(pythonApp, join(productDir, 'app', 'python'));
 
 }
 

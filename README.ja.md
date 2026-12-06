@@ -140,7 +140,7 @@ V1.8.0 から、一般ユーザーがそのまま使える Windows デスクト�
 | GPU | 任意。Intel Arc/XPU は F5-TTS を高速化できます。8 GB 以上の VRAM/共有メモリを推奨。XPU が使えない場合は CPU に切り替わります |
 | 動画エンコード | Intel Quick Sync は任意。ハードウェアエンコーダーがない場合は FFmpeg の libx264 を使用します |
 
-Python の依存関係は PyTorch XPU 版に固定され、音声高速化は Intel XPU 向けです。NVIDIA/AMD GPU はこの XPU 経路では使われず、音声処理は CPU で行われます。Ollama の GPU 対応は Ollama とドライバーに依存します。
+Python の依存関係は PyTorch XPU 版に固定され、音声高速化は Intel XPU 向けです。NVIDIA または AMD の GPU のみを搭載した環境では、音声処理は CPU で行われます。Windows の full インストーラーに同梱される Ollama は現在、CPU のみで推論します。別途インストールした Ollama の GPU 対応は、そのバージョンとドライバーによって異なります。
 
 ## 必要なソフトウェアとモデル
 

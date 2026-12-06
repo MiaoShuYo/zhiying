@@ -49,6 +49,10 @@ CloseApplications=yes
 AllowNoIcons=yes
 Compression=lzma2/max
 SolidCompression=yes
+#if AppProfile == "full"
+LZMANumBlockThreads=5
+LZMAUseSeparateProcess=yes
+#endif
 WizardStyle=modern
 OutputDir={#OutDir}
 OutputBaseFilename=Zhiying-Setup
@@ -72,6 +76,14 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 [Files]
 ; 程序文件整体安装到 {app}；用户数据/模型/日志/既有 install.json 不随包覆盖（升级保留）。
 Source: "{#PayloadDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs; Excludes: "models\*,models\*\*,data\*,data\*\*,logs\*,logs\*\*,config\install.json"
+
+#if AppProfile == "full"
+[InstallDelete]
+; 升级旧 full 安装时清理已随包安装的 Ollama GPU 后端。
+Type: filesandordirs; Name: "{app}\runtime\ollama\lib\ollama\cuda_v*"
+Type: filesandordirs; Name: "{app}\runtime\ollama\lib\ollama\rocm_v*"
+Type: filesandordirs; Name: "{app}\runtime\ollama\lib\ollama\vulkan"
+#endif
 
 [Dirs]
 ; 用户数据目录不随卸载删除（models/data/logs/config 默认保留）。
