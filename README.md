@@ -25,11 +25,11 @@
 4. 通过导出前检查，渲染并下载 MP4。
 5. 按需检查成片、生成交付包或备份项目。
 
-## 本地运行
+## 安装与本地运行
 
-> 当前仓库中的 `dist/Zhiying-Setup.exe` 是用于验证安装流程的 lite 包，不支持完整的视频制作流程。请按以下步骤从源码运行。
+Windows 安装包可从 [GitHub Releases](https://github.com/MiaoShuYo/zhiying/releases) 下载。当前发布的 `v1.8.0` 安装包随附清单标记为 `lite`，仅用于验证安装流程，不包含完整的视频制作服务；仓库内的 `dist/Zhiying-Setup.exe` 也是 lite 包。要完整制作视频，请按下方步骤从源码运行。
 
-### 环境要求
+### 源码运行要求
 
 | 依赖 | 要求 |
 | --- | --- |
