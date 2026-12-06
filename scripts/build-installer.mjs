@@ -369,28 +369,36 @@ export async function buildInstaller(options) {
   await mkdir(outDir, { recursive: true });
   await rm(setupExe, { force: true }).catch(() => undefined);
   await rm(`${setupExe}.sha256`, { force: true }).catch(() => undefined);
-  const buildDir = await mkdtemp(join(tmpdir(), 'zhiying-installer-build-'));
-  const payloadSetupExe = join(buildDir, 'Zhiying-Setup.exe');
-  const isccArgs = makeIsccArgs(buildDir);
-  const actualCommandLine = [iscc, ...isccArgs].map(quoteForDisplay).join(' ');
-  try {
-    await execFileAsync(iscc, isccArgs, {
-      cwd: REPO_ROOT,
-      windowsHide: true,
-      timeout: 1_800_000,
-      maxBuffer: 64 * 1024 * 1024,
-    });
-  } catch (error) {
-    const output = `${error.stdout ?? ''}${error.stderr ?? ''}`.trim();
-    await rm(buildDir, { recursive: true, force: true }).catch(() => undefined);
-    throw new Error(`ISCC 编译安装程序失败：\n${output || error.message}\n命令：${actualCommandLine}`);
+  // #470 full：12GB 级载荷 ISCC 压缩实测 ~49 分钟，超过旧 30 分钟超时（第 2 轮失败根因）。
+  // ZHIYING_PAYLOAD_EXE 指向已产出的 payload 时直接复用跳过重压，收尾仍走下方已验证链路。
+  const reusablePayload = process.env.ZHIYING_PAYLOAD_EXE ? resolve(process.env.ZHIYING_PAYLOAD_EXE) : '';
+  const useReusable = Boolean(reusablePayload && existsSync(reusablePayload));
+  const buildDir = useReusable ? null : await mkdtemp(join(tmpdir(), 'zhiying-installer-build-'));
+  const payloadSetupExe = useReusable ? reusablePayload : join(buildDir, 'Zhiying-Setup.exe');
+  if (useReusable) {
+    console.log(`复用已有 ISCC payload（跳过重压）：${reusablePayload}`);
+  } else {
+    const isccArgs = makeIsccArgs(buildDir);
+    const actualCommandLine = [iscc, ...isccArgs].map(quoteForDisplay).join(' ');
+    try {
+      await execFileAsync(iscc, isccArgs, {
+        cwd: REPO_ROOT,
+        windowsHide: true,
+        timeout: 5_400_000,
+        maxBuffer: 64 * 1024 * 1024,
+      });
+    } catch (error) {
+      const output = `${error.stdout ?? ''}${error.stderr ?? ''}`.trim();
+      await rm(buildDir, { recursive: true, force: true }).catch(() => undefined);
+      throw new Error(`ISCC 编译安装程序失败：\n${output || error.message}\n命令：${actualCommandLine}`);
+    }
   }
   try {
     await verifySetupExecutable(payloadSetupExe, version);
     await compileSetupBootstrapper(setupExe, payloadSetupExe, version);
     await verifySetupExecutable(setupExe, version);
   } finally {
-    await rm(buildDir, { recursive: true, force: true }).catch(() => undefined);
+    if (buildDir) await rm(buildDir, { recursive: true, force: true }).catch(() => undefined);
   }
   const setupSha256 = await sha256File(setupExe);
   const setupSizeBytes = (await stat(setupExe)).size;
