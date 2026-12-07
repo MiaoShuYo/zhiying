@@ -8,7 +8,7 @@
  * - `recoverInterrupted*` 的 CAS 认领、`mergeSceneAudio` 的 revision CAS
  * 本模块只补三块缺口：统一重试策略、恢复入口的产物有效性校验、章节级失效计算。
  */
-import { groupChapters, limitChapters, splitIntoChapters, splitPptxSlides, type Chapter } from './pipeline';
+import { limitChapters, splitIntoChapters, splitPptxSlides, storyboardChapterBatches, type Chapter } from './pipeline';
 
 // ────────────────────────────── 重试策略 ──────────────────────────────
 
@@ -128,7 +128,7 @@ export function storyboardingChapterLayout(project: {
   const chapters = preserveSlides.length > 0
     ? preserveSlides
     : limitChapters(pptxSlides.length ? pptxSlides : splitIntoChapters(project.name, project.sourceText));
-  const boundaries = groupChapters(chapters, 3, 1200).reduce<number[]>(
+  const boundaries = storyboardChapterBatches(chapters, preserveSlides.length > 0).reduce<number[]>(
     (values, batch) => [...values, (values.at(-1) ?? 0) + batch.length], []);
   return { chapters, boundaries };
 }
