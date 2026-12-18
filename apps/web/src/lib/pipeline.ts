@@ -14,9 +14,9 @@ import { trustMarkerLine } from './content-trust';
 import { resolveInsideRoot } from './path-guard';
 import { readLocalLlmConfig } from './local-llm-config';
 import { openReviewGate, checkReviewBlock, REVIEW_GATE_REASON } from './review-gate';
-import { readLlmConfig } from './llm/config';
+import { findLlmProvider, readLlmConfig } from './llm/config';
 import { createLlmGateway } from './llm/gateway';
-import type { LlmMessage, LlmResult } from './llm/types';
+import type { LlmConfig, LlmMessage, LlmResult } from './llm/types';
 import { createOllamaTelemetrySummary, logOllamaJobSummary, logOllamaMetricLine, OllamaHttpError, recordOllamaMetrics } from './llm/ollama-transport';
 import type { OllamaMetrics, OllamaTelemetrySummary } from './llm/ollama-transport';
 
@@ -979,6 +979,24 @@ export function reusableStoryboardCheckpointScenes(cachedValue: unknown, key: st
   for (const boundary of boundaries) {
     if (boundary > (cached.completedChapters as number)) break;
     const completePrefix = cachedScenes.slice(0, boundary).every(scene => preserveSlides
+export function storyboardCheckpointKey(input: {
+  chapters: Chapter[];
+  title: string;
+  style: string;
+  stylePack: StylePackId | null;
+  mode: string;
+  generationMode: 'standard' | 'html';
+  preservingSlides: boolean;
+  preferLocalAI: boolean;
+}, config: LlmConfig): string {
+  const { id, type, baseUrl, numCtx, keepAlive, stream } = findLlmProvider(config, config.defaultProviderId);
+  return createHash('sha256').update(JSON.stringify({
+    version: 5,
+    ...input,
+    gateway: { id, type, baseUrl, model: config.defaultModel, numCtx, keepAlive, stream: stream ?? true },
+  })).digest('hex');
+}
+
       ? scene.type === 'media' && typeof scene.visual.src === 'string' && scene.visual.src.trim().length > 0
       : generationMode !== 'html' || (scene.type !== 'html' && scene.type !== 'media' && typeof scene.visual.html === 'string' && scene.visual.html.trim().length > 0));
     if (!completePrefix) break;
@@ -1308,8 +1326,7 @@ function assertSceneCount(parsed: unknown[], chapters: Chapter[], doneReason?: s
   throw new OllamaStoryboardOutputError(doneReason === 'length' ? 'truncated' : 'invalid_shape', `模型应生成 ${chapters.length} 个分镜，实际只返回 ${parsed.length} 个`);
 }
 
-async function ollamaChapters(title: string, chapters: Chapter[], styleId: string, generationMode: 'standard' | 'html' = 'standard', telemetry: OllamaRequestTelemetry = {}, repair = false): Promise<Scene[]> {
-  const config = readLlmConfig();
+async function ollamaChapters(title: string, chapters: Chapter[], styleId: string, generationMode: 'standard' | 'html' = 'standard', telemetry: OllamaRequestTelemetry = {}, config = readLlmConfig(), repair = false): Promise<Scene[]> {
   const model = config.defaultModel;
   const narrationOnly = chapters.length > 0 && chapters.every(chapter => Boolean(markdownTableData(chapter.text)));
   let prompt = buildStoryboardPrompt(title, chapters, generationMode, narrationOnly);
@@ -1351,7 +1368,7 @@ async function ollamaChapters(title: string, chapters: Chapter[], styleId: strin
       if (!repair && /旁白|制作说明|图示缺少|对比缺少|图表缺少|时间线缺少/.test(built.validationError ?? '')) {
         try {
           if (telemetry.summary) telemetry.summary.retries += 1;
-          const [repaired] = await ollamaChapters(title, [chapter], styleId, generationMode, telemetry, true);
+          const [repaired] = await ollamaChapters(title, [chapter], styleId, generationMode, telemetry, config, true);
           scenes.push(repaired);
           continue;
         } catch (error) {
@@ -1381,8 +1398,7 @@ async function ollamaChapters(title: string, chapters: Chapter[], styleId: strin
   return scenes;
 }
 
-async function ollamaPreservedSlideNarrations(title: string, chapters: Chapter[], slideAssets: { name: string; path: string }[], telemetry: OllamaRequestTelemetry = {}): Promise<Scene[]> {
-  const config = readLlmConfig();
+async function ollamaPreservedSlideNarrations(title: string, chapters: Chapter[], slideAssets: { name: string; path: string }[], telemetry: OllamaRequestTelemetry, config: LlmConfig): Promise<Scene[]> {
   const model = config.defaultModel;
   const prompt = buildPreserveNarrationPrompt(title, chapters);
   const messages: LlmMessage[] = [{ role: 'user', content: prompt }];
@@ -1518,8 +1534,8 @@ async function runProject(projectId: string, startAt: ProjectStage, preferLocalA
     // The task centre reads this to show which chapters are done and which are pending.
     await writeFile(resolve(checkpointDir, 'chapters.json'), JSON.stringify(chapters.map((chapter, position) => ({ index: position + 1, title: chapter.title, ...(chapter.page ? { page: chapter.page } : {}) })))).catch(() => {});
     const checkpointPath = resolve(checkpointDir, 'storyboard-checkpoint.json');
-    const localLlm = readLocalLlmConfig();
-    const checkpointKey = createHash('sha256').update(JSON.stringify({ version: preservingSlides ? 2 : 3, chapters, title: project.name, style: project.styleId, stylePack: stylePack ?? null, mode: project.importMode, generationMode, model: localLlm.model, numCtx: localLlm.numCtx, preferLocalAI })).digest('hex');
+    const llmConfig = readLlmConfig();
+    const checkpointKey = storyboardCheckpointKey({ chapters, title: project.name, style: project.styleId, stylePack: stylePack ?? null, mode: project.importMode, generationMode, preservingSlides, preferLocalAI }, llmConfig);
     if (startAt === 'storyboarding') {
       try {
         const cached = JSON.parse(await readFile(checkpointPath, 'utf8'));
@@ -1552,8 +1568,8 @@ async function runProject(projectId: string, startAt: ProjectStage, preferLocalA
       const recovered = await recoverAndCommitStoryboardBatch({
         batch,
         generate: chapterBatch => preservingSlides
-          ? ollamaPreservedSlideNarrations(project.name, chapterBatch, slideAssets, { summary: ollamaSummary, batch: batchIndex + 1, requireModel: preferLocalAI, onFallback: () => { preserveNarrationFallbackUsed = true; ollamaSummary.fallbackScenes += 1; } })
-          : ollamaChapters(project.name, chapterBatch, project.styleId, generationMode, { summary: ollamaSummary, batch: batchIndex + 1, requireModel: preferLocalAI, onFallback: () => { ollamaSummary.fallbackScenes += 1; } }),
+          ? ollamaPreservedSlideNarrations(project.name, chapterBatch, slideAssets, { summary: ollamaSummary, batch: batchIndex + 1, requireModel: preferLocalAI, onFallback: () => { preserveNarrationFallbackUsed = true; ollamaSummary.fallbackScenes += 1; } }, llmConfig)
+          : ollamaChapters(project.name, chapterBatch, project.styleId, generationMode, { summary: ollamaSummary, batch: batchIndex + 1, requireModel: preferLocalAI, onFallback: () => { ollamaSummary.fallbackScenes += 1; } }, llmConfig),
         fallback: chapter => preservingSlides ? preserveFallback(chapter) : generationMode === 'html' ? htmlFallbackScene(chapter) : fallbackChapter(chapter),
         preferLocalAI,
         onFallback: () => { ollamaSummary.fallbackScenes += 1; },

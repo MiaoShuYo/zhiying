@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { readLlmConfig } from '../src/lib/llm/config';
 import {
   buildModelStoryboardScene,
   buildPreserveNarrationPrompt,
@@ -21,6 +23,7 @@ import {
   reusableStoryboardCheckpointScenes,
   regenerateOutputSchema,
   storyboardNumPredict,
+  storyboardCheckpointKey,
   storyboardOutputSchema,
   structuredSceneHtml,
   splitIntoChapters,
@@ -152,6 +155,44 @@ test('PPT preserve checkpoints reuse complete media pages and reject stale or ol
   assert.equal(reusableStoryboardCheckpointScenes(cached, 'changed-key', [2, 4], 'html', true).length, 0);
   assert.equal(reusableStoryboardCheckpointScenes({ ...cached, scenes: [cachedScenes[0], { ...cachedScenes[1], type: 'text', visual: { text: '旧的完整场景缓存' } }] }, 'preserve-key', [2, 4], 'html', true).length, 0);
   assert.equal(reusableStoryboardCheckpointScenes({ ...cached, completedChapters: 1 }, 'preserve-key', [2, 4], 'html', true).length, 0);
+});
+
+test('storyboard checkpoints follow the effective Gateway config in rebuild and preserve modes', () => {
+  const provider = {
+    id: 'primary', type: 'ollama', baseUrl: 'http://localhost:11434',
+    defaultModel: 'first', models: [{ model: 'first' }, { model: 'second' }], numCtx: 4096,
+  };
+  const configFor = (overrides: Partial<typeof provider> = {}, legacyModel = 'legacy') => readLlmConfig({
+    LLM_PROVIDERS: JSON.stringify([{ ...provider, ...overrides }, { ...provider, id: 'unused', baseUrl: 'http://localhost:11436' }]),
+    OLLAMA_MODEL: legacyModel,
+  });
+
+  for (const [generationMode, preservingSlides, version] of [
+    ['standard', false, 3], ['html', false, 4], ['html', true, 2],
+  ] as const) {
+    const chapters = [{ title: '第一页', text: '第一页内容。', page: 1 }];
+    const scene = buildPreservedSlideScene(chapters[0], { narration: '第一页旁白。' }, 'projects/demo/assets/slide-1.png').scene;
+    const scenes = [preservingSlides ? scene : { ...scene, type: 'text', visual: { text: '第一页', html: '<p>第一页</p>' } }];
+    const input = {
+      chapters, title: '演示', style: 'minimal-tech', stylePack: null, mode: preservingSlides ? 'preserve' : 'rebuild',
+      generationMode, preferLocalAI: false,
+    };
+    const key = (config = configFor()) => storyboardCheckpointKey({ ...input, preservingSlides }, config);
+    const reuse = (cachedKey: string, expected: string) =>
+      reusableStoryboardCheckpointScenes({ key: cachedKey, scenes, completedChapters: 1 }, expected, [1], generationMode, preservingSlides);
+    const savedKey = key();
+    assert.equal(reuse(savedKey, key(configFor({}, 'unused-legacy-model'))).length, 1);
+    for (const changes of [
+      { id: 'different' }, { defaultModel: 'second' }, { numCtx: 8192 }, { baseUrl: 'http://localhost:11435' },
+    ]) {
+      assert.deepEqual(reuse(savedKey, key(configFor(changes))), []);
+    }
+    const legacyKey = createHash('sha256').update(JSON.stringify({
+      version, chapters, title: input.title, style: input.style, stylePack: null, mode: input.mode,
+      generationMode, model: 'legacy', numCtx: 4096, preferLocalAI: false,
+    })).digest('hex');
+    assert.deepEqual(reuse(legacyKey, savedKey), []);
+  }
 });
 
 test('table chapters are grouped separately for the narration-only contract', () => {
