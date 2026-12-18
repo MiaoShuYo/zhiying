@@ -188,19 +188,17 @@ export async function replaceBrandKitLogoFiles(options: {
 }
 
 /** Copy an uploaded, managed logo to a duplicate's independent storage locations. */
-export async function copyBrandKitLogo(sourceId: string, destinationId: string, src?: string): Promise<string | null> {
-  const reference = src ? managedBrandLogoReference(src) : null;
-  if (!reference || reference.brandKitId !== sourceId) return null;
-  const source = brandKitLogoPaths(sourceId, reference.extension);
+export async function copyBrandKitLogo(reference: ManagedBrandLogoReference, destinationId: string): Promise<string> {
   const destination = brandKitLogoPaths(destinationId, reference.extension);
   const token = randomUUID();
   const dataTemp = `${destination.dataFile}.${token}.tmp`;
   const publicTemp = `${destination.publicFile}.${token}.tmp`;
   try {
+    const bytes = await readFile(brandKitLogoSourcePath(reference));
     await mkdir(destination.dataDirectory, { recursive: true });
     await mkdir(destination.publicDirectory, { recursive: true });
-    await copyFile(source.dataFile, dataTemp);
-    await copyFile(source.dataFile, publicTemp);
+    await writeFile(dataTemp, bytes, { flag: 'wx' });
+    await writeFile(publicTemp, bytes, { flag: 'wx' });
     await rename(dataTemp, destination.dataFile);
     await rename(publicTemp, destination.publicFile);
     return destination.src;

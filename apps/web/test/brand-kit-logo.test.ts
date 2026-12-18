@@ -4,10 +4,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import sharp from 'sharp';
 import test from 'node:test';
-import { DELETE, GET as getSettings, PATCH as patchBrandKit } from '../src/app/api/settings/brand-kits/route';
+import { DELETE, GET as getSettings, PATCH as patchBrandKit, POST as createBrandKit } from '../src/app/api/settings/brand-kits/route';
 import { POST as uploadLogo } from '../src/app/api/settings/brand-kits/logo/route';
 import { readBrandKits, saveBrandKit } from '../src/lib/brand-kits';
-import { replaceBrandKitLogoFiles } from '../src/lib/brand-kit-logo-files';
+import { copyBrandLogoToProject, replaceBrandKitLogoFiles } from '../src/lib/brand-kit-logo-files';
 
 const snapshot = (name: string) => ({
   name,
@@ -133,6 +133,55 @@ test('Brand Kit Logo upload validation, mirrors, replacement, duplicate and dele
       assert.equal((await uploadLogo(uploadRequest(kit.id, oversizedPngHeader(pngRed), 'logo.png', 'image/png'))).status, 400);
       assert.equal(await exists(join(dataDir, 'logo.svg')), false);
       assert.equal(await exists(join(sandbox, 'outside.png')), false);
+    });
+
+    await t.test('create and update reject Logo sources that cannot be used by the brand library', async () => {
+      const before = await readBrandKits();
+      for (const [src, error] of [
+        ['https://example.com/logo.png', /必须引用已上传/],
+        ['projects/example/assets/logo.png', /必须引用已上传/],
+        [`brand-kits/${kit.id}/logo.png`, /文件缺失/],
+      ] as const) {
+        const created = await createBrandKit(request('POST', { ...snapshot('无效 Logo'), logo: { src } }));
+        assert.equal(created.status, 400);
+        assert.match((await body(created)).error, error);
+        const updated = await patchBrandKit(request('PATCH', { action: 'update', id: kit.id, patch: { logo: { src } } }));
+        assert.equal(updated.status, 400);
+        assert.match((await body(updated)).error, error);
+      }
+      assert.deepEqual(await readBrandKits(), before);
+    });
+
+    await t.test('a duplicate of a cross-kit Logo reference keeps both mirrors and can apply after owner deletion', async () => {
+      const owner = await saveBrandKit(snapshot('Logo 所有者'));
+      const uploaded = await uploadLogo(uploadRequest(owner.id, webp, 'logo.webp', 'image/webp'));
+      assert.equal(uploaded.status, 200);
+      const src = `brand-kits/${owner.id}/logo.webp`;
+      const created = await createBrandKit(request('POST', { ...snapshot('引用 Logo'), logo: { src } }));
+      assert.equal(created.status, 200);
+      assert.equal((await body(created)).brandKit.logo.src, src);
+
+      const referencingKit = await saveBrandKit(snapshot('修改引用'));
+      const updated = await patchBrandKit(request('PATCH', {
+        action: 'update', id: referencingKit.id, patch: { logo: { src, width: 200 } },
+      }));
+      assert.equal(updated.status, 200);
+      assert.equal((await body(updated)).brandKit.logo.src, src);
+
+      const response = await patchBrandKit(request('PATCH', { action: 'duplicate', id: referencingKit.id }));
+      assert.equal(response.status, 200);
+      const duplicate = (await body(response)).brandKit;
+      assert.equal(duplicate.logo.src, `brand-kits/${duplicate.id}/logo.webp`);
+      assert.equal(duplicate.logo.width, 200);
+      const sourcePath = join(sandbox, 'data', 'settings', src);
+      const originalBytes = await readFile(sourcePath);
+      assert.deepEqual(await readFile(join(sandbox, 'data', 'settings', duplicate.logo.src)), originalBytes);
+      assert.deepEqual(await readFile(join(webCwd, 'public', duplicate.logo.src)), originalBytes);
+
+      assert.equal((await DELETE(request('DELETE', undefined, `/api/settings/brand-kits?id=${owner.id}`))).status, 200);
+      assert.equal(await exists(sourcePath), false);
+      const projectSrc = await copyBrandLogoToProject('project-copy', duplicate.logo.src);
+      assert.deepEqual(await readFile(join(sandbox, 'data', projectSrc)), originalBytes);
     });
 
     await t.test('duplicate has an independent Logo and kit deletion cleans persistent and public files', async () => {

@@ -17,7 +17,6 @@ const snapshot = (name: string) => ({
   baseStyleId: 'minimal-tech',
   colors: { bg: '#080d19', fg: '#f3f7ff', muted: '#9aaac2', accent: '#50e3c2', card: '#111b2c', secondary: '#182741' },
   typography: { headingFont: 'Inter', bodyFont: 'Noto Sans' },
-  logo: { src: 'https://example.com/logo.png' },
 });
 
 const request = (method: string, body?: unknown, path = '/api/settings/brand-kits') => new Request(`http://localhost${path}`, {
@@ -108,7 +107,7 @@ test('Brand Kit storage and API CRUD', async t => {
       assert.notEqual(copy.createdAt, second.createdAt);
       assert.notEqual(copy.updatedAt, second.updatedAt);
       assert.equal(copy.isDefault, false);
-      assert.deepEqual(copy.logo, second.logo, 'duplicate retains logo configuration and source path');
+      assert.equal(copy.logo, undefined, 'duplicating a kit without a Logo does not add one');
 
       const collision = await PATCH(request('PATCH', { action: 'duplicate', id: second.id }));
       secondCopy = (await responseBody(collision)).brandKit;
