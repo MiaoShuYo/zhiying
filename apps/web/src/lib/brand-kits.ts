@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import {
   BrandKitSchema,
@@ -12,17 +12,26 @@ import {
   type BrandSnapshot,
 } from '@m2v/schema';
 import { z } from 'zod';
-import { copyBrandKitLogo, managedBrandLogoReference, removeBrandKitLogoFiles, removeStaleBrandKitLogoFiles } from './brand-kit-logo-files';
+import { brandKitLogoSourcePath, copyBrandKitLogo, managedBrandLogoReference, removeBrandKitLogoFiles, removeStaleBrandKitLogoFiles } from './brand-kit-logo-files';
 import { withKeyedLock } from './keyed-mutex';
 
 export const MAX_BRAND_KITS = 30;
 export const BrandKitInputSchema = BrandSnapshotSchema.strict();
+const logoFields = BrandLogoSchema.shape;
+const BrandLogoPatchSchema = z.object({
+  enabled: logoFields.enabled.unwrap(),
+  src: logoFields.src,
+  position: logoFields.position.unwrap(),
+  width: logoFields.width.unwrap(),
+  opacity: logoFields.opacity.unwrap(),
+  margin: logoFields.margin.unwrap(),
+}).partial();
 export const BrandKitPatchSchema = z.object({
   name: BrandSnapshotSchema.shape.name.optional(),
   baseStyleId: StyleIdSchema.optional(),
   colors: BrandPaletteSchema.partial().optional(),
   typography: BrandTypographySchema.partial().optional(),
-  logo: BrandLogoSchema.partial().nullable().optional(),
+  logo: BrandLogoPatchSchema.nullable().optional(),
 }).strict().refine(patch => Object.keys(patch).length > 0, '至少提供一个要更新的字段');
 export type BrandKitPatch = z.infer<typeof BrandKitPatchSchema>;
 
@@ -82,6 +91,22 @@ function parseSnapshot(input: unknown): BrandSnapshot {
   return parsed.data;
 }
 
+function requireManagedLogo(src: string) {
+  const reference = managedBrandLogoReference(src);
+  if (!reference) throw new BrandKitError('品牌库 Logo 必须引用已上传的 PNG、JPG、JPEG 或 WebP 文件');
+  return reference;
+}
+
+async function validateLogoSource(src: string): Promise<string> {
+  const reference = requireManagedLogo(src);
+  const info = await stat(brandKitLogoSourcePath(reference)).catch(error => {
+    if (error.code === 'ENOENT' || error.code === 'ENOTDIR') return null;
+    throw new BrandKitError('无法检查 Brand Kit Logo 文件，请检查文件访问权限', 500);
+  });
+  if (!info?.isFile()) throw new BrandKitError('Brand Kit Logo 文件缺失，请重新上传');
+  return reference.src;
+}
+
 export async function readBrandKits(): Promise<BrandKit[]> {
   let raw: string;
   try {
@@ -139,9 +164,11 @@ export async function saveBrandKit(input: unknown): Promise<BrandKit> {
     if (nameTaken(kits, value.name)) throw new BrandKitError(`已存在名为「${value.name}」的 Brand Kit，请换一个名称`, 409);
     if (kits.length >= MAX_BRAND_KITS) throw new BrandKitError(`Brand Kit 最多保存 ${MAX_BRAND_KITS} 个，请先删除不用的项目`, 409);
 
+    const logo = value.logo ? { ...value.logo, src: await validateLogoSource(value.logo.src) } : undefined;
     const now = new Date().toISOString();
     const created: BrandKit = {
       ...value,
+      ...(logo ? { logo } : {}),
       id: randomUUID(),
       isDefault: kits.length === 0,
       createdAt: now,
@@ -183,6 +210,9 @@ export async function updateBrandKitHoldingLock(id: string, patch: unknown): Pro
     };
     const parsed = BrandKitSchema.safeParse(merged);
     if (!parsed.success) throw new BrandKitError(parsed.error.issues[0]?.message ?? 'Brand Kit 更新内容无效');
+    if (patchLogo && parsed.data.logo) {
+      parsed.data.logo.src = await validateLogoSource(parsed.data.logo.src);
+    }
 
     kits[index] = parsed.data;
     await writeStore(kits);
@@ -202,17 +232,20 @@ export async function updateBrandKit(id: string, patch: unknown): Promise<BrandK
 }
 
 export async function duplicateBrandKit(id: string): Promise<BrandKit> {
-  // The source kit lock keeps its Logo file stable while it is copied.
+  // Keep the selected kit's metadata stable while copying, even if another kit owns the Logo.
   return withBrandKitLock(id, async () => {
     const source = (await readBrandKits()).find(kit => kit.id === id);
     if (!source) throw new BrandKitError('找不到这个 Brand Kit，可能已被删除', 404);
 
     const newId = randomUUID();
-    let copiedLogoSrc: string | null = null;
-    try {
-      copiedLogoSrc = await copyBrandKitLogo(id, newId, source.logo?.src);
-    } catch {
-      throw new BrandKitError('Brand Kit Logo 文件缺失或无法复制，原 Brand Kit 未更改', 500);
+    let copiedLogo: BrandKit['logo'];
+    if (source.logo) {
+      const reference = requireManagedLogo(source.logo.src);
+      try {
+        copiedLogo = { ...source.logo, src: await copyBrandKitLogo(reference, newId) };
+      } catch {
+        throw new BrandKitError('Brand Kit Logo 文件缺失或无法复制，原 Brand Kit 未更改', 500);
+      }
     }
     try {
       return await mutateStore(async () => {
@@ -227,7 +260,7 @@ export async function duplicateBrandKit(id: string): Promise<BrandKit> {
         const now = timestampAfter(current.createdAt, current.updatedAt);
         const copy: BrandKit = {
           ...current,
-          ...(current.logo ? { logo: { ...current.logo, ...(copiedLogoSrc ? { src: copiedLogoSrc } : {}) } } : {}),
+          logo: copiedLogo,
           id: newId,
           name,
           isDefault: false,
@@ -238,7 +271,7 @@ export async function duplicateBrandKit(id: string): Promise<BrandKit> {
         return copy;
       });
     } catch (error) {
-      if (copiedLogoSrc) await removeBrandKitLogoFiles(newId).catch(() => undefined);
+      if (copiedLogo) await removeBrandKitLogoFiles(newId).catch(() => undefined);
       throw error;
     }
   });

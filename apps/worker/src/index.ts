@@ -258,7 +258,7 @@ async function renderJob(jobId: string, projectId: string, lease: Date) {
     // #339: `pausing`/`paused` are cooperative states, not a cancel signal; the safe-point
     // checkpoint below is the only place that stops and waits. Only a lost lease, an explicit
     // cancellation or a terminal state aborts the render here.
-    const cooperative = current && ['running', 'pausing', 'paused', 'cancelling'].includes(current.status);
+    const cooperative = current && ['running', 'pausing', 'paused'].includes(current.status);
     if (!current || current.startedAt?.getTime() !== lease.getTime() || !cooperative) { abort.abort(); cancel(); }
   };
 
@@ -387,10 +387,12 @@ async function renderJob(jobId: string, projectId: string, lease: Date) {
           browser,
           browserExecutable,
           artifactDir: visualQaDir,
+          signal: abort.signal,
           audioWarnings,
           log: (message, details) => log.info(message, details),
         });
       } catch (error) {
+        if (abort.signal.aborted) throw new RenderFailure(stage, 'cancelled', '已取消渲染');
         visualQaFailure = describeError(error);
         await log.warn('视觉 QA 预检未能启动；渲染继续并在报告中记录阻塞', { error: visualQaFailure });
         await mkdir(visualQaDir, { recursive: true }).catch(() => {});

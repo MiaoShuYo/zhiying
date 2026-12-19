@@ -21,7 +21,7 @@ export function buildOllamaChatPayload(input: LlmGenerateInput, provider: LlmPro
   const keepAlive = input.options?.keepAlive ?? provider.keepAlive;
   return {
     model,
-    messages: input.messages,
+    messages: input.messages.map(({ role, content }) => ({ role, content })),
     stream: provider.stream ?? true,
     ...(keepAlive === undefined ? {} : { keep_alive: keepAlive }),
     think: input.options?.think ?? false,

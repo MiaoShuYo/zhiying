@@ -147,11 +147,11 @@ test('chart number-count is frame-driven and reduced motion shows the complete s
   });
   const start = render(scene, 'chart', false, { frame: 0 });
   const middle = render(scene, 'chart', false, { frame: 15 });
-  const end = render(scene, 'chart', false, { frame: 30 });
+  const end = render(scene, 'chart', false, { frame: 29 });
   const reducedStart = render(scene, 'chart', false, { frame: 0, reducedMotion: true });
   const reducedEnd = render(scene, 'chart', false, { frame: 30, reducedMotion: true });
   assert.match(start, />0<\/strong>/);
-  assert.match(middle, />90<\/strong>/);
+  assert.match(middle, />92<\/strong>/);
   assert.match(end, />120<\/strong>/);
   assert.match(reducedStart, />120<\/strong>/);
   assert.equal(reducedStart, reducedEnd, 'reduced motion remains static across frames');

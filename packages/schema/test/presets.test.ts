@@ -23,17 +23,27 @@ test('invalid aspect ratios, empty names and unknown transitions are rejected', 
   assert.throws(() => preset({ name: '   ' }), '空白名称不能保存');
   assert.throws(() => preset({ name: 'x'.repeat(41) }), '名称最长 40 字');
   assert.throws(() => preset({ transition: 'warp' }), '未知转场不能保存');
+  assert.equal(preset({ transition: 'slide' }).transition, 'slide');
   assert.throws(() => preset({ renderPreset: 'high' }));
   assert.throws(() => preset({ subtitles: { fontSize: 12 } }), '字幕字号有下限');
 });
 
 test('presetBoardPatch only carries delivery settings', () => {
-  const patch = presetBoardPatch(preset({ intro: { enabled: true, title: '片头' }, transition: 'fade' }));
+  const patch = presetBoardPatch(preset({ intro: { enabled: true, title: '片头' }, transition: 'slide', transitionDuration: 1.5 }));
   assert.deepEqual(Object.keys(patch).sort(), ['aspectRatio', 'intro', 'outro', 'subtitles', 'transition', 'transitionDuration']);
   assert.equal(patch.aspectRatio, '9:16');
-  assert.equal(patch.transition, 'fade');
+  assert.equal(patch.transition, 'slide');
+  assert.equal(patch.transitionDuration, 1.5);
   assert.equal(patch.intro?.title, '片头');
   assert.equal(patch.outro, undefined);
+});
+
+test('preset preview shows a duration-only transition change using the default duration', () => {
+  const current = preset({ transition: 'crossfade' });
+  const target = preset({ transition: 'crossfade', transitionDuration: 2.5 });
+  const row = presetChanges(presetBoardPatch(current), target).find(change => change.key === 'transition');
+  assert.deepEqual(row, { key: 'transition', label: '转场', current: 'crossfade · 0.5 秒', next: 'crossfade · 2.5 秒', changed: true });
+  assert.equal(presetChanges(presetBoardPatch(current), preset({ transition: 'crossfade', transitionDuration: .5 })).find(change => change.key === 'transition')?.changed, false);
 });
 
 test('applying a preset keeps the storyboard content untouched', () => {

@@ -76,6 +76,9 @@ async function main() {
     assert.equal(duplicateName.status, 409, '重名创建被拒绝');
     assert.match((await json(duplicateName)).error, /已存在名为/);
 
+    const png = await sharp({ create: { width: 4, height: 3, channels: 4, background: '#ef4444' } }).png().toBuffer();
+    assert.equal((await uploadLogo(uploadRequest(kitA.id, png))).status, 200, '先上传 Logo，再编辑其配置');
+
     // ── 2. 编辑颜色/字体/logo config（部分嵌套更新）──────────────────────
     const updated = await PATCH(request('PATCH', {
       id: kitA.id,
@@ -99,12 +102,11 @@ async function main() {
     assert.equal(edited.logo.enabled, false);
 
     // ── 3. 上传 Logo：双镜像写入 + 品牌库引用 ────────────────────────────
-    const png = await sharp({ create: { width: 4, height: 3, channels: 4, background: '#ef4444' } }).png().toBuffer();
     const uploadResponse = await uploadLogo(uploadRequest(kitA.id, png));
     assert.equal(uploadResponse.status, 200, await uploadResponse.clone().text());
     const uploaded = (await json(uploadResponse)).brandKit;
     assert.equal(uploaded.logo.src, `brand-kits/${kitA.id}/logo.png`);
-    assert.equal(uploaded.logo.enabled, false, '上传 Logo 不擅自改变 enabled/其它字段');
+    assert.deepEqual(uploaded.logo, edited.logo, '上传 Logo 不擅自改变 enabled/其它字段');
     assert.ok(await exists(join(sandbox, 'data/settings/brand-kits', kitA.id, 'logo.png')), 'data 目录写入 Logo');
     assert.ok(await exists(join(sandbox, 'apps/web/public/brand-kits', kitA.id, 'logo.png')), 'public 目录写入 Logo');
     assert.deepEqual(await readFile(join(sandbox, 'data/settings/brand-kits', kitA.id, 'logo.png')), await readFile(join(sandbox, 'apps/web/public/brand-kits', kitA.id, 'logo.png')));

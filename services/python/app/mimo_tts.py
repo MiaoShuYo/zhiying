@@ -22,7 +22,7 @@ import time
 import wave
 from pathlib import Path
 from urllib.error import HTTPError, URLError
-from urllib.request import ProxyHandler, Request, build_opener
+from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 DEFAULT_BASE_URL = 'https://api.xiaomimimo.com/v1'
 MODEL = 'mimo-v2.5-tts-voiceclone'
@@ -32,6 +32,11 @@ DEFAULT_TIMEOUT_SECONDS = 600
 MAX_RETRIES = 2
 RETRY_BACKOFF_SECONDS = (0.5, 1.5)
 _RETRYABLE_STATUS = {429, 500, 502, 503, 504}
+
+
+class _NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
 
 logger = logging.getLogger(__name__)
 
@@ -186,7 +191,7 @@ def synthesize(
         ],
         'audio': {'format': 'wav', 'voice': voice_uri},
     }
-    client = opener or build_opener()
+    client = opener or build_opener(_NoRedirect())
     attempt = 0
     while True:
         try:

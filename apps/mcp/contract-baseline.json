@@ -1,6 +1,6 @@
 {
   "schema": "zhiying.mcp.contract/1",
-  "contractVersion": "3.2.0",
+  "contractVersion": "4.0.0",
   "generatedBy": "apps/mcp/scripts/generate-contract-baseline.ts",
   "note": "破坏性变更必须先升 CONTRACT_VERSION 并在 CHANGELOG.md 写迁移说明，再重新生成本文件。",
   "tools": [

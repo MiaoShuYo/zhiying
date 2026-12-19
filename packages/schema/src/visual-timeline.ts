@@ -4,8 +4,7 @@ import type { VisualBeatTimingDiagnostic } from './visual-density';
 
 export type VisualBeatFrame = { id: string; startFrame: number; endFrame: number; targetIds: string[]; label?: string; narrationText: string };
 type FrameWindow = { start: number; end: number };
-type WordTiming = { text: string; start: number; end: number };
-type CaptionCue = { text: string; start: number; end: number };
+type TimedText = { text: string; start: number; end: number };
 
 export const MIN_FALLBACK_BEAT_DWELL_SECONDS = 1.25;
 
@@ -13,66 +12,80 @@ function normalized(value: string): string {
   return value.normalize('NFKC').replace(/[\s\p{P}\p{S}]/gu, '').toLowerCase();
 }
 
-function wordWindow(text: string, words: WordTiming[], fps: number): FrameWindow | null {
-  const target = normalized(text);
-  if (!target) return null;
+export function effectiveVisualBeats(scene: Pick<Scene, 'visualBeats' | 'visualPlan'>): VisualBeat[] {
+  return scene.visualBeats?.length ? scene.visualBeats : scene.visualPlan?.beats ?? [];
+}
+
+function alignTimedText(texts: readonly string[], entries: TimedText[], fps: number): (FrameWindow | null)[] {
   let joined = '';
   const ranges: { from: number; to: number; start: number; end: number }[] = [];
-  for (const word of words) {
-    if (!word || !Number.isFinite(word.start) || !Number.isFinite(word.end) || word.end <= word.start || word.start < 0) continue;
-    const chunk = normalized(word.text);
+  for (const entry of entries) {
+    if (!entry || !Number.isFinite(entry.start) || !Number.isFinite(entry.end) || entry.end <= entry.start || entry.start < 0) continue;
+    const chunk = normalized(entry.text);
     if (!chunk) continue;
-    ranges.push({ from: joined.length, to: joined.length + chunk.length - 1, start: word.start, end: word.end });
+    ranges.push({ from: joined.length, to: joined.length + chunk.length, start: entry.start, end: entry.end });
     joined += chunk;
   }
-  const offset = joined.indexOf(target);
-  if (offset < 0) return null;
-  const lastPosition = offset + target.length - 1;
-  const first = ranges.find(range => range.from <= offset && offset <= range.to);
-  const last = [...ranges].reverse().find(range => range.from <= lastPosition && lastPosition <= range.to);
-  if (!first || !last) return null;
-  const window = { start: Math.round(first.start * fps), end: Math.round(last.end * fps) };
-  return window.end > window.start ? window : null;
-}
-
-function cueWindow(text: string, cues: CaptionCue[], fps: number): FrameWindow | null {
-  const target = normalized(text);
-  if (!target) return null;
-  const matching = cues.map(cue => {
-    const value = normalized(cue.text);
-    return Boolean(value) && (value.includes(target) || target.includes(value));
+  let cursor = 0;
+  return texts.map(text => {
+    const target = normalized(text);
+    if (!target) return null;
+    const offset = joined.indexOf(target, cursor);
+    if (offset < 0) return null;
+    const endOffset = offset + target.length;
+    const first = ranges.find(range => range.from <= offset && offset < range.to);
+    const last = ranges.find(range => range.from < endOffset && endOffset <= range.to);
+    if (!first || !last) return null;
+    cursor = endOffset;
+    const start = Math.round(first.start * fps);
+    return { start, end: Math.max(start + 1, Math.round(last.end * fps)) };
   });
-  const firstIndex = matching.indexOf(true);
-  if (firstIndex < 0) return null;
-  let lastIndex = firstIndex;
-  while (lastIndex + 1 < cues.length && matching[lastIndex + 1]) lastIndex += 1;
-  const first = cues[firstIndex];
-  const last = cues[lastIndex];
-  if (!Number.isFinite(first?.start) || !Number.isFinite(last?.end) || last.end <= first.start) return null;
-  return { start: Math.round(Math.max(0, first.start) * fps), end: Math.round(last.end * fps) };
 }
 
-/** True when a full narration group maps to a word or subtitle interval. */
+function alignNarration(scene: Scene, texts: readonly string[], fps: number) {
+  const words = alignTimedText(texts, scene.wordTimings ?? [], fps);
+  const cues = alignTimedText(texts, scene.subtitleCues ?? [], fps);
+  const spoken = texts.map(text => Boolean(normalized(text)));
+  const coversAll = (matches: (FrameWindow | null)[]) => spoken.some(Boolean)
+    && spoken.every((hasText, index) => !hasText || matches[index]);
+  if (coversAll(words)) return { source: 'wordTimings' as const, windows: words };
+  if (coversAll(cues)) return { source: 'subtitleCues' as const, windows: cues };
+
+  let previousStart = 0;
+  const windows = texts.map((_, index) => {
+    const window = [words[index], cues[index]].find(candidate => candidate && candidate.start >= previousStart) ?? null;
+    if (window) previousStart = window.start;
+    return window;
+  });
+  return { source: windows.some(Boolean) ? 'mixed' as const : 'uniform-fallback' as const, windows };
+}
+
+/** True only when every narration group has a complete match in order. */
+export function hasVisualBeatTimingForGroups(scene: Scene, texts: readonly string[]): boolean {
+  return texts.length > 0 && alignNarration(scene, texts, 30).windows.every(Boolean);
+}
+
 export function hasVisualBeatTimingForText(scene: Scene, text: string): boolean {
-  const words = Array.isArray(scene.wordTimings) ? scene.wordTimings as WordTiming[] : [];
-  const cues = Array.isArray(scene.subtitleCues) ? scene.subtitleCues as CaptionCue[] : [];
-  return wordWindow(text, words, 30) !== null || cueWindow(text, cues, 30) !== null;
+  return hasVisualBeatTimingForGroups(scene, [text]);
+}
+
+export function autoExtendedOriginalDuration(scene: Scene): number | undefined {
+  const previous = scene.visualBeatTimingDiagnostic;
+  return previous?.fallbackDurationExtended && scene.duration === previous.effectiveDurationSeconds
+    ? previous.originalDurationSeconds : undefined;
 }
 
 function resolveWindows(beats: VisualBeat[], durationFrames: number, scene: Scene, fps: number): FrameWindow[] {
-  const words = Array.isArray(scene.wordTimings) ? scene.wordTimings as WordTiming[] : [];
-  const cues = Array.isArray(scene.subtitleCues) ? scene.subtitleCues as CaptionCue[] : [];
-  const windows = beats.map((beat, index) => {
-    if (beat.narrationText.trim()) {
-      const aligned = wordWindow(beat.narrationText, words, fps) ?? cueWindow(beat.narrationText, cues, fps);
-      if (aligned) return aligned;
-    }
+  const { windows: alignedWindows } = alignNarration(scene, beats.map(beat => beat.narrationText), fps);
+  const windows = beats.map((_, index) => {
+    const aligned = alignedWindows[index];
+    if (aligned) return aligned;
     return { start: Math.round(durationFrames * index / beats.length), end: Math.round(durationFrames * (index + 1) / beats.length) };
   });
   let cursor = 0;
   return windows.map((window, index) => {
-    const start = Math.min(Math.max(cursor, window.start, 0), Math.max(0, durationFrames - 1));
-    const reserve = Math.max(start + 1, durationFrames - (beats.length - 1 - index));
+    const reserve = durationFrames - (beats.length - 1 - index);
+    const start = Math.min(Math.max(cursor, window.start, 0), reserve - 1);
     const end = index === beats.length - 1 ? durationFrames : Math.min(Math.max(start + 1, window.end), reserve);
     cursor = end;
     return { start, end };
@@ -85,21 +98,11 @@ function resolveWindows(beats: VisualBeat[], durationFrames: number, scene: Scen
  * word/caption windows always keep their original times.
  */
 export function getVisualBeatTimingDiagnostic(scene: Scene, originalDurationOverride?: number): VisualBeatTimingDiagnostic {
-  const beats = (scene.visualBeats?.length ? scene.visualBeats : scene.visualPlan?.beats ?? []) as VisualBeat[];
-  const spokenBeats = beats.filter(beat => beat.narrationText.trim());
-  const words = Array.isArray(scene.wordTimings) ? scene.wordTimings as WordTiming[] : [];
-  const cues = Array.isArray(scene.subtitleCues) ? scene.subtitleCues as CaptionCue[] : [];
-  const wordMatches = spokenBeats.map(beat => wordWindow(beat.narrationText, words, 30) !== null);
-  const cueMatches = spokenBeats.map(beat => cueWindow(beat.narrationText, cues, 30) !== null);
-  const all = (matches: boolean[]) => matches.length > 0 && matches.every(Boolean);
-  const any = (matches: boolean[]) => matches.some(Boolean);
-  const source: VisualBeatTimingDiagnostic['source'] = all(wordMatches) ? 'wordTimings'
-    : all(cueMatches) ? 'subtitleCues'
-      : any(wordMatches) || any(cueMatches) ? 'mixed' : 'uniform-fallback';
-  const previous = scene.visualBeatTimingDiagnostic;
+  const beats = effectiveVisualBeats(scene);
+  const { source } = alignNarration(scene, beats.map(beat => beat.narrationText), 30);
   const originalDurationSeconds = Math.max(
     3,
-    originalDurationOverride ?? (previous?.fallbackDurationExtended ? previous.originalDurationSeconds : scene.duration ?? 6),
+    originalDurationOverride ?? autoExtendedOriginalDuration(scene) ?? scene.duration ?? 6,
     scene.audioDuration ?? 0,
   );
   const effectiveDurationSeconds = source === 'uniform-fallback'
@@ -118,13 +121,15 @@ export function getVisualBeatTimingDiagnostic(scene: Scene, originalDurationOver
 
 /** Pure semantic beat → word/caption timing → Remotion frame conversion. */
 export function resolveVisualBeatTimeline(scene: Scene, fpsInput = 30): VisualBeatFrame[] {
-  const beats = (scene.visualBeats?.length ? scene.visualBeats : scene.visualPlan?.beats ?? []) as VisualBeat[];
+  const beats = effectiveVisualBeats(scene);
   if (!beats.length) return [];
   const fps = Number.isFinite(fpsInput) && fpsInput > 0 ? fpsInput : 30;
   const seconds = getVisualBeatTimingDiagnostic(scene).effectiveDurationSeconds;
   const durationFrames = Math.max(1, Math.round((Number.isFinite(seconds) ? seconds : 6) * fps));
-  const windows = resolveWindows(beats, durationFrames, scene, fps);
-  return beats.map((beat, index) => ({
+  // If there are fewer frames than beats, keep the earliest stages instead of emitting overlapping windows.
+  const visibleBeats = beats.slice(0, durationFrames);
+  const windows = resolveWindows(visibleBeats, durationFrames, scene, fps);
+  return visibleBeats.map((beat, index) => ({
     id: beat.id,
     startFrame: windows[index].start,
     endFrame: windows[index].end,

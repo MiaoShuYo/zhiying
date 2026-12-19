@@ -11,6 +11,11 @@
 
 ---
 
+## 4.0.0 — 敏感操作改由操作者审批
+
+- **迁移**：收到 `confirmationRequired` 后，请让操作者在知影页面核对影响范围并执行；MCP 不再签发或回传可执行令牌，不会自动重试 Web 确认挑战。MiMo 设置更新和连接测试同样在知影设置页面操作。
+- 工具名称和参数保留以便升级，普通读取和不需要确认的操作不变。
+
 ## 3.2.0 — V1.9.4 #370 计划执行工具（新增，向后兼容）
 
 - **新增**：`zhiying_dryrun_execute`（POST /api/plan/dryrun/execute）——原样回传预览计划，服务端执行前同源重算指纹（`plan_stale`/`plan_expired`/`plan_has_errors`/`already_executed` 四类 409 拒绝），按 workflow 分发 auto-video/batch/template-apply/review-resume。

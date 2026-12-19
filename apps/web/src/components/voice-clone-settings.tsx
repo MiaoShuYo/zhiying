@@ -36,7 +36,7 @@ export function VoiceCloneSettings() {
       const body: Record<string, unknown> = { defaultProvider: settings.defaultProvider, baseUrl: settings.baseUrl };
       if (keyAction === 'clear') body.apiKey = null;
       else if (keyAction === 'replace') body.apiKey = apiKeyDraft.trim();
-      const response = await confirmFetch('/api/settings/mimo-tts', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+      const response = await confirmFetch('/api/settings/mimo-tts', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }, message => window.confirm(message));
       const result = await response.json();
       if (!response.ok) throw new Error(result.error ?? '保存语音克隆设置失败');
       setSettings(result);
@@ -52,8 +52,9 @@ export function VoiceCloneSettings() {
   async function testConnection() {
     setTesting(true); setError(''); setMessage(''); setTest(null);
     try {
-      const response = await fetch('/api/settings/mimo-tts/test', { method: 'POST' });
+      const response = await confirmFetch('/api/settings/mimo-tts/test', { method: 'POST' }, message => window.confirm(message));
       const result = await response.json() as TestResult;
+      if (response.status === 409) { setTest({ ok: false, type: 'config', message: '未确认发送凭据，未执行连接测试' }); return; }
       setTest(result ?? { ok: false, type: 'server', message: '连接测试无响应' });
     } catch (cause) {
       setTest({ ok: false, type: 'network', message: cause instanceof Error ? cause.message : '连接测试失败' });

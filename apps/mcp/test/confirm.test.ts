@@ -20,15 +20,13 @@ async function call(name: string, args: Record<string, unknown>, respond?: Param
   return { result, recorder };
 }
 
-/** Two-step flow: refuse to obtain a token, then repeat with it. */
+/** Seed a token through trusted test setup, not through MCP. */
 async function confirmThen(name: string, args: Record<string, unknown>, respond?: Parameters<typeof recordingFetch>[0]) {
-  const first = await call(name, args, respond);
-  assert.equal(first.result.ok, false, `第一步应被拒绝：${JSON.stringify(first.result)}`);
-  const details = (first.result as { error: { details?: { confirmationToken?: string } } }).error.details;
-  const token = details?.confirmationToken;
-  assert.ok(token && typeof token === 'string', '拒绝时必须签发 confirmationToken');
-  const second = await call(name, { ...args, confirm: token }, respond);
-  return { token, ...second };
+  const recorder = recordingFetch(respond);
+  const ctx = context(recorder, TOKEN, 5_000, undefined, DESTRUCTIVE);
+  const token = ctx.confirmation.issue(name, args).token;
+  const result = await callTool(ctx, GUARD, TOKEN, name, { ...args, confirm: token });
+  return { token, result, recorder };
 }
 
 test('confirm: true 不再放行——只认服务端签发的令牌（#368）', async () => {
@@ -36,9 +34,17 @@ test('confirm: true 不再放行——只认服务端签发的令牌（#368）',
   assert.equal(result.ok, false, '裸 true 必须被拒绝，否则注入文本可自行授权');
   assert.ok(!result.ok && result.error.code === 'confirmationRequired');
   const details = result.error.details as { confirmationToken?: string; reason?: string };
-  assert.ok(details.confirmationToken, '拒绝时要给出可用的令牌，否则合法流程无法完成');
-  assert.match((result as { error: { message: string } }).error.message, /不再放行/);
+  assert.equal(details.confirmationToken, undefined);
+  assert.match(result.error.message, /知影页面/);
   assert.ok(!recorder.calls.some(call_ => call_.method === 'DELETE'), '不得执行删除');
+});
+
+test('MiMo settings changes and credential tests require the operator UI', async () => {
+  for (const name of ['zhiying_mimo_settings_update', 'zhiying_mimo_connection_test']) {
+    const { result, recorder } = await call(name, {});
+    assert.ok(!result.ok && result.error.code === 'confirmationRequired');
+    assert.equal(recorder.calls.length, 0);
+  }
 });
 
 test('confirmationRequired 返回影响面预览，且结构符合契约', () => {
@@ -49,7 +55,7 @@ test('confirmationRequired 返回影响面预览，且结构符合契约', () =>
   assert.equal(result.ok, false);
   assert.ok(!result.ok);
   assert.equal(result.error.code, 'confirmationRequired');
-  assert.match(result.error.message, /破坏性操作/);
+  assert.match(result.error.message, /敏感操作/);
   assert.match(result.error.message, /将永久删除项目「测试」/, '消息里要带影响面摘要');
   const details = result.error.details as { tool: string; requiredArgument: string; impact: { summary: string; affected: string[] } };
   assert.equal(details.tool, 'zhiying_project_delete');

@@ -37,7 +37,11 @@ export type LlmConfig = {
 
 export type LlmModelRef = { providerId: string; model: string };
 
-export type LlmMessage = { role: 'system' | 'user' | 'assistant'; content: string };
+export type LlmMessage = {
+  role: 'system' | 'user' | 'assistant';
+  content: string;
+  provenance?: { trust: import('../content-trust').TrustLevel; source?: import('../content-trust').ContentSource };
+};
 
 export type LlmRuntimeOptions = { keepAlive?: string; numCtx?: number; think?: boolean };
 

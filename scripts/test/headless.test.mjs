@@ -94,7 +94,10 @@ test('#346 端口冲突：web 端口被外部占用时 fail fast 并报 PID 与�
 });
 
 test('#346 共存：已有健康实例时 attach 返回，不拉起任何进程', async () => {
-  const opts = parseOptions([], {}, tempRepo());
+  const repo = tempRepo();
+  const existing = parseOptions([], {}, repo);
+  const opts = parseOptions([], { ZHIYING_HEADLESS_OWNER: '4db08a04-421a-40aa-bb1f-d18c88618b60' }, repo);
+  assert.notEqual(opts.pidFile, existing.pidFile);
   let spawnCount = 0;
   const result = await startHeadless(opts, {
     ...silent,
@@ -108,6 +111,12 @@ test('#346 共存：已有健康实例时 attach 返回，不拉起任何进程'
   assert.equal(result.status, 'attached');
   assert.equal(result.health.version, '0.1.0');
   assert.equal(spawnCount, 0);
+  await stopHeadless(opts, {
+    ...silent,
+    fileExists: path => path === existing.pidFile,
+    readPidFile: () => assert.fail('must not read an unowned PID file'),
+    killTree: () => assert.fail('must not stop an attached instance'),
+  });
 });
 
 test('#346 pid 生命周期：启动写入 pid 文件（含子进程清单），停止后清理进程与文件', async () => {

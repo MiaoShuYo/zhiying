@@ -53,13 +53,26 @@ test('没有声音或没有场景时给出可用的默认值', () => {
 });
 
 test('方案→分镜的补丁只碰项目级设置，场景级设置单独给出', () => {
-  const template = fromProject({ aspectRatio: '9:16', bgmVolume: 0.4, transition: 'fade', renderPreset: 'draft' });
+  const template = fromProject({ aspectRatio: '9:16', bgmVolume: 0.4, transition: 'crossfade', transitionDuration: 2.5, stylePack: 'clean-data', renderPreset: 'draft' });
   const patch = templateBoardPatch(template);
   assert.deepEqual(Object.keys(patch).sort(), ['aspectRatio', 'bgmFadeIn', 'bgmFadeOut', 'bgmVolume', 'intro', 'outro', 'stylePack', 'subtitles', 'transition', 'transitionDuration']);
   assert.equal(patch.aspectRatio, '9:16');
   assert.equal(patch.bgmVolume, 0.4);
-  assert.equal(patch.transition, 'fade');
+  assert.equal(patch.transition, 'crossfade');
+  const applied = StoryboardSchema.parse({ ...board, ...patch });
+  assert.equal(applied.transitionDuration, 2.5);
+  assert.equal(applied.stylePack, 'clean-data');
+  assert.equal(applied.styleId, board.styleId);
+  assert.equal(applied.title, board.title);
+  assert.deepEqual(applied.scenes, board.scenes);
   assert.deepEqual(templateScenePatch(template), { speechSpeed: 1.2, sentencePause: 0.2, sceneGap: 0.5 });
+});
+
+test('制作方案预览显示转场时长的实际前后值', () => {
+  const current = StoryboardSchema.parse({ ...uniform, transition: 'crossfade' });
+  const target = uniformTemplate({ transition: 'crossfade', transitionDuration: 2.5 });
+  const row = templateChanges(current, 'voice-1', target).rows.find(change => change.key === 'transition');
+  assert.deepEqual(row, { key: 'transition', label: '转场', scope: 'project', current: 'crossfade · 0.5 秒', next: 'crossfade · 2.5 秒', changed: true });
 });
 
 test('保存下来的方案原样应用时没有一项变化', () => {

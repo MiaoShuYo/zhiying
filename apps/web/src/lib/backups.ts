@@ -210,12 +210,16 @@ export async function snapshotResponse(projectId: string, snapshotId: string) {
   async function* content() { yield prefix; yield raw; for (const file of manifest.files) { for await (const chunk of createReadStream(inside(join(directory, 'files'), file.path))) yield chunk; } }
   return new Response(Readable.toWeb(Readable.from(content())) as ReadableStream, { headers: { 'content-type': 'application/octet-stream', 'content-disposition': `attachment; filename="project-${projectId}.m2v"` } });
 }
-export async function importBackup(request: Request) {
+export async function importBackup<T = never>(request: Request, approve?: (sha256: string) => T | undefined): Promise<string | T> {
   if (!request.body) throw new RestoreError('read', '备份文件为空');
   const staging = join(root, `.import-${randomUUID()}`); await mkdir(staging, { recursive: true });
   const archive = join(staging, 'upload.m2v');
   try {
     await pipeline(Readable.fromWeb(request.body as import('node:stream/web').ReadableStream), createWriteStream(archive));
+    if (approve) {
+      const refusal = approve(await digest(archive));
+      if (refusal !== undefined) return refusal;
+    }
     const handle = await open(archive, 'r');
     try {
       const prefix = Buffer.alloc(12); await handle.read(prefix, 0, 12, 0);

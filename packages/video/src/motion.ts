@@ -16,16 +16,26 @@ function ease(value: number, preset: MotionAction['easingPreset']): number {
   }
 }
 
-function actionWindow(action: MotionAction, scene: Scene, fps: number, frames: ReturnType<typeof resolveVisualBeatTimeline>) {
+function actionWindow(action: MotionAction, fps: number, frames: ReturnType<typeof resolveVisualBeatTimeline>) {
   const beat = frames.find(window => window.id === action.beatRef);
   if (!beat) return null;
   const next = frames.find(window => window.startFrame > beat.startFrame);
   const duration = action.durationPolicy === 'fixed'
-    ? Math.min(action.durationFrames ?? Math.round(fps * .4), Math.max(1, Math.round((scene.audioDuration ?? scene.duration ?? 6) * fps)))
+    ? Math.max(1, action.durationFrames ?? Math.round(fps * .4))
     : action.durationPolicy === 'until-next'
       ? Math.max(1, (next?.startFrame ?? beat.endFrame) - beat.startFrame)
       : Math.max(1, beat.endFrame - beat.startFrame);
-  return { start: beat.startFrame, end: beat.startFrame + duration };
+  const end = Math.min(beat.startFrame + duration, frames.at(-1)!.endFrame);
+  const delay = action.action === 'stagger' ? action.parameters.delayFrames
+    : action.action === 'reveal' ? action.parameters.staggerFrames : 0;
+  const start = beat.startFrame + delay;
+  return { start, end: Math.max(start + 1, end) };
+}
+
+function actionProgress(frame: number, window: { start: number; end: number }): number {
+  if (frame < window.start) return 0;
+  if (frame >= window.end - 1) return 1;
+  return (frame - window.start) / (window.end - 1 - window.start);
 }
 
 function beatFocusStyle(targetId: string, frames: ReturnType<typeof resolveVisualBeatTimeline>, frame: number): CSSProperties {
@@ -37,21 +47,8 @@ function beatFocusStyle(targetId: string, frames: ReturnType<typeof resolveVisua
   return active ? { opacity: 1 } : { opacity: .52 };
 }
 
-/** Frame-pure mapping from whitelisted action data to CSS primitives. */
-function motionStyleForTargetUnsafe(input: { targetId: string; scene: Scene; frame: number; fps: number; reducedMotion?: boolean }): CSSProperties {
-  const { targetId, scene, frame, fps } = input;
-  const frames = resolveVisualBeatTimeline(scene, fps);
-  const actions = (scene.visualPlan?.motionPresets ?? []).filter(action => action.targetId === targetId);
-  const action = actions[actions.length - 1];
-  if (input.reducedMotion) {
-    if (action?.reducedMotionFallback === 'fade') return { opacity: 1 };
-    if (action?.reducedMotionFallback === 'highlight') return { outline: '2px solid currentColor', outlineOffset: 4 };
-    return {};
-  }
-  if (!action) return beatFocusStyle(targetId, frames, frame);
-  const window = actionWindow(action, scene, fps, frames);
-  if (!window) return {};
-  const raw = clamp01((frame - window.start) / Math.max(1, window.end - window.start));
+function actionStyle(action: MotionAction, frame: number, window: { start: number; end: number }, frames: ReturnType<typeof resolveVisualBeatTimeline>): CSSProperties {
+  const raw = actionProgress(frame, window);
   const progress = ease(raw, action.easingPreset);
   switch (action.action) {
     case 'reveal': {
@@ -60,10 +57,15 @@ function motionStyleForTargetUnsafe(input: { targetId: string; scene: Scene; fra
       const translate = direction === 'up' ? `translateY(${distance}px)` : direction === 'down' ? `translateY(${-distance}px)` : direction === 'left' ? `translateX(${distance}px)` : direction === 'right' ? `translateX(${-distance}px)` : `scale(${.96 + progress * .04})`;
       return { opacity: progress, transform: translate };
     }
-    case 'stagger': return { opacity: clamp01((frame - window.start + action.parameters.delayFrames) / Math.max(1, window.end - window.start)) };
-    case 'focus-dim': return raw >= 1
-      ? beatFocusStyle(targetId, frames, frame)
-      : { opacity: .12 + .88 * progress };
+    case 'stagger': return { opacity: progress };
+    case 'focus-dim': {
+      const dim = action.parameters.dimOpacity;
+      if (frame >= window.end) {
+        const focused = frames.some(beat => beat.targetIds.includes(action.targetId) && frame >= beat.startFrame && frame < beat.endFrame);
+        return { opacity: focused ? 1 : dim };
+      }
+      return { opacity: dim + (1 - dim) * progress };
+    }
     case 'highlight': return { filter: `brightness(${1 + progress * action.parameters.strength * .35})`, transform: `scale(${1 + progress * .025})`, boxShadow: `0 0 ${Math.round(progress * 30)}px currentColor` };
     case 'number-count': return {};
     case 'bar-grow': return { transform: `scaleY(${action.parameters.startPercent / 100 + (1 - action.parameters.startPercent / 100) * progress})`, transformOrigin: 'bottom' };
@@ -79,6 +81,39 @@ function motionStyleForTargetUnsafe(input: { targetId: string; scene: Scene; fra
   }
 }
 
+/** Frame-pure mapping from whitelisted actions in beat order to CSS primitives. */
+function motionStyleForTargetUnsafe(input: { targetId: string; scene: Scene; frame: number; fps: number; reducedMotion?: boolean }): CSSProperties {
+  const { targetId, scene, frame, fps } = input;
+  const presets = (scene.visualPlan?.motionPresets ?? []).filter(action => action.targetId === targetId);
+  const frames = resolveVisualBeatTimeline(scene, fps);
+  const actions = presets.flatMap(action => {
+    const window = actionWindow(action, fps, frames);
+    return window ? [{ action, window }] : [];
+  }).sort((a, b) => a.window.start - b.window.start);
+  if (input.reducedMotion) {
+    const fallback = actions.at(-1)?.action.reducedMotionFallback;
+    if (fallback === 'fade') return { opacity: 1 };
+    if (fallback === 'highlight') return { outline: '2px solid currentColor', outlineOffset: 4 };
+    return {};
+  }
+  if (!actions.length) return beatFocusStyle(targetId, frames, frame);
+
+  const active = actions.filter(({ window }) => frame >= window.start);
+  if (!active.length) active.push(actions[0]);
+  const latestByKind = new Map<MotionAction['action'], typeof actions[number]>();
+  for (const item of active) {
+    latestByKind.delete(item.action.action);
+    latestByKind.set(item.action.action, item);
+  }
+  const style: CSSProperties = {};
+  for (const { action, window } of latestByKind.values()) {
+    const next = actionStyle(action, frame, window, frames);
+    if (style.transform && next.transform) next.transform = `${style.transform} ${next.transform}`;
+    Object.assign(style, next);
+  }
+  return style;
+}
+
 /** Animation calculation failures keep the complete target visible in its static state. */
 export function motionStyleForTarget(input: { targetId: string; scene: Scene; frame: number; fps: number; reducedMotion?: boolean }): CSSProperties {
   try {
@@ -91,14 +126,19 @@ export function motionStyleForTarget(input: { targetId: string; scene: Scene; fr
 export function animatedNumberValue(input: { targetId: string; value: number; scene: Scene; frame: number; fps: number; reducedMotion?: boolean }): string {
   const staticValue = input.value.toLocaleString();
   try {
-    const action = input.scene.visualPlan?.motionPresets.find(
+    const actions = input.scene.visualPlan?.motionPresets.filter(
       (item): item is Extract<MotionAction, { action: 'number-count' }> => item.targetId === input.targetId && item.action === 'number-count',
     );
-    if (!action || input.reducedMotion) return staticValue;
+    if (!actions?.length || input.reducedMotion) return staticValue;
     const frames = resolveVisualBeatTimeline(input.scene, input.fps);
-    const window = actionWindow(action, input.scene, input.fps, frames);
-    if (!window) return staticValue;
-    const progress = ease((input.frame - window.start) / Math.max(1, window.end - window.start), action.easingPreset);
+    const scheduled = actions.flatMap(action => {
+      const window = actionWindow(action, input.fps, frames);
+      return window ? [{ action, window }] : [];
+    }).sort((a, b) => a.window.start - b.window.start);
+    const current = scheduled.filter(({ window }) => input.frame >= window.start).at(-1) ?? scheduled[0];
+    if (!current) return staticValue;
+    const { action, window } = current;
+    const progress = ease(actionProgress(input.frame, window), action.easingPreset);
     const decimals = action.parameters.decimals;
     return (input.value * progress).toLocaleString(undefined, { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
   } catch {

@@ -7,6 +7,7 @@
  */
 
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
+import { randomBytes } from 'node:crypto';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 
@@ -36,11 +37,9 @@ export type CreateServerOptions = {
 
 export function createServer(options: CreateServerOptions): Server {
   const { config, fetchImpl } = options;
-  // The confirmation HMAC key is the MCP access token: clients hold that value but
-  // cannot produce a valid signature for a token they mint themselves.
   const context: ToolContext = {
     api: new ApiClient(config.apiBase, config.timeoutMs, config.token, fetchImpl),
-    confirmation: new ConfirmationGate(config.token),
+    confirmation: new ConfirmationGate(randomBytes(32).toString('hex')),
     tokens: tokenRegistry,
   };
   // #338: keeps one-shot runs moving between client calls; `.unref()`ed so it can
@@ -55,8 +54,7 @@ export function createServer(options: CreateServerOptions): Server {
       capabilities: { tools: {} },
       instructions:
         '知影本地 AI 知识视频工作室的 MCP 工具集。所有工具都会调用本机 Web 服务的现有 REST API，行为与页面操作完全一致。' +
-        '破坏性操作（删除项目/备份/素材、恢复备份、从头重跑、清空分镜等）需两步确认：先调用一次，服务端返回 confirmationToken 与影响面预览，' +
-        '再把该令牌原样作为 confirm 参数、参数完全一致地重调一次才会执行（令牌绑定参数、有效期 10 分钟、一次性）。传 confirm: true 不会放行。' +
+        '破坏性操作及涉及 MiMo 凭据的设置和连接测试需在知影页面由操作者确认；MCP 不签发可执行的确认令牌。' +
         '详见 apps/mcp/TOOLS.md。',
     },
   );
@@ -178,20 +176,20 @@ export async function callTool(
     if (message) return fail(ERROR_CODES.invalidArguments, message);
   }
 
+  if (tool.operatorOnly) {
+    return confirmationRequired(name, { summary: tool.operatorOnly, affected: [] });
+  }
+
   if ((await requiresConfirm(tool.sensitive, args, context))) {
     const gate = context.confirmation;
     const candidate = args[CONFIRM_ARGUMENT];
     const clientId = access.grant.clientId;
-    // Any refusal re-issues a fresh token so the legitimate flow can continue;
-    // the credential itself stays bound to these exact arguments and this client.
-    const fresh = () => gate.issue(tool.name, args, clientId);
-
     if (typeof candidate !== 'string' || !candidate) {
-      return confirmationRequired(tool.name, await safePreview(tool, args, context), fresh());
+      return confirmationRequired(tool.name, await safePreview(tool, args, context));
     }
     const verdict = gate.verify(candidate, tool.name, args, clientId);
     if (!verdict.ok) {
-      return confirmationRejected(tool.name, await safePreview(tool, args, context), verdict.reason, verdict.message, fresh());
+      return confirmationRejected(tool.name, await safePreview(tool, args, context), verdict.reason, verdict.message);
     }
   }
 

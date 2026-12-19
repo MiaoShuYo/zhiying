@@ -49,26 +49,72 @@ test('target focus follows the narrated beat and dims inactive objects', () => {
 });
 
 test('focus-dim eases from its dim start through the beat midpoint to full focus', () => {
-  const scene = chartScene({
-    targetId: 'chart-2', beatRef: 'beat-2', durationPolicy: 'beat', action: 'focus-dim',
-    easingPreset: 'ease-in-out', reducedMotionFallback: 'static', parameters: {},
-  });
-  const start = motionStyleForTarget({ targetId: 'chart-2', scene, frame: 60, fps: 30 });
-  const middle = motionStyleForTarget({ targetId: 'chart-2', scene, frame: 90, fps: 30 });
-  const end = motionStyleForTarget({ targetId: 'chart-2', scene, frame: 119, fps: 30 });
-  const reduced = motionStyleForTarget({ targetId: 'chart-2', scene, frame: 90, fps: 30, reducedMotion: true });
-  assert.equal(start.opacity, .12);
-  assert.equal(middle.opacity, .56);
-  assert.ok(Number(end.opacity) > .99 && Number(end.opacity) <= 1);
-  assert.deepEqual(reduced, {});
+  for (const dimOpacity of [.2, .7]) {
+    const scene = chartScene({
+      targetId: 'chart-2', beatRef: 'beat-2', durationPolicy: 'beat', action: 'focus-dim',
+      easingPreset: 'linear', reducedMotionFallback: 'static', parameters: { dimOpacity },
+    });
+    const at = (frame: number) => motionStyleForTarget({ targetId: 'chart-2', scene, frame, fps: 30 }).opacity;
+    assert.equal(at(59), dimOpacity);
+    assert.equal(at(60), dimOpacity);
+    assert.ok(Math.abs(Number(at(90)) - (dimOpacity + (1 - dimOpacity) * 30 / 59)) < 1e-12);
+    assert.equal(at(119), 1);
+    assert.deepEqual(motionStyleForTarget({ targetId: 'chart-2', scene, frame: 90, fps: 30, reducedMotion: true }), {});
+  }
 });
 
 test('number-count displays the final value with reduced motion and animates the numeric range', () => {
   const scene = chartScene({ targetId: 'chart-value-1', beatRef: 'beat-1', durationPolicy: 'beat', action: 'number-count', parameters: { decimals: 1 } });
   assert.equal(animatedNumberValue({ targetId: 'chart-value-1', value: 120, scene, frame: 0, fps: 30 }), '0.0');
-  assert.equal(animatedNumberValue({ targetId: 'chart-value-1', value: 120, scene, frame: 30, fps: 30 }), '90.0');
-  assert.equal(animatedNumberValue({ targetId: 'chart-value-1', value: 120, scene, frame: 60, fps: 30 }), '120.0');
+  assert.equal(animatedNumberValue({ targetId: 'chart-value-1', value: 120, scene, frame: 30, fps: 30 }), '91.0');
+  assert.equal(animatedNumberValue({ targetId: 'chart-value-1', value: 120, scene, frame: 59, fps: 30 }), '120.0');
   assert.equal(animatedNumberValue({ targetId: 'chart-value-1', value: 120, scene, frame: 0, fps: 30, reducedMotion: true }), '120');
+});
+
+test('reveal and stagger delays postpone the first visible frame', () => {
+  for (const action of ['reveal', 'stagger'] as const) {
+    const at = (delay: number, frame: number) => {
+      const scene = chartScene({ targetId: 'chart-1', beatRef: 'beat-1', action, durationPolicy: 'beat', easingPreset: 'linear',
+        parameters: action === 'reveal' ? { staggerFrames: delay } : { delayFrames: delay } });
+      return motionStyleForTarget({ targetId: 'chart-1', scene, frame, fps: 30 }).opacity ?? -1;
+    };
+    assert.ok(Number(at(0, 5)) > 0);
+    assert.equal(at(10, 9), 0);
+    assert.equal(at(10, 10), 0);
+    assert.ok(Number(at(10, 11)) > 0);
+    assert.equal(at(10, 59), 1);
+  }
+});
+
+test('later actions do not mask earlier beats and compatible effects compose', () => {
+  const targetId = 'chart-1';
+  const raw = chartScene();
+  const scene = SceneSchema.parse({ ...raw, visualPlan: { ...raw.visualPlan, motionPresets: [
+    { targetId, beatRef: 'beat-2', action: 'highlight', durationPolicy: 'beat' },
+    { targetId, beatRef: 'beat-1', action: 'reveal', durationPolicy: 'beat' },
+  ] } });
+  const at = (frame: number) => motionStyleForTarget({ targetId, scene, frame, fps: 30 });
+  assert.equal(at(0).opacity, 0);
+  assert.equal(at(15).filter, undefined);
+  assert.equal(at(90).opacity, 1);
+  assert.match(at(90).transform ?? '', /translateY.*scale/);
+  assert.match(at(90).filter ?? '', /^brightness/);
+});
+
+test('a chart action clipped by scene end reaches its terminal state on the last rendered frame', () => {
+  const numberTarget = 'chart-value-2';
+  const numberScene = chartScene({ targetId: numberTarget, beatRef: 'beat-2', action: 'number-count',
+    durationPolicy: 'fixed', durationFrames: 100, easingPreset: 'linear' });
+  assert.equal(animatedNumberValue({ targetId: numberTarget, value: 150, scene: numberScene, frame: 119, fps: 30 }), '150');
+  const targetId = 'chart-2';
+  for (const [action, property, terminal] of [
+    ['bar-grow', 'transform', 'scaleY(1)'], ['line-draw', 'clipPath', 'inset(0 0% 0 0)'],
+  ] as const) {
+    const scene = chartScene({ targetId, beatRef: 'beat-2', action, durationPolicy: 'fixed', durationFrames: 100 });
+    const at = (frame: number) => motionStyleForTarget({ targetId, scene, frame, fps: 30 })[property];
+    assert.notEqual(at(90), terminal);
+    assert.equal(at(119), terminal);
+  }
 });
 
 test('malformed animation data falls back to visible static content and the final number', () => {

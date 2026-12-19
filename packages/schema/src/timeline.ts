@@ -1,5 +1,6 @@
 import type { Storyboard } from './index';
 import { sceneSeconds } from './editor';
+import { DEFAULT_TRANSITION_DURATION } from './delivery';
 
 export type TimelineSegmentKind = 'intro' | 'scene' | 'outro';
 
@@ -84,7 +85,7 @@ export function sceneTransitionWindows(storyboard: Storyboard, fps = 30): SceneT
   if (transition === 'none' || transition === 'fade' || transition === 'cut') return [];
   const { segments } = timelineFrames(storyboard, fps);
   const scenes = segments.filter(segment => segment.kind === 'scene');
-  const requested = Math.max(1, Math.round((storyboard.transitionDuration ?? 0.5) * fps));
+  const requested = Math.max(1, Math.round((storyboard.transitionDuration ?? DEFAULT_TRANSITION_DURATION) * fps));
   const windows: SceneTransitionWindow[] = [];
   for (let index = 1; index < scenes.length; index += 1) {
     const from = scenes[index - 1];

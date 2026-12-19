@@ -25,7 +25,7 @@
  * 退出码：0=PASS  1=阻断  2=用法/矩阵错误
  */
 import { spawn, spawnSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, readSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -136,7 +136,8 @@ function collectContext(matrix, matrixPath) {
   } catch { /* 未安装 ffmpeg 也如实留空 */ }
   let releaseInfo = null;
   try {
-    releaseInfo = JSON.parse(readFileSync(join(repoRoot, 'dist', 'release-info.json'), 'utf8'));
+    const info = matrix.binding?.artifacts?.find(artifact => artifact.id === 'release-info');
+    releaseInfo = JSON.parse(readFileSync(resolve(repoRoot, info?.path ?? 'dist/release-info.json'), 'utf8'));
   } catch { /* 产物缺失由 sha256 项判定 */ }
   return {
     branch,
@@ -152,8 +153,10 @@ function collectContext(matrix, matrixPath) {
     release: matrix.release ?? 'unknown',
     releaseInfo: releaseInfo ? {
       version: releaseInfo.version ?? null,
+      profile: releaseInfo.profile ?? null,
       createdAt: releaseInfo.createdAt ?? null,
       setupSha256: releaseInfo.setup?.sha256 ?? null,
+      payloadSource: releaseInfo.payload?.source ?? null,
     } : null,
     collectedAt: new Date().toISOString(),
   };
@@ -200,14 +203,14 @@ ${sha256File(file)}
   return aggregate.digest('hex');
 }
 
-function runShell(command, { cwd = repoRoot, timeoutSeconds = 900 } = {}) {
+function runShell(command, { cwd = repoRoot, timeoutSeconds = 900, env = process.env } = {}) {
   return new Promise(done => {
     const started = Date.now();
     let output = '';
     let timedOut = false;
     let child;
     try {
-      child = spawn(command, { cwd, shell: true, env: process.env, windowsHide: true });
+      child = spawn(command, { cwd, shell: true, env, windowsHide: true });
     } catch (error) {
       done({ code: -1, timedOut: false, durationMs: 0, output: String(error) });
       return;
@@ -248,7 +251,7 @@ function getByPath(object, path) {
   return current;
 }
 
-function readEvidence(item) {
+function readEvidence(item, context, matrixHolder) {
   const path = isAbsolute(item.evidence) ? item.evidence : join(repoRoot, item.evidence);
   if (!existsSync(path)) return { ok: false, reason: `证据缺失：${item.evidence}` };
   let record;
@@ -257,10 +260,21 @@ function readEvidence(item) {
   } catch (error) {
     return { ok: false, reason: `证据不是合法 JSON：${error.message}` };
   }
-  if (record.id !== item.id) return { ok: false, reason: `证据 id 不匹配：期望 ${item.id}，实际 ${record.id}` };
+  if (!record || record.id !== item.id) return { ok: false, reason: `证据 id 不匹配：期望 ${item.id}，实际 ${record?.id}` };
   if (record.status !== 'pass' && record.status !== 'fail') return { ok: false, reason: `证据 status 必须是 pass|fail，当前 ${record.status}` };
   for (const field of ['operator', 'recordedAt', 'environment', 'details']) {
     if (typeof record[field] !== 'string' || !record[field].trim()) return { ok: false, reason: `证据缺少字段 ${field}` };
+  }
+  const installer = matrixHolder.matrix.binding?.artifacts?.find(artifact => artifact.id === 'installer');
+  const installerPath = installer && resolve(repoRoot, installer.path);
+  const setupSha256 = matrixHolder.setupSha256 ??= installerPath && existsSync(installerPath) && sha256File(installerPath);
+  const version = context.releaseInfo?.version;
+  if (!context.commit || !version || !setupSha256 || setupSha256 !== String(context.releaseInfo?.setupSha256).toLowerCase()) {
+    return { ok: false, reason: '无法绑定验收证据：缺少当前提交、产品版本或一致的安装包 SHA-256' };
+  }
+  const expected = { commit: context.commit, version, setupSha256 };
+  for (const [field, value] of Object.entries(expected)) {
+    if (record.binding?.[field] !== value) return { ok: false, reason: `证据 binding.${field} 与当前产物不匹配` };
   }
   return { ok: true, record };
 }
@@ -274,7 +288,7 @@ async function executeItem(item, context, options, matrixHolder) {
 
   // 真实设备 / 人工项：以证据文件为准
   if (item.kind === 'real-device' || item.kind === 'manual') {
-    const evidence = readEvidence(item);
+    const evidence = readEvidence(item, context, matrixHolder);
     if (!evidence.ok) return finish('untested', evidence.reason);
     const record = evidence.record;
     const detail = `${record.operator} @ ${record.recordedAt}｜${record.environment}｜${record.details}`;
@@ -308,7 +322,9 @@ async function executeItem(item, context, options, matrixHolder) {
       }
       const actual = sha256Path(path);
       actualById[artifact.id ?? artifact.path] = actual;
-      if (artifact.sha256) {
+      if (options.freezeHashes) {
+        lines.push(`${artifact.path} = ${actual}`);
+      } else if (artifact.sha256) {
         if (artifact.sha256.toLowerCase() !== actual.toLowerCase()) problems.push(`哈希不匹配：${artifact.path}（矩阵冻结 ${artifact.sha256.slice(0, 12)}… ≠ 实际 ${actual.slice(0, 12)}…）`);
         else lines.push(`${artifact.path} = ${actual}（与冻结一致）`);
       } else {
@@ -316,13 +332,40 @@ async function executeItem(item, context, options, matrixHolder) {
       }
     }
     const info = context.releaseInfo;
-    if (binding.expectVersion && info?.version && info.version !== binding.expectVersion) {
-      problems.push(`产物版本 ${info.version} ≠ 期望 ${binding.expectVersion}，需重建安装包（pnpm build:desktop && pnpm build:installer）`);
+    if (binding.expectVersion && info?.version !== binding.expectVersion) {
+      problems.push(`产物版本 ${info?.version ?? '缺失'} ≠ 期望 ${binding.expectVersion}，需重建安装包（pnpm build:desktop && pnpm build:installer）`);
     }
-    const installer = artifacts.find(artifact => /Setup\.exe$/i.test(artifact.path));
-    if (installer && info?.setupSha256 && actualById[installer.id ?? installer.path]) {
-      if (info.setupSha256.toLowerCase() !== actualById[installer.id ?? installer.path].toLowerCase()) {
-        problems.push('release-info.json 记录的 setup.sha256 与安装包实际哈希不一致（产物不同步）');
+    const installer = artifacts.find(artifact => artifact.id === 'installer');
+    const setupSha256 = installer && actualById[installer.id];
+    if (setupSha256) {
+      matrixHolder.setupSha256 = setupSha256;
+      if (typeof info?.setupSha256 !== 'string' || info.setupSha256.toLowerCase() !== setupSha256) {
+        problems.push('release-info.json 缺少正确的 setup.sha256（产物不同步）');
+      }
+      const sidecar = artifacts.find(artifact => artifact.id === 'installer-sha256');
+      if (sidecar && actualById[sidecar.id]) {
+        const expected = `${setupSha256}  ${installer.path.split(/[\\/]/).at(-1)}`;
+        if (readFileSync(resolve(repoRoot, sidecar.path), 'utf8').trim().toLowerCase() !== expected.toLowerCase()) {
+          problems.push('安装包 .sha256 文件与实际安装包不一致');
+        }
+      }
+      const payload = artifacts.find(artifact => artifact.id === 'desktop-payload');
+      if (payload && actualById[payload.id]) {
+        const infoPath = artifacts.find(artifact => artifact.id === 'release-info')?.path ?? 'dist/release-info.json';
+        if (typeof info?.payloadSource !== 'string'
+          || resolve(repoRoot, dirname(infoPath), info.payloadSource) !== resolve(repoRoot, payload.path)) {
+          problems.push('release-info.json 选定的产品目录与冻结目标不一致');
+        } else {
+          const manifestPath = join(resolve(repoRoot, payload.path), 'release-manifest.json');
+          try {
+            const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
+            if (manifest.version !== info.version || manifest.profile !== info.profile) {
+              problems.push('产品目录清单的版本或 profile 与 release-info.json 不一致');
+            }
+          } catch (error) {
+            problems.push(`无法读取产品目录清单：${error.message}`);
+          }
+        }
       }
     }
     if (options.freezeHashes && problems.length === 0) {
@@ -358,7 +401,8 @@ async function executeItem(item, context, options, matrixHolder) {
 
   if (type === 'command') {
     const cwd = item.cwd ? join(repoRoot, item.cwd) : repoRoot;
-    const result = await runShell(item.command, { cwd, timeoutSeconds: item.timeoutSeconds ?? 900 });
+    const env = item.phase === 'selfcheck' ? { ...process.env, ZHIYING_HEADLESS_OWNER: options.selfcheckOwner } : process.env;
+    const result = await runShell(item.command, { cwd, timeoutSeconds: item.timeoutSeconds ?? 900, env });
     if (result.timedOut) return finish('fail', `超时（${item.timeoutSeconds ?? 900}s）：${item.command}\n${tail(result.output)}`, { outputTail: tail(result.output) });
     // #424 裁决：exit 77 = 命令级 SKIP（如 npmmirror 无 advisory 端点），reason 如实入报告、不阻断。
     if (result.code === 77) {
@@ -441,21 +485,34 @@ async function main() {
 
   const results = [];
   let aborted = false;
-  for (const item of items) {
+  let cleanupNeeded = false;
+  options.selfcheckOwner = randomUUID();
+  const cleanup = matrix.items.find(item => item.id === 'selfcheck-stop');
+  const runItem = async item => {
     process.stdout.write(`  ▸ ${item.id} … `);
     const result = await executeItem(item, context, options, matrixHolder);
     results.push(result);
     console.log(`${result.status.toUpperCase()}（${(result.durationMs / 1000).toFixed(1)}s）`);
-    if (options.failFast && item.blocking && result.status !== 'pass') {
-      aborted = true;
-      console.log('  --fail-fast：首个 blocking 失败，停止后续项');
-      break;
+    return result;
+  };
+  try {
+    for (const item of items) {
+      if (item.id === 'selfcheck-start') cleanupNeeded = true;
+      const result = await runItem(item);
+      if (item === cleanup) cleanupNeeded = false;
+      if (options.failFast && item.blocking && (result.status === 'fail' || result.status === 'untested')) {
+        aborted = true;
+        console.log('  --fail-fast：首个 blocking 失败，停止后续项');
+        break;
+      }
     }
+  } finally {
+    if (cleanupNeeded && cleanup) await runItem(cleanup);
   }
   if (aborted) {
     const done = new Set(results.map(result => result.id));
     for (const item of items) {
-      if (!done.has(item.id)) results.push({ id: item.id, phase: item.phase ?? 'other', kind: item.kind, blocking: item.blocking, title: item.title ?? item.id, status: 'skip', detail: '--fail-fast 未执行', durationMs: 0 });
+      if (!done.has(item.id)) results.push({ id: item.id, phase: item.phase ?? 'other', kind: item.kind, blocking: item.blocking, title: item.title ?? item.id, status: 'untested', detail: '--fail-fast 未执行', durationMs: 0 });
     }
   }
 

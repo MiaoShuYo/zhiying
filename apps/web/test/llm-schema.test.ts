@@ -108,6 +108,25 @@ test('#63-3 不同 Provider 的同名模型可共存，按 providerId 解析', (
   configError(() => resolveLlmModelRef(config, { providerId: 'p-missing', model: 'qwen3:4b' }));
 });
 
+test('rejects duplicate model names within a provider after trimming', () => {
+  const error = configError(() => readProviders(provider({
+    models: [{ model: 'qwen3:4b' }, { model: ' qwen3:4b ', capabilities: ['usage'] }],
+  })));
+  assert.match(error.message, /LLM_PROVIDERS\[0\]\.models\[1\]\.model.*重复/);
+});
+
+test('validates provider baseUrl without echoing embedded credentials', () => {
+  for (const baseUrl of ['http://fixture-user@localhost:11434', 'https://:fixture-pass@example.invalid/v1']) {
+    const error = configError(() => readProviders(provider({ baseUrl })));
+    assert.match(error.message, /LLM_PROVIDERS\[0\]\.baseUrl.*不得包含用户名或密码/);
+    assert.doesNotMatch(error.message, /fixture-user|fixture-pass/);
+  }
+  for (const baseUrl of ['/relative', 'ftp://example.invalid']) {
+    const error = configError(() => readProviders(provider({ baseUrl })));
+    assert.match(error.message, /baseUrl.*HTTP 或 HTTPS/);
+  }
+});
+
 test('#63-4 旧 OLLAMA_* env 映射到内置 ollama-local Provider', () => {
   const defaults = readLlmConfig({});
   assert.equal(defaults.providers.length, 1);

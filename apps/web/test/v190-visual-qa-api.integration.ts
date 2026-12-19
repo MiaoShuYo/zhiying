@@ -59,6 +59,8 @@ async function main() {
       const response = await GET(request(`?jobId=${completedJobId}&file=${filename}`), params());
       assert.equal(response.status, 200, `${filename} is available`);
       if (filename.endsWith('.html')) {
+        assert.match(response.headers.get('content-security-policy') ?? '', /sandbox; default-src 'none'; img-src 'self'/);
+        assert.equal(response.headers.get('x-content-type-options'), 'nosniff');
         assert.match(await response.text(), new RegExp(`/api/projects/${projectId}/visual-qa\\?jobId=${completedJobId}\\&file=after%2Fframe-000000.png`));
       } else assert.match(response.headers.get('content-type') ?? '', /application\/json/);
     }

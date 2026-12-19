@@ -324,19 +324,19 @@ function executeSession(recorder: Recorder, gate?: ConfirmationGate) {
   const plan = samplePlan();
   plan.fingerprint = planFingerprint(plan);
   const run = (args: Record<string, unknown>) => callTool(ctx, guard, 't', 'zhiying_dryrun_execute', args);
-  return { run, plan, args: { plan } as Record<string, unknown> };
+  return { run, plan, args: { plan } as Record<string, unknown>, approve: () => ctx.confirmation.issue('zhiying_dryrun_execute', { plan }).token };
 }
 
-test('#370 execute 两步确认：首次签发令牌，同一令牌只执行一次（重复确认被拒）', async () => {
+test('#370 execute 不自行签发令牌，同一可信令牌只执行一次', async () => {
   const recorder = recordingFetch(() => json({ ok: true, fingerprint: 'sha256:x', kind: 'auto-video', execution: { projectId: 'p1' } }, 202));
-  const { run, args } = executeSession(recorder);
+  const { run, args, approve } = executeSession(recorder);
 
-  // 首次：无 confirm → confirmationRequired + 令牌，不发起任何请求
+  // 首次：不发起请求，也不提供可执行凭据。
   const first = await run(args);
   assert.equal(first.ok, false);
   assert.ok(!first.ok && first.error.code === ERROR_CODES.confirmationRequired);
-  const token = (first.error.details as { confirmationToken?: string }).confirmationToken;
-  assert.ok(token, '首次调用必须签发 confirmationToken');
+  assert.equal((first.error.details as { confirmationToken?: string }).confirmationToken, undefined);
+  const token = approve();
   assert.equal(recorder.calls.length, 0, '未确认不得发起执行请求');
 
   // 同一份 args（含 plan/fingerprint）带令牌回传 → 恰好一次上游执行
@@ -360,12 +360,11 @@ test('#370 execute 预览后修改：服务端重算指纹失配 → plan_stale 
     { error: '计划指纹与当前输入/环境不一致（参数或状态已变化），请重新预览后再执行', code: 'plan_stale' },
     409,
   ));
-  const { run, args } = executeSession(recorder);
+  const { run, args, approve } = executeSession(recorder);
 
   const first = await run(args);
   assert.ok(!first.ok && first.error.code === ERROR_CODES.confirmationRequired);
-  const token = (first.error.details as { confirmationToken?: string }).confirmationToken!;
-  assert.ok(token);
+  const token = approve();
 
   const second = await run({ ...args, confirm: token });
   assert.equal(second.ok, false, '指纹失配必须拒绝执行');
@@ -380,12 +379,11 @@ test('#370 execute 确认令牌过期：超 TTL 后原样回传被拒，不触�
   const recorder = recordingFetch(() => json({ ok: true }, 202));
   let now = Date.now();
   const gate = new ConfirmationGate('t', { clock: () => now, ttlMs: 60_000 });
-  const { run, args } = executeSession(recorder, gate);
+  const { run, args, approve } = executeSession(recorder, gate);
 
   const first = await run(args);
   assert.ok(!first.ok && first.error.code === ERROR_CODES.confirmationRequired);
-  const token = (first.error.details as { confirmationToken?: string }).confirmationToken!;
-  assert.ok(token);
+  const token = approve();
 
   now += 61_000; // 超过令牌 TTL（60s）
   const second = await run({ ...args, confirm: token });

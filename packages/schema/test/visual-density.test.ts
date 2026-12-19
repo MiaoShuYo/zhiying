@@ -37,6 +37,21 @@ const longTextScene = (): Scene => {
   });
 };
 
+test('clearing automatic beats preserves SFX target fallback and a hand-edited duration', () => {
+  const split = applyVisualDensity(longTextScene(), '9:16', defaultVisualDensitySettings);
+  assert.ok(split.duration !== undefined);
+  const beat = split.visualBeats![0];
+  const scene = SceneSchema.parse({
+    ...split,
+    duration: split.duration + 2,
+    sfxCues: [{ id: 'emphasis', cueId: 'emphasis-tick', targetId: beat.targetIds[0], beatRef: beat.id, offsetSeconds: .2 }],
+  });
+  const cleared = applyVisualDensity(scene, '9:16', { ...defaultVisualDensitySettings, autoSplit: false });
+  assert.equal(cleared.duration, scene.duration);
+  assert.deepEqual(SceneSchema.parse(cleared).sfxCues, [{ ...scene.sfxCues![0], beatRef: undefined }]);
+  assert.equal(cleared.visualBeats, undefined);
+});
+
 test('density estimator flags long text and 12-row tables on both canvas sizes', () => {
   const longText = longTextScene();
   const table = longTableScene();

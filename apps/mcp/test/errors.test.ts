@@ -137,7 +137,7 @@ test('任何错误消息里都不会出现令牌', async () => {
   assert.ok(!failed.ok && !failed.error.message.includes(SECRET));
 });
 
-test('409 confirmation_required 自动带 x-confirmation 重试一次', async () => {
+test('409 confirmation_required 不重试，也不向调用者返回凭据', async () => {
   const token = 'v1.web-issued-token';
   let round = 0;
   const recorder = recordingFetch(() => {
@@ -151,16 +151,13 @@ test('409 confirmation_required 自动带 x-confirmation 重试一次', async ()
   const client = new ApiClient('http://127.0.0.1:3000', 5_000, SECRET, recorder.fetchImpl);
   const result = await client.request('DELETE', '/api/projects/p1', { json: { id: 'p1' } });
 
-  assert.equal(result.ok, true, JSON.stringify(result));
-  assert.equal(recorder.calls.length, 2, '应当恰好重试一次');
+  assert.ok(!result.ok && result.error.details?.serverCode === 'confirmation_required');
+  assert.ok(!JSON.stringify(result).includes(token));
+  assert.equal(recorder.calls.length, 1);
   assert.equal(recorder.calls[0]!.headers[CONFIRMATION_HEADER], undefined, '首次请求不带确认头');
-  assert.equal(recorder.calls[1]!.headers[CONFIRMATION_HEADER], token, '重试必须原样带上服务端签发的令牌');
-  assert.equal(recorder.calls[1]!.body, recorder.calls[0]!.body, '重试必须回放完全相同的请求体');
-  assert.equal(recorder.calls[1]!.method, 'DELETE');
-  assert.equal(recorder.calls[1]!.url, recorder.calls[0]!.url);
 });
 
-test('重试仍被拒时只重试一次并如实报错（reason/operation 透出）', async () => {
+test('Web 拒绝原因及操作照常透出', async () => {
   const recorder = recordingFetch(() =>
     json({ error: '确认凭据已被使用过', code: 'confirmation_required', reason: 'replayed', operation: 'project.delete', confirmationToken: 'v1.stale' }, 409));
 
@@ -175,7 +172,7 @@ test('重试仍被拒时只重试一次并如实报错（reason/operation 透出
   assert.equal(result.error.details?.operation, 'project.delete');
   assert.equal(result.error.details?.status, 409);
   assert.match(result.error.message, /已被使用过/);
-  assert.equal(recorder.calls.length, 2, '不得无限重试');
+  assert.equal(recorder.calls.length, 1);
 });
 
 test('普通 409（非法状态转换/锁冲突）不触发重试', async () => {

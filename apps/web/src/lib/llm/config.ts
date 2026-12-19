@@ -92,6 +92,18 @@ function requireNonEmptyString(value: unknown, label: string): string {
   return value.trim();
 }
 
+function parseBaseUrl(value: unknown, label: string): string {
+  const baseUrl = requireNonEmptyString(value, label);
+  const url = URL.parse(baseUrl);
+  if (!url || (url.protocol !== 'http:' && url.protocol !== 'https:')) {
+    throw new LlmConfigError(`${label} 必须是有效的 HTTP 或 HTTPS URL`);
+  }
+  if (url.username || url.password) {
+    throw new LlmConfigError(`${label} 不得包含用户名或密码，请改用 credentialRef 引用凭据`);
+  }
+  return baseUrl;
+}
+
 function parseModelDefinition(raw: unknown, providerId: string, index: number): LlmModelDefinition {
   const label = `Provider「${providerId}」的 models[${index}]`;
   if (!isRecord(raw)) throw new LlmConfigError(`${label} 必须是对象`);
@@ -136,12 +148,20 @@ function parseProviderDefinition(raw: unknown, index: number, seenIds: Set<strin
   seenIds.add(id);
 
   const type = parseProviderType(raw.type, id);
-  const baseUrl = requireNonEmptyString(raw.baseUrl, `Provider「${id}」的 baseUrl`);
+  const baseUrl = parseBaseUrl(raw.baseUrl, `${label}.baseUrl`);
 
   if (!Array.isArray(raw.models) || raw.models.length === 0) {
     throw new LlmConfigError(`Provider「${id}」的 models 必须是非空数组`);
   }
-  const models = raw.models.map((model, modelIndex) => parseModelDefinition(model, id, modelIndex));
+  const seenModels = new Set<string>();
+  const models = raw.models.map((model, modelIndex) => {
+    const definition = parseModelDefinition(model, id, modelIndex);
+    if (seenModels.has(definition.model)) {
+      throw new LlmConfigError(`${label}.models[${modelIndex}].model 与同一 Provider 的模型名重复`);
+    }
+    seenModels.add(definition.model);
+    return definition;
+  });
 
   const defaultModel = requireNonEmptyString(raw.defaultModel, `Provider「${id}」的 defaultModel`);
   if (!models.some(model => model.model === defaultModel)) {

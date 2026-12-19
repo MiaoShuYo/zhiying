@@ -17,6 +17,7 @@ async function main() {
   const { exportSubtitles } = await import('@m2v/video/subtitles');
   const { readCredit, classifyLicense } = await import('../src/lib/commons-license');
   const { createSnapshot, listSnapshots, snapshotResponse, importBackup, restoreSnapshot, lockSnapshot } = await import('../src/lib/backups');
+  const { POST: importArchive } = await import('../src/app/api/backups/restore/route');
   const { POST: cancel } = await import('../src/app/api/jobs/[id]/cancel/route');
   try {
     const project = await db.project.create({ data: { name: '完整备份', sourceText: '测试正文。'.repeat(20), status: 'awaiting_review' } });
@@ -51,7 +52,18 @@ async function main() {
     assert.equal(snapshots.length, 11); assert.equal(snapshots.filter(item => item.locked).length, 1);
     assert.equal(await createSnapshot(id, true), null, 'automatic snapshot must be throttled');
     const response = await snapshotResponse(id, snapshot), bytes = new Uint8Array(await response.arrayBuffer());
-    const restoredId = await importBackup(new Request('http://localhost/restore', { method: 'POST', body: bytes }));
+    const upload = (body: Uint8Array<ArrayBuffer>, token?: string) => importArchive(new Request('http://localhost/restore', {
+      method: 'POST', body, headers: token ? { 'x-confirmation': token } : {},
+    }));
+    const challenge = await upload(bytes);
+    assert.equal(challenge.status, 409);
+    const approval = (await challenge.json()).confirmationToken;
+    const otherBytes = new Uint8Array(await (await snapshotResponse(id, snapshots[0]!.id)).arrayBuffer());
+    assert.notDeepEqual(otherBytes, bytes);
+    assert.equal((await upload(otherBytes, approval)).status, 409, 'approval must match the archive SHA-256');
+    const archiveResult = await upload(bytes, approval);
+    assert.equal(archiveResult.status, 200);
+    const { id: restoredId } = await archiveResult.json() as { id: string };
     const restored = await db.project.findUniqueOrThrow({ where: { id: restoredId }, include: { jobs: true, scenes: true } });
     assert.notEqual(restored.scenes[0].id, board.scenes[0].id);
     assert.equal(restored.jobs[0].outputPath, 'export.mp4');

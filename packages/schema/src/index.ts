@@ -7,6 +7,7 @@ import { VisualBeatSchema, VisualPlanSchema, visualTemplateSupportsScene } from 
 import { VisualDensitySettingsSchema, VisualBeatTimingDiagnosticSchema } from './visual-density';
 import { StylePackIdSchema, StylePackProvenanceSchema } from './style-pack';
 import { SoundEffectsSettingsSchema, SfxCueSchema } from './sound-effects';
+import { effectiveVisualBeats } from './visual-timeline';
 
 export { StyleIdSchema } from './style-id';
 
@@ -98,6 +99,8 @@ export function isLegacyCodeVisual(visual: Record<string, unknown>): boolean {
 }
 
 export const SceneSchema = BaseSceneSchema.superRefine((scene, ctx) => {
+  const effectiveBeats = effectiveVisualBeats(scene);
+  const beatIds = new Set(effectiveBeats.map(beat => beat.id));
   if (scene.visualPlan && !visualTemplateSupportsScene(scene.visualPlan.templateId, scene.type)) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['visualPlan', 'templateId'], message: `模板 ${scene.visualPlan.templateId} 不支持 ${scene.type} 场景` });
   }
@@ -123,16 +126,14 @@ export const SceneSchema = BaseSceneSchema.superRefine((scene, ctx) => {
       });
     }
     for (const [key, value] of Object.entries(scene.visualPlan.elementMap)) { targetIds.add(key); targetIds.add(value); }
-    for (const beat of [...(scene.visualBeats ?? []), ...scene.visualPlan.beats]) for (const targetId of beat.targetIds) targetIds.add(targetId);
-    const beats = new Set([...(scene.visualBeats ?? []), ...scene.visualPlan.beats].map(beat => beat.id));
+    for (const beat of effectiveBeats) for (const targetId of beat.targetIds) targetIds.add(targetId);
     scene.visualPlan.motionPresets.forEach((action, index) => {
       if (!targetIds.has(action.targetId)) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['visualPlan', 'motionPresets', index, 'targetId'], message: `目标 ${action.targetId} 不存在于此场景` });
-      if (!beats.has(action.beatRef)) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['visualPlan', 'motionPresets', index, 'beatRef'], message: `beat ${action.beatRef} 不存在于此场景` });
+      if (!beatIds.has(action.beatRef)) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['visualPlan', 'motionPresets', index, 'beatRef'], message: `beat ${action.beatRef} 不存在于此场景` });
     });
   }
-  const cueBeatIds = new Set([...(scene.visualBeats ?? []), ...(scene.visualPlan?.beats ?? [])].map(beat => beat.id));
   scene.sfxCues?.forEach((cue, index) => {
-    if (cue.beatRef && !cueBeatIds.has(cue.beatRef)) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['sfxCues', index, 'beatRef'], message: `音效引用的 beat ${cue.beatRef} 不存在` });
+    if (cue.beatRef && !beatIds.has(cue.beatRef)) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['sfxCues', index, 'beatRef'], message: `音效引用的 beat ${cue.beatRef} 不存在` });
   });
   if (scene.type === 'html' && (typeof scene.visual.html !== 'string' || !scene.visual.html.trim() || scene.visual.html.length > 20000)) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['visual', 'html'], message: 'html 场景需要不超过 20000 个字符的 HTML 片段' });

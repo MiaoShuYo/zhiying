@@ -29,6 +29,7 @@ function parameters(tool: (typeof TOOLS)[number]): string {
 }
 
 function sensitivity(tool: (typeof TOOLS)[number]): string {
+  if (tool.operatorOnly) return '**是**';
   if (!tool.sensitive) return '否';
   return typeof tool.sensitive === 'function' ? '**条件**' : '**是**';
 }
