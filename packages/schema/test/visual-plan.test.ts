@@ -70,3 +70,27 @@ test('V1.9.0 motion actions whitelist eleven primitive types and strict paramete
   assert.equal(MotionActionSchema.safeParse({ targetId: 'target-1', beatRef: 'beat-1', durationPolicy: 'beat', durationFrames: 30, action: 'highlight' }).success, false);
   assert.equal(MotionActionSchema.safeParse({ targetId: 'target-1', beatRef: 'beat-1', durationPolicy: 'beat', action: 'reveal', parameters: { css: 'position:fixed' } }).success, false);
 });
+
+test('motion and SFX must reference the same effective beats the renderer uses', () => {
+  const visualBeats = [{ id: 'override', narrationText: '读取数据', targetIds: ['stage-1'] }];
+  const draft = {
+    id: 'scene', type: 'title', narration: '读取数据', visual: {}, visualBeats,
+    visualPlan: { ...plan('hero'), motionPresets: [
+      { targetId: 'stage-1', beatRef: 'beat-1', action: 'reveal', durationPolicy: 'beat' },
+    ] },
+    sfxCues: [{ id: 'sound', cueId: 'emphasis-tick', beatRef: 'beat-1' }],
+  };
+  const invalid = SceneSchema.safeParse(draft);
+  assert.equal(invalid.success, false);
+  if (!invalid.success) {
+    assert.deepEqual(invalid.error.issues.map(issue => issue.path), [
+      ['visualPlan', 'motionPresets', 0, 'beatRef'], ['sfxCues', 0, 'beatRef'],
+    ]);
+  }
+  assert.equal(SceneSchema.safeParse({ ...draft, visualBeats: [] }).success, true);
+  assert.equal(SceneSchema.safeParse({
+    ...draft,
+    visualPlan: { ...draft.visualPlan, motionPresets: [{ ...draft.visualPlan.motionPresets[0], beatRef: 'override' }] },
+    sfxCues: [{ ...draft.sfxCues[0], beatRef: 'override' }],
+  }).success, true);
+});

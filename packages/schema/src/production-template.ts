@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { AspectRatioSchema, FrameCardSchema, SubtitleSchema, TransitionDurationSchema, TransitionSchema } from './delivery';
+import { AspectRatioSchema, FrameCardSchema, SubtitleSchema, TransitionDurationSchema, TransitionSchema, transitionPreview } from './delivery';
 import { StylePackIdSchema } from './style-pack';
 import type { Storyboard } from './index';
 
@@ -136,6 +136,8 @@ export function templateChanges(board: Storyboard, voiceId: string | null | unde
   const currentOutro = FrameCardSchema.parse(board.outro ?? {});
   const nextIntro = FrameCardSchema.parse(template.intro ?? {});
   const nextOutro = FrameCardSchema.parse(template.outro ?? {});
+  const currentTransition = transitionPreview(board.transition, board.transitionDuration);
+  const nextTransition = transitionPreview(template.transition, template.transitionDuration);
   const rows: TemplateChange[] = [
     { key: 'voiceId', label: '声音', scope: 'project', current: voiceId || '未指定', next: template.voiceId || '未指定', changed: (voiceId || '') !== (template.voiceId || '') },
     { key: 'speechSpeed', label: '语速', scope: 'scene', current: `${mode(settings.map(setting => setting.speechSpeed), 1)}×`, next: `${template.speechSpeed}×`, changed: settings.some(setting => setting.speechSpeed !== nextSettings.speechSpeed) },
@@ -145,7 +147,7 @@ export function templateChanges(board: Storyboard, voiceId: string | null | unde
     { key: 'subtitles', label: '字幕样式', scope: 'project', current: subtitleText(currentSubtitles), next: subtitleText(template.subtitles), changed: JSON.stringify(currentSubtitles) !== JSON.stringify(template.subtitles) },
     { key: 'intro', label: '片头', scope: 'project', current: frameText(currentIntro), next: frameText(nextIntro), changed: JSON.stringify(currentIntro) !== JSON.stringify(nextIntro) },
     { key: 'outro', label: '片尾', scope: 'project', current: frameText(currentOutro), next: frameText(nextOutro), changed: JSON.stringify(currentOutro) !== JSON.stringify(nextOutro) },
-    { key: 'transition', label: '转场', scope: 'project', current: board.transition, next: template.transition, changed: board.transition !== template.transition || board.transitionDuration !== template.transitionDuration },
+    { key: 'transition', label: '转场', scope: 'project', current: currentTransition, next: nextTransition, changed: currentTransition !== nextTransition },
     { key: 'stylePack', label: '视觉风格包', scope: 'project', current: board.stylePack ?? '基础风格', next: template.stylePack ?? '基础风格', changed: board.stylePack !== template.stylePack },
     { key: 'bgmVolume', label: '背景音乐音量', scope: 'project', current: `${Math.round((board.bgmVolume ?? 0.12) * 100)}%`, next: `${Math.round(template.bgmVolume * 100)}%`, changed: (board.bgmVolume ?? 0.12) !== template.bgmVolume },
     { key: 'renderPreset', label: '导出画质', scope: 'project', current: currentRenderPreset === 'draft' ? '草稿' : '正式', next: template.renderPreset === 'draft' ? '草稿' : '正式', changed: currentRenderPreset !== template.renderPreset },

@@ -13,15 +13,16 @@ type Edge = 'start' | 'end';
  * the preview, the SRT/VTT/ASS export and the delivery check all read the same
  * numbers from `resolveCaptionCues`.
  */
-export function CaptionTimeline({ scene, portrait, disabled, focusCueIndex, onChange }: {
+export function CaptionTimeline({ scene, portrait, fontSize, disabled, focusCueIndex, onChange }: {
   scene: Scene;
   portrait: boolean;
+  fontSize: number;
   disabled: boolean;
   focusCueIndex?: number;
   onChange: (cues: SubtitleCue[] | undefined) => void;
 }) {
   const duration = captionDuration(scene);
-  const cues = useMemo(() => resolveCaptionCues(scene, duration, portrait), [scene, duration, portrait]);
+  const cues = useMemo(() => resolveCaptionCues(scene, duration, portrait, fontSize), [scene, duration, portrait, fontSize]);
   // #295: an explicitly emptied manual timeline (`[]`) stays manual; only undefined is automatic.
   const manual = hasManualCues(scene);
   const [selected, setSelected] = useState(0);

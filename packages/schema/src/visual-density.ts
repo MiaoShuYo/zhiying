@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { Scene, Storyboard } from './index';
 import { VisualPlanSchema, type VisualTemplateId, type VisualBeat, type VisualPlan } from './visual-plan';
-import { getVisualBeatTimingDiagnostic, hasVisualBeatTimingForText } from './visual-timeline';
+import { autoExtendedOriginalDuration, effectiveVisualBeats, getVisualBeatTimingDiagnostic, hasVisualBeatTimingForGroups } from './visual-timeline';
 
 export const VisualDensitySettingsSchema = z.object({
   autoSplit: z.boolean(),
@@ -226,6 +226,17 @@ export function selectRuleVisualPlans(board: Storyboard): Storyboard {
   };
 }
 
+function reconcileBeatReferences(scene: Scene): Scene {
+  const beatIds = new Set(effectiveVisualBeats(scene).map(beat => beat.id));
+  const sfxCues = scene.sfxCues?.map(cue => cue.beatRef && !beatIds.has(cue.beatRef) ? { ...cue, beatRef: undefined } : cue);
+  const plan = scene.visualPlan;
+  return {
+    ...scene,
+    ...(sfxCues && { sfxCues }),
+    ...(plan && { visualPlan: { ...plan, motionPresets: plan.motionPresets.filter(action => beatIds.has(action.beatRef)) } }),
+  };
+}
+
 /** Assign semantic beats without changing or summarizing the source narration or visual values. */
 export function applyVisualDensity(scene: Scene, aspectRatio: Storyboard['aspectRatio'], settings: VisualDensitySettings): Scene {
   const density = estimateVisualDensity(scene, aspectRatio);
@@ -237,12 +248,10 @@ export function applyVisualDensity(scene: Scene, aspectRatio: Storyboard['aspect
   if (scene.visualBeatsProvenance === 'user' || scene.visualPlan?.provenance === 'user' || scene.visualPlan?.manualOverride) return scene;
   if (!settings.autoSplit || !density.overBudget || !scene.narration.trim()) {
     if (scene.visualBeatsProvenance !== 'rule') return scene;
-    const restoreDuration = scene.visualBeatTimingDiagnostic?.fallbackDurationExtended
-      ? scene.visualBeatTimingDiagnostic.originalDurationSeconds
-      : scene.duration;
+    const restoreDuration = autoExtendedOriginalDuration(scene) ?? scene.duration;
     const cleared: Scene = { ...scene, duration: restoreDuration, visualBeats: undefined, visualBeatsProvenance: undefined, visualBeatTimingDiagnostic: undefined };
     if (scene.visualPlan?.provenance === 'rule' && !scene.visualPlan.manualOverride) cleared.visualPlan = VisualPlanSchema.parse({ ...scene.visualPlan, beats: [] });
-    return cleared;
+    return reconcileBeatReferences(cleared);
   }
   const templateId = scene.visualPlan?.templateId ?? defaultTemplate(scene);
   const sentences = sentenceParts(scene.narration);
@@ -260,7 +269,7 @@ export function applyVisualDensity(scene: Scene, aspectRatio: Storyboard['aspect
   // duplicate or stretch spoken text to manufacture a timing match.
   const timingBeatCount = Math.min(desiredBeatCount, sentences.length);
   const timingGroups = partition(sentences, Math.max(1, timingBeatCount)).map(group => group.join(''));
-  const timingCoversGroups = timingGroups.length > 0 && timingGroups.every(group => hasVisualBeatTimingForText(scene, group));
+  const timingCoversGroups = hasVisualBeatTimingForGroups(scene, timingGroups);
   // If native timing covers the grouped narration, merge adjacent visual
   // targets into those timed groups so no visual-only beat drifts beyond the
   // actual audio window. Without complete native coverage, retain all semantic
@@ -278,14 +287,9 @@ export function applyVisualDensity(scene: Scene, aspectRatio: Storyboard['aspect
     ...(targetGroupsByStrategy.length > sentences.length ? { label: `重点 ${index + 1}` } : {}),
   }));
   const existing = scene.visualPlan;
-  const previousDiagnostic = scene.visualBeatTimingDiagnostic;
-  const originalDuration = previousDiagnostic?.fallbackDurationExtended
-    ? previousDiagnostic.originalDurationSeconds
-    : Math.max(3, scene.duration ?? 6, scene.audioDuration ?? 0);
-  const timingDiagnostic = getVisualBeatTimingDiagnostic({ ...scene, visualBeats: beats, visualBeatTimingDiagnostic: previousDiagnostic }, originalDuration);
-  const adjustedDuration = timingDiagnostic.fallbackDurationExtended
-    ? timingDiagnostic.effectiveDurationSeconds
-    : previousDiagnostic?.fallbackDurationExtended ? timingDiagnostic.effectiveDurationSeconds : scene.duration;
+  const timingDiagnostic = getVisualBeatTimingDiagnostic({ ...scene, visualBeats: beats });
+  const adjustedDuration = timingDiagnostic.fallbackDurationExtended || autoExtendedOriginalDuration(scene) !== undefined
+    ? timingDiagnostic.effectiveDurationSeconds : scene.duration;
   const next: Scene = {
     ...scene,
     ...(adjustedDuration === undefined ? {} : { duration: adjustedDuration }),
@@ -304,7 +308,7 @@ export function applyVisualDensity(scene: Scene, aspectRatio: Storyboard['aspect
       manualOverride: false,
       provenance: 'rule',
     });
-  return next;
+  return reconcileBeatReferences(next);
 }
 
 export function applyDensitySettings(board: Storyboard, settings: VisualDensitySettings): Storyboard {

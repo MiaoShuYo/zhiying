@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { visualQaMotionStripEntries } from '../src/visual-qa';
+import { renderVisualQaMotionCards, visualQaMotionStripEntries } from '../src/visual-qa';
 
 test('the motion strip contains cut boundaries when transitions are disabled', () => {
   const entries = visualQaMotionStripEntries({ entries: [
@@ -18,4 +18,14 @@ test('the motion strip retains transition samples', () => {
   ] });
   assert.equal(entries.length, 1);
   assert.equal(entries[0]?.transition, 'crossfade');
+});
+
+test('the motion strip treats scene identifiers as text in standalone and served HTML', () => {
+  const cards = renderVisualQaMotionCards({ entries: [
+    { frame: 25, sceneId: 'to', roles: ['transition'], preflight: true, afterRender: true,
+      fromSceneId: 'Chapter <A> & "B"', toSceneId: "Author's cut", transition: 'crossfade' },
+  ] });
+  assert.match(cards, /<figcaption>Chapter &lt;A&gt; &amp; &quot;B&quot; → Author&#39;s cut/);
+  assert.doesNotMatch(cards, /<A>/);
+  assert.match(cards, /src="after\/frame-000025\.png"/);
 });

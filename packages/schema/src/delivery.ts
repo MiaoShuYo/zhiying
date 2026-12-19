@@ -26,4 +26,10 @@ export const TransitionSchema = z.enum([
 export type Transition = z.infer<typeof TransitionSchema>;
 
 /** Duration of a visual bridge at a scene boundary, in seconds. */
-export const TransitionDurationSchema = z.number().min(0.1).max(2.5).default(0.5);
+export const DEFAULT_TRANSITION_DURATION = 0.5;
+export const TransitionDurationSchema = z.number().min(0.1).max(2.5).default(DEFAULT_TRANSITION_DURATION);
+
+export function transitionPreview(transition: Transition, duration?: number): string {
+  if (transition === 'none' || transition === 'fade' || transition === 'cut') return transition;
+  return `${transition} · ${duration ?? DEFAULT_TRANSITION_DURATION} 秒`;
+}

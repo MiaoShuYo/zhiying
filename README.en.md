@@ -77,6 +77,8 @@ Zhiying (Local Studio) is a Windows desktop-local workspace for turning PDFs, PP
 
 ### V1.2–V1.9.3 highlights
 
+Visual beats follow complete narration matches in order, including repeats and text split across caption cues. Animation timing uses the configured delays and reaches its endpoint on a rendered frame. The caption editor uses the project font size, and export preset and production plan previews show the effective duration of configurable transitions. Cancelling a render also interrupts visual QA screenshots.
+
 - **V1.2 — Recovery and control:** edit subtitle text/timing on a shared timeline; review extraction page by page; locate storyboard scenes by source page; retry tasks with actionable failure states; run export preflight and navigate to affected scenes; inspect unused assets and validate snapshots.
 - **V1.3 — Quality and delivery:** run subtitle and voice QC, validate rendered MP4 resolution/duration/tracks, create ZIP delivery packages containing MP4, SRT/VTT/ASS, cover, `.m2v` backup, and notes; save reusable export presets.
 - **V1.4 — Reliability:** track QC status against project revisions; distinguish intentional silence from missing narration; identify stale, missing, or failed outputs and packages; report recovery and delivery failures with actionable reasons.

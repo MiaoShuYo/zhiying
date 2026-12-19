@@ -51,7 +51,12 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
         const source = '/api/projects/' + encodeURIComponent(id) + '/visual-qa?jobId=' + encodeURIComponent(result.jobId) + '&file=' + encodeURIComponent(imagePath);
         return 'src="' + source + '"';
       });
-      return new Response(html, { headers: { 'content-type': contentType, 'cache-control': 'private, max-age=60' } });
+      return new Response(html, { headers: {
+        'content-type': contentType,
+        'cache-control': 'private, max-age=60',
+        'content-security-policy': "sandbox; default-src 'none'; img-src 'self'; style-src 'unsafe-inline'",
+        'x-content-type-options': 'nosniff',
+      } });
     }
     return new Response(data, { headers: { 'content-type': contentType, 'cache-control': 'private, max-age=60', 'content-length': String(data.length) } });
   } catch {

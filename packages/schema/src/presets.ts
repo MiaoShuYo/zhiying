@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { TransitionDurationSchema, TransitionSchema } from './delivery';
+import { TransitionDurationSchema, TransitionSchema, transitionPreview } from './delivery';
 import { AspectRatioSchema, FrameCardSchema, SubtitleSchema } from './delivery';
 import type { Storyboard } from './index';
 
@@ -53,6 +53,8 @@ export function presetChanges(board: ExportPresetPatch, preset: ExportPreset, cu
   const currentSubtitles = SubtitleSchema.parse(board.subtitles ?? {});
   const currentIntro = FrameCardSchema.parse(board.intro ?? {});
   const currentOutro = FrameCardSchema.parse(board.outro ?? {});
+  const currentTransition = transitionPreview(board.transition, board.transitionDuration);
+  const nextTransition = transitionPreview(preset.transition, preset.transitionDuration);
   return [
     {
       key: 'aspectRatio',
@@ -85,9 +87,9 @@ export function presetChanges(board: ExportPresetPatch, preset: ExportPreset, cu
     {
       key: 'transition',
       label: '转场',
-      current: board.transition,
-      next: preset.transition,
-      changed: board.transition !== preset.transition,
+      current: currentTransition,
+      next: nextTransition,
+      changed: currentTransition !== nextTransition,
     },
     {
       key: 'renderPreset',

@@ -148,6 +148,10 @@ function relativeReportPath(path: string) {
   return path.replace(/\\/g, '/');
 }
 
+function escapeReportHtml(text: string): string {
+  return text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#39;');
+}
+
 export async function captureVisualQaPreflight(input: {
   board: Storyboard;
   fps: number;
@@ -156,19 +160,24 @@ export async function captureVisualQaPreflight(input: {
   browser: NonNullable<RenderStillOptions['puppeteerInstance']>;
   browserExecutable?: RenderStillOptions['browserExecutable'];
   artifactDir: string;
+  signal?: AbortSignal;
   audioWarnings?: string[];
   log: (message: string, details?: Record<string, unknown>) => Promise<void>;
-}) {
+}, captureStill = renderStill) {
+  const { signal } = input;
+  signal?.throwIfAborted();
   const plan = makeFramePlan(input.board, input.fps);
   const preflightDir = join(input.artifactDir, 'preflight');
   await mkdir(preflightDir, { recursive: true });
   const captures = new Map<number, CapturePayload>();
   const warnings: string[] = [];
   for (const entry of plan.entries.filter(item => item.preflight)) {
+    signal?.throwIfAborted();
     const output = join(preflightDir, frameName(entry.frame));
     let captureDiagnostic: string | undefined;
+    const abortListeners: (() => void)[] = [];
     try {
-      await renderStill({
+      await captureStill({
         composition: input.composition,
         serveUrl: input.serveUrl,
         output,
@@ -178,6 +187,13 @@ export async function captureVisualQaPreflight(input: {
         overwrite: true,
         browserExecutable: input.browserExecutable,
         puppeteerInstance: input.browser,
+        cancelSignal: signal && (callback => {
+          if (signal.aborted) callback();
+          else {
+            abortListeners.push(callback);
+            signal.addEventListener('abort', callback, { once: true });
+          }
+        }),
         logLevel: 'error',
         onBrowserLog: log => {
           const payload = parseCapturePayload(log.text);
@@ -187,11 +203,15 @@ export async function captureVisualQaPreflight(input: {
       });
       if (!captures.has(entry.frame)) warnings.push('No browser layout capture was received for frame ' + entry.frame + (captureDiagnostic ? `: ${captureDiagnostic}` : ' (marker was not emitted)'));
     } catch (error) {
+      signal?.throwIfAborted();
       const message = 'Visual QA preflight screenshot failed for frame ' + entry.frame + ': ' + String(error);
       warnings.push(message);
       await input.log(message);
+    } finally {
+      for (const callback of abortListeners) signal?.removeEventListener('abort', callback);
     }
   }
+  signal?.throwIfAborted();
   const layout = [...captures.values()].flatMap(capture => capture.layout.map(sample => ({
     ...sample,
     screenshotPath: relativeReportPath(join(preflightDir, frameName(capture.frame))),
@@ -421,7 +441,7 @@ export async function finalizeVisualQaAfterRender(input: {
     if (!scene || !visualQaShouldAuditSubtitles(input.board)) continue;
     const beats = resolveVisualBeatTimeline(scene, input.fps);
     if (!beats.length) continue;
-    const cues = resolveCaptionCues(scene, captionDuration(scene), input.board.aspectRatio === '9:16');
+    const cues = resolveCaptionCues(scene, captionDuration(scene), input.board.aspectRatio === '9:16', input.board.subtitles?.fontSize ?? 30);
     for (const cue of cues) {
       const cueText = normalizeText(cue.text);
       const beat = beats.find(item => {
@@ -450,14 +470,10 @@ export async function finalizeVisualQaAfterRender(input: {
   const uniqueFrameCards = [...new Map(frameCards.map(entry => [entry.frame, entry])).values()];
   const cardHtml = uniqueFrameCards.map(entry => {
     const title = entry.sceneId + ' · frame ' + entry.frame + (entry.transition ? ' · ' + entry.transition : '');
-    return '<figure><img loading="lazy" src="after/' + frameName(entry.frame) + '" alt="' + title.replace(/&/g, '&amp;').replace(/"/g, '&quot;') + '"><figcaption>' + title.replace(/&/g, '&amp;').replace(/</g, '&lt;') + '</figcaption></figure>';
+    return '<figure><img loading="lazy" src="after/' + frameName(entry.frame) + '" alt="' + escapeReportHtml(title) + '"><figcaption>' + escapeReportHtml(title) + '</figcaption></figure>';
   }).join('\n');
   await writeFile(join(input.artifactDir, 'contact-sheet.html'), '<!doctype html><meta charset="utf-8"><title>Visual QA contact sheet</title><style>body{font:14px system-ui;background:#111827;color:#e5e7eb;margin:20px}main{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px}figure{margin:0;background:#1f2937;padding:8px;border-radius:8px}img{width:100%;aspect-ratio:16/9;object-fit:contain;background:#030712}figcaption{padding:6px}</style><main>' + cardHtml + '</main>', 'utf8');
-  const motionCards = visualQaMotionStripEntries(input.plan).map(entry => {
-    const transition = entry.transition === 'none' ? '直切' : entry.transition ?? 'scene boundary';
-    const role = entry.roles.includes('transition') ? 'transition' : 'boundary';
-    return '<figure><img loading="lazy" src="after/' + frameName(entry.frame) + '" alt="' + transition + ' ' + role + ' frame ' + entry.frame + '"><figcaption>' + entry.fromSceneId + ' → ' + entry.toSceneId + ' · ' + transition + ' · ' + role + ' · frame ' + entry.frame + '</figcaption></figure>';
-  }).join('\n');
+  const motionCards = renderVisualQaMotionCards(input.plan);
   await writeFile(join(input.artifactDir, 'motion-strip.html'), '<!doctype html><meta charset="utf-8"><title>Visual QA motion strip</title><style>body{font:13px system-ui;background:#111827;color:#e5e7eb;margin:20px}main{display:flex;flex-wrap:wrap;gap:8px}figure{width:260px;margin:0;background:#1f2937;padding:6px}img{width:100%;aspect-ratio:16/9;object-fit:contain;background:#030712}figcaption{padding:4px}</style><main>' + motionCards + '</main>', 'utf8');
   const completed = warnings.length === 0;
   const finalReport = {
@@ -480,4 +496,13 @@ export async function finalizeVisualQaAfterRender(input: {
   };
   await writeFile(join(input.artifactDir, 'report.json'), JSON.stringify(finalReport, null, 2), 'utf8');
   return { report, evidence, warnings, artifactDir: input.artifactDir };
+}
+
+export function renderVisualQaMotionCards(plan: Pick<VisualQaPlan, 'entries'>): string {
+  return visualQaMotionStripEntries(plan).map(entry => {
+    const transition = entry.transition === 'none' ? '直切' : entry.transition ?? 'scene boundary';
+    const role = entry.roles.includes('transition') ? 'transition' : 'boundary';
+    const detail = transition + ' · ' + role + ' · frame ' + entry.frame;
+    return '<figure><img loading="lazy" src="after/' + frameName(entry.frame) + '" alt="' + escapeReportHtml(detail) + '"><figcaption>' + escapeReportHtml(entry.fromSceneId + ' → ' + entry.toSceneId + ' · ' + detail) + '</figcaption></figure>';
+  }).join('\n');
 }
