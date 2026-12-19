@@ -1,9 +1,7 @@
 /**
  * #424 供应链工具单测。
  *
- * 全部离线：fixture 目录用临时目录构造，唯一的「网络」用例指向 127.0.0.1 的
- * 关闭端口，用来证明 advisory 源不可达时脚本返回 78（门禁据此记 SKIP）而不是
- * 假装扫描通过。
+ * 回归使用临时产品和扫描器诊断，不依赖网络或真实发布证据。
  */
 import { createHash } from 'node:crypto';
 import test from 'node:test';
@@ -53,6 +51,29 @@ function makeProduct(profile = 'Zhiying-1.9.3-lite') {
   return { root, dir };
 }
 
+function makeRelease(t, profile = 'lite') {
+  const root = tempDir('sc-release-');
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const version = '1.9.3';
+  const source = `desktop/Zhiying-${version}-${profile}`;
+  const product = join(root, source);
+  mkdirSync(product, { recursive: true });
+  writeFileSync(join(root, 'release-info.json'), JSON.stringify({ version, profile, payload: { source }, setup: { sha256: 'a'.repeat(64) } }));
+  writeFileSync(join(product, 'release-manifest.json'), JSON.stringify({ version, profile, files: [] }));
+  writeFileSync(join(product, 'components.json'), JSON.stringify({
+    version, profile, components: {
+      node: { version: '20.18.0', source: 'runtime/node/node.exe', license: 'MIT' },
+      python: { version: profile === 'lite' ? 'lite-fixture' : 'Python 3.13.3', source: 'packaged', license: 'PSF-2.0' },
+    },
+  }));
+  if (profile === 'full') {
+    const metadata = join(product, 'runtime', 'python', 'Lib', 'site-packages', 'fixture-1.0.dist-info');
+    mkdirSync(metadata, { recursive: true });
+    writeFileSync(join(metadata, 'METADATA'), 'Name: fixture\nVersion: 1.0\nLicense-Expression: MIT\n');
+  }
+  return root;
+}
+
 // ---------------------------------------------------------------------------
 // lockfile parsing
 // ---------------------------------------------------------------------------
@@ -94,8 +115,8 @@ test('parseLockfilePackages 从真实 lockfile 解析出全部包且不含引号
 // SBOM
 // ---------------------------------------------------------------------------
 
-test('buildSbom 覆盖程序/运行时/直接与传递依赖，字段齐全', () => {
-  const sbom = buildSbom();
+test('buildSbom 使用发行产物的运行时与对应依赖，不使用宿主版本', t => {
+  const sbom = buildSbom(makeRelease(t, 'full'));
   assert.equal(sbom.schema, 'zhiying.sbom/1');
   assert.ok(sbom.generatedAt);
   assert.ok(sbom.scanTime, '必须记录扫描时间');
@@ -104,22 +125,30 @@ test('buildSbom 覆盖程序/运行时/直接与传递依赖，字段齐全', ()
   const runtimes = sbom.runtimes.map(item => item.name);
   assert.ok(runtimes.includes('node'));
   assert.ok(runtimes.includes('python'));
+  assert.equal(sbom.runtimes.find(item => item.name === 'node').version, '20.18.0');
+  assert.equal(sbom.subject.profile, 'full');
+  assert.equal(sbom.subject.setupSha256, 'a'.repeat(64));
+  assert.match(sbom.subject.manifestSha256, /^[a-f0-9]{64}$/);
+  const lite = buildSbom(makeRelease(t));
+  assert.equal(lite.runtimes.find(item => item.name === 'python').version, 'lite-fixture');
+  assert.equal(lite.dependencies.python, 0);
 
   // 依赖：JS 与 Python 都要有，且包含传递依赖（数量远大于直接依赖数）
   assert.ok(sbom.dependencies.direct > 100, `npm 组件过少：${sbom.dependencies.direct}`);
-  assert.ok(sbom.dependencies.python > 50, `Python 组件过少：${sbom.dependencies.python}`);
-  assert.equal(sbom.components.length, sbom.dependencies.direct + sbom.dependencies.python);
+  assert.equal(sbom.dependencies.python, 1);
+  assert.equal(sbom.components.find(component => component.name === 'fixture').license, 'MIT');
+  assert.equal(sbom.components.length, sbom.dependencies.direct + sbom.dependencies.python + sbom.runtimes.length);
 
   for (const component of sbom.components) {
     assert.ok(component.name, '组件缺 name');
     assert.ok(component.version, `组件 ${component.name} 缺 version`);
     assert.ok(component.source, `组件 ${component.name} 缺 source（来源不可追溯）`);
     assert.ok(component.license, `组件 ${component.name} 缺 license`);
-    assert.ok(component.purl, `组件 ${component.name} 缺 purl`);
+    if (component.type === 'library') assert.ok(component.purl, `组件 ${component.name} 缺 purl`);
   }
 
   // npm 组件应带 lockfile 的完整性哈希
-  const npmComponents = sbom.components.filter(component => !component.ecosystem);
+  const npmComponents = sbom.components.filter(component => component.type === 'library' && !component.ecosystem);
   const withIntegrity = npmComponents.filter(component => typeof component.integrity === 'string' && component.integrity.startsWith('sha'));
   assert.ok(withIntegrity.length > npmComponents.length * 0.9, `带 integrity 的 npm 组件过少：${withIntegrity.length}/${npmComponents.length}`);
 
@@ -152,7 +181,7 @@ test('sha256Directory 稳定且随内容变化', () => {
   }
 });
 
-test('dist/desktop 摘要与门禁矩阵冻结值一致（算法未偏离）', () => {
+test('dist/desktop 摘要与门禁矩阵冻结值一致（算法未偏离）', { skip: !process.env.M2V_TEST_RELEASE_ARTIFACTS && '由真实发布产物验收运行' }, () => {
   const matrix = JSON.parse(readFileSync(join(SCRIPTS, 'release-gate.matrix.json'), 'utf8'));
   const frozen = (matrix.binding?.artifacts ?? []).find(artifact => artifact.id === 'desktop-payload');
   const dir = frozen?.path ? resolve(REPO_ROOT, frozen.path) : join(REPO_ROOT, 'dist', 'desktop');
@@ -169,7 +198,7 @@ test('dist/desktop 摘要与门禁矩阵冻结值一致（算法未偏离）', (
 // 完整性校验：篡改与未知来源
 // ---------------------------------------------------------------------------
 
-test('verifyProductDir 通过真实产物：无篡改、无未知来源', () => {
+test('verifyProductDir 通过真实产物：无篡改、无未知来源', { skip: !process.env.M2V_TEST_RELEASE_ARTIFACTS && '由 sc-integrity 验收真实产物' }, () => {
   const dir = join(REPO_ROOT, 'dist', 'desktop');
   if (!existsSync(dir)) {
     console.log('    （dist/desktop 未构建，跳过）');
@@ -235,14 +264,27 @@ test('isAdvisorySourceUnreachable 区分「源不可达」与真实扫描失败'
   // 这些不是网络问题，不能拿来做 SKIP 的借口
   assert.equal(isAdvisorySourceUnreachable('unexpected token } in JSON'), false);
   assert.equal(isAdvisorySourceUnreachable('EACCES: permission denied'), false);
+  assert.equal(isAdvisorySourceUnreachable('pnpm registry configuration error'), false);
   assert.equal(isAdvisorySourceUnreachable(''), false);
 });
 
-test('scan 在 advisory 源不可达时返回 77 并打印 SKIP（不假报通过）', async () => {
-  // 指向一个必然拒绝连接的本机地址，避免依赖外网。
+test('scan rejects malformed JSON and scanner errors instead of skipping', async t => {
+  const dir = makeRelease(t);
+  const scanner = join(dir, 'pnpm.cjs');
+  writeFileSync(scanner, "console.log(process.env.SCAN_FIXTURE); process.exitCode = 1;\n");
+  for (const output of ['{bad json', JSON.stringify({ error: { code: 'EACCES', message: 'registry permission denied' } })]) {
+    await assert.rejects(run(process.execPath, [SCRIPT, 'scan'], {
+      env: { ...process.env, npm_execpath: scanner, SCAN_FIXTURE: output },
+    }), { code: 1 });
+  }
+});
+
+test('scan 在收到公告源不可达诊断时返回 77 并打印 SKIP（不假报通过）', async t => {
+  const scanner = join(makeRelease(t), 'pnpm.cjs');
+  writeFileSync(scanner, "console.log(JSON.stringify({error: {code: 'ECONNREFUSED', message: 'advisory endpoint unavailable'}})); process.exitCode = 1;\n");
   const child = run(process.execPath, [SCRIPT, 'scan'], {
-    env: { ...process.env, M2V_AUDIT_REGISTRY: 'http://127.0.0.1:9/' },
-    timeout: 90_000,
+    env: { ...process.env, npm_execpath: scanner, M2V_AUDIT_REGISTRY: 'https://registry.example.test/' },
+    timeout: 10_000,
     windowsHide: true,
   }).then(
     result => ({ code: result.exitCode ?? 0, stdout: result.stdout ?? '', stderr: result.stderr ?? '' }),
@@ -259,13 +301,14 @@ test('scan 在 advisory 源不可达时返回 77 并打印 SKIP（不假报通�
 // CLI 冒烟
 // ---------------------------------------------------------------------------
 
-test('signing 子命令如实记录未签名，绝不伪造', async () => {
-  const result = await run(process.execPath, [SCRIPT, 'signing'], {
+test('signing 子命令如实记录未签名，绝不伪造', async t => {
+  const dir = makeRelease(t);
+  const result = await run(process.execPath, [SCRIPT, 'signing', '--out-dir', dir], {
     env: { ...process.env, M2V_SIGNING_CERT_FILE: '', M2V_SIGNING_CERT: '' },
     windowsHide: true,
   });
   assert.equal(result.exitCode ?? 0, 0);
-  const statusPath = join(REPO_ROOT, 'data', 'release-gate', 'supply-chain', 'signing-status.json');
+  const statusPath = join(dir, 'signing-status.json');
   assert.ok(existsSync(statusPath), '必须写出签名状态记录');
   const status = JSON.parse(readFileSync(statusPath, 'utf8'));
   assert.equal(status.signed, false, '没有凭证就不得声称已签名');
@@ -273,10 +316,11 @@ test('signing 子命令如实记录未签名，绝不伪造', async () => {
   assert.ok(status.recordedAt && status.recordedBy, '必须可追溯到记录时间与记录者');
 });
 
-test('sbom 子命令产出可解析的机器可读文件', async () => {
-  const result = await run(process.execPath, [SCRIPT, 'sbom'], { windowsHide: true });
+test('sbom 子命令产出可解析的机器可读文件', async t => {
+  const dir = makeRelease(t);
+  const result = await run(process.execPath, [SCRIPT, 'sbom', '--out-dir', dir, '--dist', dir], { windowsHide: true });
   assert.equal(result.exitCode ?? 0, 0, result.stderr);
-  const outPath = join(REPO_ROOT, 'data', 'release-gate', 'supply-chain', 'sbom.json');
+  const outPath = join(dir, 'sbom.json');
   assert.ok(existsSync(outPath));
   const sbom = JSON.parse(readFileSync(outPath, 'utf8'));
   assert.equal(sbom.schema, 'zhiying.sbom/1');

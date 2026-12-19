@@ -28,15 +28,15 @@ function okFetch(payload: unknown = { ok: true, deleted: true }) {
   return recordingFetch(() => json(payload));
 }
 
-/** Drive one refusal and return the token the server issued for it. */
+/** Confirm the request is refused, then seed an approval outside the tool channel. */
 async function tokenFor(name: string, args: Record<string, unknown>, gate: ConfirmationGate, respond?: Parameters<typeof recordingFetch>[0]) {
   const recorder = recordingFetch(respond ?? (() => json({ name: '演示项目', storyboard: { scenes: [] } })));
   const ctx = context(recorder, TOKEN, 5_000, gate, DESTRUCTIVE);
   const result = await callTool(ctx, GUARD, TOKEN, name, args);
   assert.equal(result.ok, false, `应被拒绝：${JSON.stringify(result)}`);
   const token = (result as { error: { details?: { confirmationToken?: string } } }).error.details?.confirmationToken;
-  assert.ok(token, '拒绝时必须签发令牌');
-  return token;
+  assert.equal(token, undefined, '拒绝时不能签发令牌');
+  return gate.issue(name, args).token;
 }
 
 /** Works for both ToolResult (`error.details.reason`) and Verification (`reason`). */
@@ -114,7 +114,7 @@ test('#368 过期确认：超过时效立即失效', async () => {
   assert.equal(CONFIRM_TOKEN_TTL_MS, 10 * 60_000);
 });
 
-test('#368 过期令牌经 callTool 返回可再取新令牌', async () => {
+test('#368 过期令牌经 callTool 被拒绝，不补发令牌', async () => {
   let now = 5_000_000;
   const gate = new ConfirmationGate(SECRET, { clock: () => now, ttlMs: 1_000 });
   const stale = gate.issue('zhiying_project_delete', { id: 'p1' });
@@ -126,7 +126,7 @@ test('#368 过期令牌经 callTool 返回可再取新令牌', async () => {
   assert.equal(result.ok, false);
   assert.equal(reasonOf(result), 'expired');
   const replacement = (result as { error: { details?: { confirmationToken?: string } } }).error.details?.confirmationToken;
-  assert.ok(replacement && replacement !== stale.token, '应签发新的令牌');
+  assert.equal(replacement, undefined);
   assert.ok(!recorder.calls.some(call_ => call_.method === 'DELETE'), '过期确认不得执行');
 });
 
@@ -233,7 +233,7 @@ test('#368 令牌只在签发它的实例内有效（不同密钥互不承认）
   assert.equal(other.verify(token.token, 'zhiying_project_delete', { id: 'p1' }).ok, false, '换一个 MCP 实例必须拒绝');
 });
 
-test('#368 拒绝载荷带影响面预览与令牌，执行层不依赖文本检测', async () => {
+test('#368 拒绝载荷带影响面预览但不带令牌', async () => {
   const gate = new ConfirmationGate(SECRET);
   const recorder = recordingFetch(() => json({ name: '演示项目', storyboard: { scenes: [{}, {}, {}] } }));
   const ctx = context(recorder, TOKEN, 5_000, gate, DESTRUCTIVE);
@@ -242,34 +242,26 @@ test('#368 拒绝载荷带影响面预览与令牌，执行层不依赖文本检
   assert.equal(result.ok, false);
   assert.ok(!result.ok);
   assert.equal(result.error.code, 'confirmationRequired');
-  const details = result.error.details as { confirmationToken: string; expiresAt: number; impact: { affected: string[] } };
-  assert.ok(details.confirmationToken.startsWith('v1.'));
-  assert.ok(details.expiresAt > Date.now(), '必须带有效期');
+  const details = result.error.details as { confirmationToken?: string; impact: { affected: string[] } };
+  assert.equal(details.confirmationToken, undefined);
   assert.ok(details.impact.affected.includes('项目 演示项目'), '影响面预览保留');
   assert.ok(!recorder.calls.some(call_ => call_.method === 'DELETE'));
 });
 
-test('#368 两层门串联：MCP 确认通过后，Web 执行层 409 由 api.ts 自动带 x-confirmation 重试', async () => {
+test('#368 MCP 验证通过不代表可以自行通过 Web 确认', async () => {
   const gate = new ConfirmationGate(SECRET);
   const mcpToken = await tokenFor('zhiying_project_delete', { id: 'p1' }, gate);
 
-  // Web 执行层：第一次 409 + 自己的令牌，带上 x-confirmation 后放行。
-  let round = 0;
-  const recorder = recordingFetch(() => {
-    round += 1;
-    if (round === 1) {
-      return json({ error: '删除项目需要确认', code: 'confirmation_required', reason: 'missing', operation: 'project.delete', confirmationToken: 'v1.web-issued' }, 409);
-    }
-    return json({ ok: true });
-  });
+  const recorder = recordingFetch(() => json({
+    error: '删除项目需要确认', code: 'confirmation_required', reason: 'missing',
+    operation: 'project.delete', confirmationToken: 'v1.web-issued',
+  }, 409));
   const ctx = context(recorder, TOKEN, 5_000, gate, DESTRUCTIVE);
 
   const result = await callTool(ctx, GUARD, TOKEN, 'zhiying_project_delete', { id: 'p1', confirm: mcpToken });
-  assert.equal(result.ok, true, `两层门都过才应成功：${JSON.stringify(result)}`);
+  assert.equal(result.ok, false);
 
   const deletes = recorder.calls.filter(call_ => call_.method === 'DELETE');
-  assert.equal(deletes.length, 2, '第一次 409 + 一次自动重试');
+  assert.equal(deletes.length, 1);
   assert.equal(deletes[0]!.headers['x-confirmation'], undefined, '首试不带 Web 确认头');
-  assert.equal(deletes[1]!.headers['x-confirmation'], 'v1.web-issued', '重试原样带 Web 签发的令牌');
-  assert.equal(deletes[1]!.body, deletes[0]!.body, '请求体完全一致');
 });

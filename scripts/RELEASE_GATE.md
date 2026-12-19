@@ -50,12 +50,19 @@ node scripts/release-gate.mjs --freeze-hashes # 把当前产物 SHA-256 冻结�
   "operator": "Karenwell",
   "recordedAt": "2026-12-03T10:00:00+08:00",
   "environment": "Windows 11 23H2 干净 VM · 安装包 Zhiying-Setup.exe sha256=68cf…",
+  "binding": {
+    "commit": "<实际验收的完整 Git 提交 ID>",
+    "version": "<release-info.json 的版本，例如 1.9.4>",
+    "setupSha256": "<实际验收的 Zhiying-Setup.exe 的完整 SHA-256>"
+  },
   "details": "预期/实际结果、样本、日志与产物路径（如 data/release-gate/evidence/files/…）",
   "artifacts": ["data/release-gate/evidence/files/install-log.txt"]
 }
 ```
 
-必填字段 `id/status/operator/recordedAt/environment/details`，缺一即判「未测」。`status` 只允许 `pass|fail`。
+必填字段 `id/status/operator/recordedAt/environment/details/binding`，缺一即判「未测」。`status` 只允许 `pass|fail`。`binding` 必须与当前提交、发布版本及实际安装包一致；旧构建的证据不得复用。
+
+`--fail-fast` 不会因允许的 SKIP 提前终止；真正阻断后的未执行项记为「未测」。自检只清理本轮启动的 headless 实例，不会停止已连接的外部实例。
 
 ## 发布流程
 
@@ -84,7 +91,7 @@ node scripts/release-gate.mjs --freeze-hashes # 把当前产物 SHA-256 冻结�
 
 - `dist/<profile>/release-manifest.json` 的 `files[].sha256` 与 `sizeBytes`
 - `dist/<profile>/SHA256SUMS.txt`
-- 矩阵 `binding.artifacts` 冻结的 3 个哈希（`--freeze-hashes` 产物）
+- 矩阵 `binding.artifacts` 冻结的 4 个哈希（含正式安装包的 `.sha256` 文件）。显式 `--freeze-hashes` 允许更新旧哈希，仍检查发布版本及安装包、摘要、发布元数据的一致性。
 - 模型清单 `apps/desktop/src/model-manifest.default.json`
 
 目录摘要算法与 `release-gate.mjs` 的 `sha256Path` **逐字节一致**（矩阵冻结值由它产生），单测 `dist/desktop 摘要与门禁矩阵冻结值一致` 持续守护，算法一旦偏离即红。
@@ -101,7 +108,9 @@ node scripts/release-gate.mjs --freeze-hashes # 把当前产物 SHA-256 冻结�
 - stdout 打印 `SKIP: 漏洞扫描未执行 — <原因>`（门禁取最后一条 `SKIP:` 行作为 reason）
 - 门禁记 **SKIP 并如实入报告，不阻断、更不假报 PASS**
 
-失败分类见 `isAdvisorySourceUnreachable`：只有端点缺失/ENOTFOUND/ECONNREFUSED/ETIMEDOUT/代理类才判 SKIP；JSON 解析失败、权限错误等一律 FAIL。
+失败分类见 `isAdvisorySourceUnreachable`：仅可明确识别的公告端点缺失或网络错误码才判 SKIP；JSON 解析失败、权限错误等一律 FAIL。SBOM 读取已发布 profile 的 `components.json`；`sbom`、`signing` 可通过 `--out-dir` 隔离测试输出。
+
+供应链回归默认使用隔离 fixture；真实安装包和产品目录由 `sc-integrity` 校验。也可以用 `M2V_TEST_RELEASE_ARTIFACTS=1` 启用测试套件中的真实产物断言。
 
 ### 例外审批台账
 

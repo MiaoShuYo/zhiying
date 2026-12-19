@@ -162,7 +162,7 @@ test('#455 旧的 confirm: true 用法被明确拒绝，而不是被静默当成
   assert.ok(!result.ok);
   assert.equal(result.error.code, ERROR_CODES.confirmationRequired);
   assert.match(result.error.message, /不再放行/, '拒绝要说明为什么旧写法失效了');
-  assert.ok((result.error.details as { confirmationToken?: string }).confirmationToken, '同时给出可用的新令牌，客户端可据此迁移');
+  assert.equal((result.error.details as { confirmationToken?: string }).confirmationToken, undefined);
   assert.ok(!recorder.calls.some(call_ => call_.method === 'DELETE'), '绝不能因为「旧写法」就放行删除');
 });
 

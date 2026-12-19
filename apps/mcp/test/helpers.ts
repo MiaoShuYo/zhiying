@@ -76,7 +76,7 @@ export function context(
   recorder: Recorder,
   token = 'test-token',
   timeoutMs = 5_000,
-  gate: ConfirmationGate = new ConfirmationGate(token),
+  gate: ConfirmationGate = new ConfirmationGate(''),
   tokens: TokenRegistry = absentRegistry(),
 ): ToolContext {
   return {

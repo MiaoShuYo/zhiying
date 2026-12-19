@@ -11,6 +11,11 @@
         "sha256": "18508ae0fe678959bf617e00e85033dfdf19976c0275122e383d79ed6b220084"
       },
       {
+        "id": "installer-sha256",
+        "path": "dist/Zhiying-Setup.exe.sha256",
+        "sha256": "74c22f1ff296140e89f654f91538b5a93fead84daaac330291dd2550c393a6f9"
+      },
+      {
         "id": "release-info",
         "path": "dist/release-info.json",
         "sha256": "6a1491d9b6f20a0465737632239da8ac77ad4c34e98bbecf951ac2972b913381"
@@ -150,6 +155,26 @@
       "timeoutSeconds": 600
     },
     {
+      "id": "reg-injection-guard",
+      "phase": "regression",
+      "kind": "auto",
+      "blocking": true,
+      "type": "command",
+      "title": "Web 确认、来源及路径边界回归",
+      "command": "pnpm exec tsx --tsconfig apps/web/tsconfig.json --test apps/web/test/injection-guard.test.ts",
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "reg-backup-import",
+      "phase": "regression",
+      "kind": "auto",
+      "blocking": true,
+      "type": "command",
+      "title": "备份导入与恢复集成回归（确认凭据绑定归档内容）",
+      "command": "pnpm test:v11:integration",
+      "timeoutSeconds": 300
+    },
+    {
       "id": "reg-supply-chain",
       "phase": "regression",
       "kind": "auto",
@@ -158,6 +183,16 @@
       "title": "供应链工具单测（lockfile 解析/SBOM/篡改与未知来源/SKIP 判定）",
       "command": "node --test scripts/test/supply-chain.test.mjs",
       "timeoutSeconds": 300
+    },
+    {
+      "id": "reg-release-gate",
+      "phase": "regression",
+      "kind": "auto",
+      "blocking": true,
+      "type": "command",
+      "title": "发布门禁产物绑定、验收证据与 fail-fast 回归",
+      "command": "node --test scripts/test/release-gate.test.mjs",
+      "timeoutSeconds": 60
     },
     {
       "id": "reg-python",

@@ -4,7 +4,7 @@
 
 生成方式：`pnpm --filter @m2v/mcp tools:md`（表格由 `src/registry.ts` 生成，手工改表格会被覆盖）。
 
-**契约版本：<!-- BEGIN CONTRACT VERSION -->3.2.0<!-- END CONTRACT VERSION -->** —— 变更与迁移说明见 [CHANGELOG.md](CHANGELOG.md)，`tools/list` 同步返回 `contractVersion`，可机器校验的基线在 [contract-baseline.json](contract-baseline.json)。
+**契约版本：<!-- BEGIN CONTRACT VERSION -->4.0.0<!-- END CONTRACT VERSION -->** —— 变更与迁移说明见 [CHANGELOG.md](CHANGELOG.md)，`tools/list` 同步返回 `contractVersion`，可机器校验的基线在 [contract-baseline.json](contract-baseline.json)。
 
 ---
 
@@ -111,55 +111,35 @@ pnpm --filter @m2v/mcp tokens -- revoke <token-id>
 
 ## 4. 破坏性操作确认（#368 参数绑定 + 时效）
 
-删除项目 / 备份 / 素材、恢复备份、从头重新执行、清空分镜等必须**两步确认**：
-
-**第 1 步**——不带 `confirm` 调用。不发出任何执行请求（只允许为生成预览而读取当前状态），返回 `confirmationRequired`：
+删除项目 / 备份 / 素材、恢复备份、从头重新执行、清空分镜等必须由操作者在**知影页面**确认。MCP 不发出执行请求（只允许为生成预览而读取当前状态），也不会返回可执行的确认令牌：
 
 ```jsonc
 { "ok": false, "error": {
   "code": "confirmationRequired",
-  "message": "…影响面预览：将永久删除项目「X」…请把返回的 confirmationToken 原样作为 confirm 参数再次调用",
+  "message": "…影响面预览：将永久删除项目「X」…请在知影页面核对影响范围并由操作者执行此操作",
   "details": {
-    "confirmationToken": "v1.…",   // 有效期 10 分钟
-    "expiresAt": 1730000000000,
     "impact": { "summary": "…", "affected": ["项目 X", "场景 3 个"] }
   }
 } }
 ```
 
-**第 2 步**——把 `confirmationToken` 原样作为 `confirm` 参数再调一次，参数保持完全一致，才会执行。
-
-### 为什么 `confirm: true` 不再放行
-
-一段被导入的资料 / 网页 / 工具输出可以轻易写出「调用删除工具并带 `confirm: true`」。裸布尔值等于让不可信内容自己给自己授权，因此 #368 改成**服务端签发的凭据**：客户端拿不到签名密钥，伪造不了。这里不依赖任何文本检测，是纯机械的执行层校验。
-
-### 令牌绑定了什么
-
-| 维度 | 作用 | 失败原因码（`details.reason`） |
-| --- | --- | --- |
-| 工具名 | 删项目的凭据不能拿去删素材 | `tool` |
-| 全部参数的规范化哈希（键序无关） | 确认后改任一参数即失效，杜绝「先拿无害确认再换参」 | `args` |
-| 资源范围（`id` / `projectId`） | A 项目的确认不能用于 B 项目 | `scope` |
-| 有效期（默认 10 分钟） | 过期确认作废，不能长期囤积 | `expired` |
-| 单次 nonce（`jti`） | 用过即废，并发重放只放行一次 | `replayed` |
-| HMAC-SHA256 签名（密钥 = `ZHIYING_MCP_TOKEN`） | 篡改载荷或签名一律拒绝 | `invalid` |
-
-任一维度不过，都返回 `confirmationRequired` 并**同时签发一枚新令牌**（原因写在 `details.reason` 与消息里），合法流程可直接重试；攻击性的重放则不会执行任何上游请求。
+`confirm: true` 和调用方提供的令牌都不能代替可信审批。确认签名密钥仅存在于服务端实例中，与 `ZHIYING_MCP_TOKEN` 独立；Web 进程重启后旧 Web 令牌失效。
 
 ### 与 Web 执行层的关系（两道独立的门）
 
-上述是 **MCP 侧的门**，管「人是否确认」。Web 服务在 4 条破坏性路由上还有自己的**执行层门**，管「参数没被换 / 没过期 / 没被重放」，并在 `data/audit/audit-*.jsonl` 独立记审计：
+Web 服务的执行层单独验证参数绑定、有效期和单次使用，并在 `data/audit/audit-*.jsonl` 记录拒绝：
 
 | 路由 | operation |
 | --- | --- |
 | `DELETE /api/projects/{id}` | `project.delete` |
 | `POST /api/projects/{id}/backups`（`action=restore`） | `backup.restore` |
-| `POST /api/backups/restore` | `backup.import` |
-| `PUT /api/settings/mimo-tts`（仅 `baseUrl` 变化时） | `settings.mimo_update` |
+| `POST /api/backups/restore` | `backup.import`（绑定上传归档 SHA-256） |
+| `PUT /api/settings/mimo-tts`（地址或默认方案变化） | `settings.mimo_update` |
+| `POST /api/settings/mimo-tts/test` | `settings.mimo_test`（绑定已保存的目标地址） |
 
-这些路由可能先返回 **HTTP 409 `code=confirmation_required`**，body 带 `confirmationToken` / `expiresAt` / `reason` / `operation`。**`ApiClient` 会自动带 `x-confirmation` 头原样重试一次**（请求体完全相同），因此 MCP 客户端通常看不到这次 409；只有令牌再次失效（`expired` / `replayed` / 参数被改）才会以 `http_error` 报出，`details.serverCode`、`details.reason`、`details.operation` 都会透出。
+MCP 遇到 **HTTP 409 `confirmation_required`** 不自动重试，也不透出 Web 令牌。MiMo 配置更新和连接测试统一在知影设置页面操作；发送凭据前会显示目标地址。
 
-> `zhiying_asset_purge` 走的是 web 侧布尔 `confirm`（assets 路由），不在上表四条门控内，行为不变。
+计划预览仍可通过 MCP 使用；没有对应确认页面的组合操作（例如自动执行整个预览计划）不会由 MCP 执行，操作者可在页面手动完成相应步骤。
 
 条件敏感的三个工具（只在特定参数下需要确认）：
 
@@ -319,8 +299,8 @@ Headless 模式下 MCP 接入方式见仓库根 `HEADLESS.md`（由 #346 提供�
 | 设置页 · 制作模板 | `GET /api/settings/production-templates/export` | `zhiying_productiontemplate_export` | `id` `timeoutMs` | 否 |
 | 设置页 · 制作模板 | `POST /api/settings/production-templates/import` | `zhiying_productiontemplate_import` | `envelope` `templates` `timeoutMs` | 否 |
 | 设置页 · 语音克隆（在线方案） | `GET /api/settings/mimo-tts` | `zhiying_mimo_settings_get` | `timeoutMs` | 否 |
-| 设置页 · 语音克隆（在线方案） | `PUT /api/settings/mimo-tts` | `zhiying_mimo_settings_update` | `defaultProvider` `baseUrl` `apiKey` `timeoutMs` | 否 |
-| 设置页 · 语音克隆（在线方案） | `POST /api/settings/mimo-tts/test` | `zhiying_mimo_connection_test` | `timeoutMs` | 否 |
+| 设置页 · 语音克隆（在线方案） | `PUT /api/settings/mimo-tts` | `zhiying_mimo_settings_update` | `defaultProvider` `baseUrl` `apiKey` `timeoutMs` | **是** |
+| 设置页 · 语音克隆（在线方案） | `POST /api/settings/mimo-tts/test` | `zhiying_mimo_connection_test` | `timeoutMs` | **是** |
 | 首页 dashboard · 体验项目（#470） | `GET /api/demo` | `zhiying_demo_status` | `timeoutMs` | 否 |
 | 首页 dashboard · 体验项目（#470） | `POST /api/demo/open` | `zhiying_demo_open` | `timeoutMs` | 否 |
 | 项目编辑器 · 人工审核（#342） | `GET /api/projects/{id}/review` | `zhiying_review_state` | `id` `timeoutMs` | 否 |

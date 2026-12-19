@@ -104,6 +104,8 @@ export function parseOptions(argv = [], env = process.env, repoRoot = defaultRep
   if (env.ZHIYING_HEADLESS_START_TIMEOUT) timeoutMs = parseTimeoutSeconds(env.ZHIYING_HEADLESS_START_TIMEOUT, 'ZHIYING_HEADLESS_START_TIMEOUT');
   if (timeoutArg !== null) timeoutMs = parseTimeoutSeconds(timeoutArg, '--timeout');
   const stamp = stampArg || timestamp();
+  const owner = env.ZHIYING_HEADLESS_OWNER;
+  if (owner && !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(owner)) throw new HeadlessError('config', '无效的 headless 运行标识');
   return {
     help: flags.has('--help'),
     daemon: flags.has('--daemon'),
@@ -115,7 +117,7 @@ export function parseOptions(argv = [], env = process.env, repoRoot = defaultRep
     timeoutMs,
     stamp,
     repoRoot,
-    pidFile: join(repoRoot, 'data', 'tmp', 'headless.pid'),
+    pidFile: join(repoRoot, 'data', 'tmp', owner ? `headless-${owner}.pid` : 'headless.pid'),
     paths: runtimePaths(repoRoot, stamp),
   };
 }

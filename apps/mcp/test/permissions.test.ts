@@ -297,7 +297,7 @@ test('#455 破坏性档：能进确认门（拿到令牌而非被档位拦下）
   assert.equal(refused.ok, false);
   assert.ok(!refused.ok);
   assert.equal(refused.error.code, ERROR_CODES.confirmationRequired, '档位通过后才轮到 #368 确认门');
-  assert.ok(refused.error.details?.confirmationToken, '必须签发确认令牌');
+  assert.equal(refused.error.details?.confirmationToken, undefined);
 });
 
 test('#455 跨项目越权：项目受限令牌不能碰别的项目', async () => {

@@ -1331,7 +1331,7 @@ async function ollamaChapters(title: string, chapters: Chapter[], styleId: strin
   const narrationOnly = chapters.length > 0 && chapters.every(chapter => Boolean(markdownTableData(chapter.text)));
   let prompt = buildStoryboardPrompt(title, chapters, generationMode, narrationOnly);
   if (repair) prompt = `上一版未通过分镜校验。请根据本章重点重新选择场景类型，提供可渲染的画面数据和直接讲解本章事实的旁白。\n${prompt}`;
-  const messages: LlmMessage[] = [{ role: 'user', content: prompt }];
+  const messages: LlmMessage[] = [{ role: 'user', content: prompt, provenance: { trust: 'untrusted' } }];
   let result: LlmResult;
   try {
     result = await createLlmGateway(config).generate({
@@ -1401,7 +1401,7 @@ async function ollamaChapters(title: string, chapters: Chapter[], styleId: strin
 async function ollamaPreservedSlideNarrations(title: string, chapters: Chapter[], slideAssets: { name: string; path: string }[], telemetry: OllamaRequestTelemetry, config: LlmConfig): Promise<Scene[]> {
   const model = config.defaultModel;
   const prompt = buildPreserveNarrationPrompt(title, chapters);
-  const messages: LlmMessage[] = [{ role: 'user', content: prompt }];
+  const messages: LlmMessage[] = [{ role: 'user', content: prompt, provenance: { trust: 'untrusted' } }];
   let result: LlmResult;
   try {
     result = await createLlmGateway(config).generate({
@@ -1789,7 +1789,7 @@ export async function regenerateScene(projectId: string, sceneId: string) {
   let lastIssue = '';
   for (let attempt = 0; attempt < 2 && !next; attempt += 1) {
     const prompt = buildRegenerateScenePrompt({ ...promptInput, retry: attempt > 0, retryReason: lastIssue });
-    const messages: LlmMessage[] = [{ role: 'user', content: prompt }];
+    const messages: LlmMessage[] = [{ role: 'user', content: prompt, provenance: { trust: 'untrusted' } }];
     const result = await createLlmGateway(config).generate({
       task: 'regenerate', model, messages,
       schema: regenerateOutputSchema({ htmlMode, sceneType: old.type, chooseType, narrationOnly: keepVisual }),

@@ -414,11 +414,12 @@ async function runVersionCommand(command, args, cwd) {
   }
 }
 
-async function detectComponents(options) {
+async function detectComponents(options, productDir) {
+  const node = join(productDir, 'runtime', 'node', 'node.exe');
   const components = {
     node: {
-      version: process.version.replace(/^v/, ''),
-      source: options.node || 'bundled (process.execPath)',
+      version: (await runVersionCommand(node, ['--version'], dirname(node))).replace(/^v/, ''),
+      source: 'runtime/node/node.exe',
       license: 'MIT',
     },
     launcher: {
@@ -453,6 +454,7 @@ async function detectComponents(options) {
     components.ffmpeg = { version: 'lite-fixture', source: 'runtime/ffmpeg/fixture.txt', license: 'Fixture（仅构建验证）' };
     components.ollama = { version: 'lite-fixture', source: 'app/fixtures/ollama.mjs', license: 'Fixture（仅构建验证）' };
     components.web = { version: 'lite-fixture', source: 'app/fixtures/web.mjs', license: 'Fixture（仅构建验证）' };
+    components.worker = { version: 'lite-fixture', source: 'app/fixtures/worker.mjs', license: 'Fixture（仅构建验证）' };
   }
   return { schemaVersion: 1, product: 'zhiying', version: options.version, profile: options.profile, components };
 }
@@ -637,7 +639,7 @@ export async function buildDesktop(options) {
   }
   const template = await writeTemplates(productDir, options);
   await compileNativeLauncher(productDir, options);
-  const components = await detectComponents(options);
+  const components = await detectComponents(options, productDir);
   await writeFile(join(productDir, 'components.json'), `${JSON.stringify(components, null, 2)}\n`, 'utf8');
   // #470：体验项目示例随包分发。必须在 release-manifest 生成前加入，
   // 保证 SHA256SUMS 与完整性校验（含发布门禁 sc-integrity）覆盖全部示例文件。

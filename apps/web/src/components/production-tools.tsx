@@ -556,7 +556,7 @@ export function RestoreProject() {
   async function submit(file: File) {
     setBusy(true); setFailure(null);
     try {
-      const response = await confirmFetch('/api/backups/restore', { method: 'POST', headers: { 'content-type': 'application/octet-stream' }, body: file });
+      const response = await confirmFetch('/api/backups/restore', { method: 'POST', headers: { 'content-type': 'application/octet-stream' }, body: file }, message => window.confirm(`${message}\n${file.name}`));
       if (!response.ok) {
         const data = await response.json().catch(() => ({})) as { error?: string; step?: string; missing?: string[] };
         setFailure({ step: data.step ?? '', message: data.error ?? '恢复失败', missing: data.missing ?? [] });

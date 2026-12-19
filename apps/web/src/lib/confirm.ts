@@ -18,13 +18,11 @@
  *
  * The web API is unauthenticated by design (single user, localhost), so this
  * gate is a binding/expiry/single-use/audit control, not an identity check —
- * the human decision lives in the UI confirm dialogs and the MCP confirm gate.
+ * the human decision lives in the operator's UI, not in the MCP caller.
  * Rejections are written to the audit log without secrets or content.
  */
 
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
-import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
 import { auditEvent } from './audit';
 
 /** How long a confirmation stays valid. Long enough for a human, short enough to matter. */
@@ -109,30 +107,6 @@ export type ConfirmationGateOptions = {
 };
 
 export type IssuedConfirmation = { token: string; expiresAt: number };
-
-/**
- * The HMAC key is persisted under `data/` so a dev-server restart does not
- * invalidate confirmations a user is holding; `M2V_CONFIRM_SECRET` overrides it.
- */
-function loadSecret(repoRoot: string): string {
-  const fromEnv = process.env.M2V_CONFIRM_SECRET;
-  if (fromEnv && fromEnv.length >= 16) return fromEnv;
-  const file = resolve(repoRoot, 'data', '.m2v-confirm-secret');
-  try {
-    if (existsSync(file)) {
-      const stored = readFileSync(file, 'utf8').trim();
-      if (stored.length >= 16) return stored;
-    }
-    const generated = randomBytes(32).toString('hex');
-    mkdirSync(dirname(file), { recursive: true });
-    writeFileSync(file, generated, { encoding: 'utf8', mode: 0o600 });
-    return generated;
-  } catch {
-    // Unwritable data dir: fall back to a per-process key. Tokens then die with
-    // the process, which is safe (they only ever shorten).
-    return randomBytes(32).toString('hex');
-  }
-}
 
 export class ConfirmationGate {
   private readonly secret: string;
@@ -231,8 +205,9 @@ export class ConfirmationGate {
   }
 }
 
-/** Process-wide gate; repo root is two levels above apps/web. */
-export const confirmGate = new ConfirmationGate(loadSecret(resolve(process.cwd(), '../..')));
+// Keep the key and consumed nonces in the same lifetime, including across route bundles.
+const processState = globalThis as typeof globalThis & { zhiyingConfirmationGate?: ConfirmationGate };
+export const confirmGate = processState.zhiyingConfirmationGate ??= new ConfirmationGate(randomBytes(32).toString('hex'));
 
 export type ConfirmationCheck =
   | { ok: true }

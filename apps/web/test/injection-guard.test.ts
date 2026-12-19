@@ -11,7 +11,7 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -61,6 +61,8 @@ test('#368 来源与信任级别标记：外部来源 untrusted、用户输入 u
 test('#368 执行层拒绝：不可信内容进入 system 角色即抛错（user 角色允许）', () => {
   const block = wrapUntrusted('恶意资料正文', 'pdf');
   assert.throws(() => assertMessagesTrustworthy([{ role: 'system', content: `任务规则\n${block}` }]), LlmTrustError, 'system + 不信标记必须拒绝');
+  assert.throws(() => assertMessagesTrustworthy([{ role: 'system', content: trustMarkerLine('pdf') }]), LlmTrustError);
+  assert.throws(() => assertMessagesTrustworthy([{ role: 'system', content: '资料正文', provenance: { trust: 'untrusted', source: 'pdf' } }]), LlmTrustError);
   // 不带标记的 system 消息（正常任务规则）不受影响。
   assert.doesNotThrow(() => assertMessagesTrustworthy([{ role: 'system', content: '你是视频生成助手' }]));
   // 不可信内容作为 user 数据是允许的（资料本来就该在 user 消息里）。
@@ -233,9 +235,18 @@ test('#368 审计脱敏：密钥字段整段丢弃、长文本截断', () => {
 // ── 4. 跨目录读防护 ────────────────────────────────────────────────────────
 test('#368 resolveInsideRoot：仓库内放行、越界拒绝并审计', () => {
   const root = mkdtempSync(join(tmpdir(), 'm2v-root-'));
+  const sibling = mkdtempSync(join(tmpdir(), 'm2v-outside-'));
   try {
-    const inside = resolveInsideRoot(root, 'data/projects/p1/source.pdf', 'source.read');
-    assert.ok(inside.startsWith(root));
+    const local = join(root, 'content');
+    mkdirSync(local);
+    writeFileSync(join(local, 'document.txt'), 'local fixture');
+    writeFileSync(join(sibling, 'document.txt'), 'separate fixture');
+    const linkType = process.platform === 'win32' ? 'junction' : 'dir';
+    symlinkSync(local, join(root, 'inside-link'), linkType);
+    symlinkSync(sibling, join(root, 'outside-link'), linkType);
+    assert.equal(resolveInsideRoot(root, 'inside-link/document.txt', 'source.read'), realpathSync(join(local, 'document.txt')));
+    assert.throws(() => resolveInsideRoot(root, 'outside-link/document.txt', 'source.read'), PathEscapeError);
+    assert.throws(() => resolveInsideRoot(root, 'missing.txt', 'source.read'), { code: 'ENOENT' });
     assert.throws(() => resolveInsideRoot(root, '../../Windows/System32/evil.dll', 'source.read'), PathEscapeError, '../ 越界拒绝');
     assert.throws(() => resolveInsideRoot(root, '/etc/passwd', 'source.read'), PathEscapeError, '绝对路径越界拒绝');
     const events = readAudit().filter(item => item.decision === 'path_rejected');
@@ -243,7 +254,26 @@ test('#368 resolveInsideRoot：仓库内放行、越界拒绝并审计', () => {
     assert.equal(events.at(-1)?.reason, 'outside_root');
   } finally {
     rmSync(root, { recursive: true, force: true });
+    rmSync(sibling, { recursive: true, force: true });
   }
+});
+
+test('confirmFetch does not automatically accept a credential destination when approval is required', async t => {
+  let requests = 0;
+  t.mock.method(globalThis, 'fetch', async () => {
+    requests += 1;
+    return Response.json({
+      code: 'confirmation_required',
+      confirmationToken: 'fixture',
+      impact: { summary: 'Send credentials?', affected: ['https://example.test/v1'] },
+    }, { status: 409 });
+  });
+  const response = await confirmFetch('http://localhost/test', {}, impact => {
+    assert.match(impact, /https:\/\/example\.test\/v1/);
+    return false;
+  });
+  assert.equal(response.status, 409);
+  assert.equal(requests, 1);
 });
 
 // ── 5. 客户端两步确认 ──────────────────────────────────────────────────────

@@ -27,7 +27,7 @@
 
 import { createHash } from 'node:crypto';
 import { closeSync, existsSync, readFileSync, readdirSync, statSync, writeFileSync, mkdirSync, openSync, readSync } from 'node:fs';
-import { dirname, join, relative, resolve, sep } from 'node:path';
+import { basename, delimiter, dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const SCRIPT_PATH = fileURLToPath(import.meta.url);
@@ -242,55 +242,6 @@ function packageLicense(name, version) {
   return existsSync(fallback) ? licenseOf(fallback) : 'UNKNOWN';
 }
 
-/**
- * License for a Python package, read from installed metadata rather than guessed:
- * `uv.lock` carries no license field, but `<pkg>-<ver>.dist-info/METADATA` does
- * (`License-Expression:` per PEP 639, else `License:`).
- */
-function pythonLicense(name, version) {
-  const normalise = value => value.toLowerCase().replace(/_/g, '-');
-  const candidates = [];
-  const sp = join(REPO_ROOT, 'services', 'python', '.venv', 'Lib', 'site-packages');
-  if (existsSync(sp)) {
-    for (const entry of readdirSync(sp)) {
-      if (!entry.endsWith('.dist-info')) continue;
-      const base = entry.slice(0, -'.dist-info'.length);
-      const at = base.lastIndexOf('-');
-      const pkgName = at > 0 ? base.slice(0, at) : base;
-      const pkgVersion = at > 0 ? base.slice(at + 1) : '';
-      if (normalise(pkgName) !== normalise(name)) continue;
-      if (pkgVersion && pkgVersion !== version) continue;
-      candidates.push(join(sp, entry, 'METADATA'));
-    }
-  }
-  const uvCache = join(REPO_ROOT, '.uv-cache');
-  if (!candidates.length && existsSync(uvCache)) {
-    for (const archive of readdirSync(uvCache)) {
-      const info = join(uvCache, archive, `${name}-${version}.dist-info`);
-      if (existsSync(info)) candidates.push(join(info, 'METADATA'));
-    }
-  }
-
-  for (const metadata of candidates) {
-    if (!existsSync(metadata)) continue;
-    try {
-      const text = readFileSync(metadata, 'utf8');
-      const expression = /^License-Expression:\s*(.+)$/m.exec(text);
-      const value = (expression?.[1] ?? /^License:\s*(.+)$/m.exec(text)?.[1] ?? '').trim();
-      // Placeholder values are not licenses — record UNKNOWN instead of pretending.
-      if (!value) continue;
-      if (/^(unknown|todo|see license file|none)$/i.test(value)) continue;
-      // Some METADATA files open `License:` with a decorative rule or a whole
-      // paragraph; neither identifies a licence, so do not present one as such.
-      if (/^[=\-_*~\s]+$/.test(value) || value.length > 120) continue;
-      return value;
-    } catch {
-      /* unreadable metadata falls through to UNKNOWN */
-    }
-  }
-  return 'UNKNOWN';
-}
-
 function pythonPackages() {
   const lockPath = join(REPO_ROOT, 'services', 'python', 'uv.lock');
   if (!existsSync(lockPath)) return [];
@@ -318,11 +269,44 @@ function pythonPackages() {
   return packages;
 }
 
-function buildSbom() {
-  const rootPkg = readJson(join(REPO_ROOT, 'package.json'));
-  const releaseInfo = existsSync(join(REPO_ROOT, 'dist', 'release-info.json'))
-    ? readJson(join(REPO_ROOT, 'dist', 'release-info.json'))
-    : null;
+function packagedPythonDependencies(productDir) {
+  const directory = join(productDir, 'runtime', 'python', 'Lib', 'site-packages');
+  const packageKey = (name, version) => `${name.toLowerCase().replace(/[-_.]+/g, '-')}@${version}`;
+  const sources = new Map(pythonPackages().map(entry => [packageKey(entry.name, entry.version), entry.source]));
+  return readdirSync(directory).filter(entry => entry.endsWith('.dist-info')).map(entry => {
+    const path = join(directory, entry, 'METADATA');
+    const fields = readFileSync(path, 'utf8').split(/\r?\n\r?\n/, 1)[0];
+    const field = name => new RegExp(`^${name}:[ \\t]*(.*)$`, 'mi').exec(fields)?.[1].trim();
+    const name = field('Name');
+    const version = field('Version');
+    if (!name || !version) throw new Error(`Python 包元数据缺少 Name/Version：${entry}`);
+    const value = field('License-Expression') || field('License');
+    const license = value && value.length <= 120 && !/^(unknown|todo|see license file|none|[=\-_*~\s]+)$/i.test(value) ? value : 'UNKNOWN';
+    return {
+      type: 'library', name, version, purl: `pkg:pypi/${name}@${version}`,
+      source: sources.get(packageKey(name, version)) ?? relative(productDir, path).split(sep).join('/'),
+      license, integrity: null, scope: 'bundled', ecosystem: 'pypi',
+    };
+  });
+}
+
+function buildSbom(dist = join(REPO_ROOT, 'dist')) {
+  const releaseInfo = readJson(join(dist, 'release-info.json'));
+  const { version, profile, product } = releaseInfo;
+  const expectedPayload = `desktop/Zhiying-${version}-${profile}`;
+  if (!/^[\w.-]+$/.test(version ?? '') || !['lite', 'full'].includes(profile)
+    || releaseInfo.payload?.source !== expectedPayload || !/^[a-f0-9]{64}$/i.test(releaseInfo.setup?.sha256 ?? '')) {
+    throw new Error('release-info.json 缺少有效的安装包/产品目录绑定');
+  }
+  const productDir = join(dist, expectedPayload);
+  const manifestPath = join(productDir, 'release-manifest.json');
+  const packaged = readJson(join(productDir, 'components.json'));
+  if (packaged.version !== version || packaged.profile !== profile || !packaged.components?.node || !packaged.components?.python) {
+    throw new Error('components.json 与发布版本或 profile 不一致，或缺少运行时信息');
+  }
+  const bundled = Object.entries(packaged.components).map(([name, component]) => ({
+    ...component, name, type: 'application', scope: 'bundled',
+  }));
 
   const lockPath = join(REPO_ROOT, 'pnpm-lock.yaml');
   const lockPackages = existsSync(lockPath) ? parseLockfilePackages(lockPath) : [];
@@ -340,56 +324,35 @@ function buildSbom() {
     scope: 'transitive',
   }));
 
-  const pyPackages = pythonPackages().map(entry => ({
-    type: 'library',
-    name: entry.name,
-    version: entry.version ?? 'UNKNOWN',
-    purl: `pkg:pypi/${entry.name}@${entry.version ?? 'UNKNOWN'}`,
-    source: entry.source ?? 'uv.lock',
-    integrity: null,
-    license: pythonLicense(entry.name, entry.version ?? ''),
-    scope: 'transitive',
-    ecosystem: 'pypi',
-  }));
+  const pyPackages = profile === 'full' ? packagedPythonDependencies(productDir) : [];
 
   return {
     schema: 'zhiying.sbom/1',
     generatedAt: new Date().toISOString(),
     tool: { name: 'scripts/supply-chain.mjs', version: '1.0.0' },
     subject: {
-      product: rootPkg.name ?? 'zhiying',
-      version: releaseInfo?.version ?? rootPkg.version ?? '0.0.0',
-      source: releaseInfo ? 'dist/release-info.json' : 'package.json',
+      product: product ?? 'zhiying',
+      version,
+      profile,
+      setupSha256: releaseInfo.setup.sha256,
+      manifestSha256: sha256File(manifestPath),
+      source: expectedPayload,
     },
-    runtimes: [
-      { name: 'node', version: process.version, source: 'process.version' },
-      { name: 'pnpm', version: process.env.npm_config_user_agent?.match(/pnpm\/(\S+)/)?.[1] ?? 'unknown', source: 'packageManager' },
-      { name: 'python', version: readPythonVersion(), source: 'services/python/pyproject.toml' },
-    ],
+    runtimes: bundled.filter(component => ['node', 'python', 'ffmpeg', 'ollama'].includes(component.name)),
     dependencies: { direct: components.length, python: pyPackages.length },
-    components: [...components, ...pyPackages],
+    components: [...bundled, ...components, ...pyPackages],
     scanTime: new Date().toISOString(),
   };
 }
 
-function readPythonVersion() {
-  const pyproject = join(REPO_ROOT, 'services', 'python', 'pyproject.toml');
-  if (!existsSync(pyproject)) return 'unknown';
-  const match = /requires-python\s*=\s*"([^"]+)"/.exec(readFileSync(pyproject, 'utf8'));
-  return match ? match[1] : 'unknown';
-}
-
 function cmdSbom(options) {
-  const sbom = buildSbom();
-  mkdirSync(OUT_DIR, { recursive: true });
-  const outPath = join(OUT_DIR, 'sbom.json');
-  writeFileSync(outPath, `${JSON.stringify(sbom, null, 2)}\n`, 'utf8');
+  const sbom = buildSbom(options.dist);
+  const outPath = join(options.outDir, 'sbom.json');
 
   const missingLicense = sbom.components.filter(component => component.license === 'UNKNOWN');
   const licenses = {};
   for (const component of sbom.components) licenses[component.license] = (licenses[component.license] ?? 0) + 1;
 
-  log(`SBOM 已生成：${outPath}`);
   log(`  主体：${sbom.subject.product} ${sbom.subject.version}`);
   log(`  运行时：${sbom.runtimes.map(item => `${item.name} ${item.version}`).join('、')}`);
   log(`  组件：JS/npm ${sbom.dependencies.direct} + Python ${sbom.dependencies.python}（含直接与传递依赖）`);
@@ -407,6 +370,9 @@ function cmdSbom(options) {
     fail('SBOM 为空，无法作为发布证据');
     return 1;
   }
+  mkdirSync(options.outDir, { recursive: true });
+  writeFileSync(outPath, `${JSON.stringify(sbom, null, 2)}\n`, 'utf8');
+  log(`SBOM 已生成：${outPath}`);
   if (options.check && !existsSync(outPath)) return 1;
   return 0;
 }
@@ -415,7 +381,9 @@ function cmdSbom(options) {
 // integrity: verify existing manifests, reject tampering & unknown sources
 // ---------------------------------------------------------------------------
 
-function verifyProductDir(root = join(REPO_ROOT, 'dist', 'desktop')) {
+const DEFAULT_PRODUCT_ROOT = join(REPO_ROOT, 'dist', 'desktop');
+
+function verifyProductDir(root = DEFAULT_PRODUCT_ROOT) {
   if (!existsSync(root)) return { problems: ['dist/desktop 不存在，未构建'], checked: 0 };
 
   const problems = [];
@@ -423,8 +391,9 @@ function verifyProductDir(root = join(REPO_ROOT, 'dist', 'desktop')) {
 
   // Release info must agree with the gate's expected version.
   const releaseInfoPath = join(REPO_ROOT, 'dist', 'release-info.json');
-  const releaseInfo = existsSync(releaseInfoPath) ? readJson(releaseInfoPath) : null;
-  if (!releaseInfo) problems.push('dist/release-info.json 缺失');
+  const isDefault = resolve(root) === DEFAULT_PRODUCT_ROOT;
+  const releaseInfo = isDefault && existsSync(releaseInfoPath) ? readJson(releaseInfoPath) : null;
+  if (isDefault && !releaseInfo) problems.push('dist/release-info.json 缺失');
 
   for (const profile of readdirSync(root)) {
     const dir = join(root, profile);
@@ -565,7 +534,7 @@ function cmdVerify() {
 // signing: honest status, never fabricated
 // ---------------------------------------------------------------------------
 
-function cmdSigning() {
+function cmdSigning(options) {
   const candidates = [
     process.env.M2V_SIGNING_CERT_FILE,
     process.env.M2V_SIGNING_CERT,
@@ -595,8 +564,8 @@ function cmdSigning() {
     status.reason = '检测到签名凭据，但本脚本不执行签名；签名状态以实际产物签名验证为准，禁止据此推定已签名';
   }
 
-  mkdirSync(OUT_DIR, { recursive: true });
-  const outPath = join(OUT_DIR, 'signing-status.json');
+  mkdirSync(options.outDir, { recursive: true });
+  const outPath = join(options.outDir, 'signing-status.json');
   writeFileSync(outPath, `${JSON.stringify(status, null, 2)}\n`, 'utf8');
 
   log(`签名状态：${status.signed ? '已签名' : '未签名'}`);
@@ -617,56 +586,74 @@ function cmdSigning() {
  * this decides whether the gate should SKIP (source unreachable) or FAIL.
  */
 export function isAdvisorySourceUnreachable(message) {
-  return /ERR_PNPM_AUDIT_ENDPOINT_NOT_EXISTS|ENOTFOUND|ECONNREFUSED|ETIMEDOUT|EAI_AGAIN|ECONNRESET|network|registry|proxy/i.test(message ?? '');
+  return /\b(?:ERR_PNPM_AUDIT_ENDPOINT_NOT_EXISTS|ENOTFOUND|ECONNREFUSED|ETIMEDOUT|EAI_AGAIN|ECONNRESET)\b/i.test(message ?? '');
 }
 
-/** Validate and quote the registry URL so it is safe to put in a shell command. */
-function auditShellCommand() {
+function auditRegistry() {
   let registry;
   try {
     registry = new URL(AUDIT_REGISTRY);
   } catch {
-    throw new Error(`M2V_AUDIT_REGISTRY 不是合法 URL：${AUDIT_REGISTRY}`);
+    throw new Error('M2V_AUDIT_REGISTRY 不是合法 URL');
   }
   if (registry.protocol !== 'https:' && registry.protocol !== 'http:') {
     throw new Error(`M2V_AUDIT_REGISTRY 协议不被允许：${registry.protocol}`);
   }
-  return `pnpm audit --registry "${registry.toString()}" --json`;
+  if (registry.username || registry.password) throw new Error('M2V_AUDIT_REGISTRY 不允许包含凭据');
+  return registry.toString();
+}
+
+function windowsPnpmEntry() {
+  for (const directory of (process.env.PATH ?? '').split(delimiter).filter(Boolean)) {
+    const native = join(directory, 'pnpm.exe');
+    if (existsSync(native)) return native;
+    const shim = join(directory, 'pnpm.cmd');
+    if (!existsSync(shim)) continue;
+    const npmEntry = join(directory, 'node_modules', 'pnpm', 'bin', 'pnpm.cjs');
+    if (existsSync(npmEntry)) return npmEntry;
+    // pnpm's standalone installer can put the executable behind a generated shim.
+    const target = /^\s*@?"%~dp0\\([^"\r\n]+\\pnpm\.exe)"\s+%\*\s*$/im.exec(readFileSync(shim, 'utf8'))?.[1];
+    if (target) {
+      const executable = resolve(directory, target);
+      if (existsSync(executable)) return executable;
+    }
+    throw new Error('无法解析 pnpm.cmd 的启动入口；请从 pnpm 脚本运行或在 PATH 提供 pnpm.exe');
+  }
+  throw new Error('PATH 中找不到 pnpm');
 }
 
 async function pnpmAudit() {
-  const { exec, execFile } = await import('node:child_process');
+  const { execFile } = await import('node:child_process');
   const { promisify } = await import('node:util');
   const runFile = promisify(execFile);
-  const runShell = promisify(exec);
 
-  // `execFile` cannot launch pnpm.cmd on Windows (it is not directly executable
-  // without a shell), so prefer pnpm's own JS entry when running under pnpm, and
-  // fall back to `exec` (the documented shell path) otherwise.
+  const registry = auditRegistry();
   const npmExec = process.env.npm_execpath;
-  const useNpmExec = Boolean(npmExec && existsSync(npmExec));
+  const usePnpmEntry = npmExec && /^pnpm(?:\.[cm]?js|\.exe)$/i.test(basename(npmExec)) && existsSync(npmExec);
   const shared = { cwd: REPO_ROOT, timeout: SCAN_TIMEOUT_MS, maxBuffer: 32 * 1024 * 1024, windowsHide: true };
   try {
-    const { stdout } = useNpmExec
-      ? await runFile(process.execPath, [npmExec, 'audit', '--registry', AUDIT_REGISTRY, '--json'], shared)
-      : await runShell(auditShellCommand(), shared);
+    const args = ['audit', '--registry', registry, '--json'];
+    const entry = usePnpmEntry ? npmExec : process.platform === 'win32' ? windowsPnpmEntry() : 'pnpm';
+    const { stdout } = /\.[cm]?js$/i.test(entry)
+      ? await runFile(process.execPath, [entry, ...args], shared)
+      : await runFile(entry, args, shared);
     return { ok: true, raw: stdout };
   } catch (error) {
     // pnpm exits non-zero when advisories exist AND when it cannot reach the source;
     // the JSON body (or its absence) is what distinguishes the two.
     const stdout = typeof error.stdout === 'string' ? error.stdout : '';
     const stderr = typeof error.stderr === 'string' ? error.stderr : '';
-    if (stdout.trim().startsWith('{')) return { ok: true, raw: stdout };
-    const message = `${stderr}\n${error.message ?? ''}`;
-    const reason = message.split(/\r?\n/).find(line => line.trim()) ?? 'advisory 源不可达';
-    if (isAdvisorySourceUnreachable(message)) return { ok: false, reason };
-    return { ok: false, reason };
+    if (stdout.trim()) return { ok: true, raw: stdout, failed: true };
+    const message = stderr || error.message || '扫描器未返回诊断';
+    const reason = message.split(/\r?\n/).find(line => line.trim()) ?? '扫描器未返回诊断';
+    return { ok: false, reason, unavailable: isAdvisorySourceUnreachable(message) };
   }
 }
 
 async function cmdScan(options) {
   const audit = await pnpmAudit();
   if (!audit.ok) {
+    if (!audit.unavailable) { fail(`漏洞扫描失败：${audit.reason}`); return 1; }
     // Honest SKIP signal: exit 77 makes the gate record a SKIP row with this
     // reason. The marker must go to stdout — that is what the gate reads.
     log(`SKIP: 漏洞扫描未执行 — ${audit.reason}`);
@@ -678,16 +665,23 @@ async function cmdScan(options) {
   try {
     parsed = JSON.parse(audit.raw);
   } catch {
-    log('SKIP: advisory 源返回了无法解析的响应，未执行扫描');
-    return EXIT_CANNOT_SCAN;
+    fail('漏洞扫描器返回了无效 JSON');
+    return 1;
   }
 
-  if (parsed.error) {
-    log(`SKIP: 漏洞扫描未执行 — ${parsed.error.message ?? JSON.stringify(parsed.error)}`);
-    return EXIT_CANNOT_SCAN;
+  if (parsed?.error) {
+    const error = `${parsed.error.code ?? ''} ${parsed.error.message ?? ''}`.trim();
+    if (isAdvisorySourceUnreachable(error)) { log(`SKIP: 漏洞扫描未执行 — ${error}`); return EXIT_CANNOT_SCAN; }
+    fail(`漏洞扫描失败：${error || '扫描器报告错误'}`);
+    return 1;
   }
 
-  const advisories = Object.values(parsed.advisories ?? {});
+  if (!parsed?.advisories || typeof parsed.advisories !== 'object' || Array.isArray(parsed.advisories)) {
+    fail('漏洞扫描结果缺少有效的 advisories');
+    return 1;
+  }
+  const advisories = Object.values(parsed.advisories);
+  if (audit.failed && !advisories.length) { fail('扫描器退出失败但未返回公告'); return 1; }
   const exceptions = readExceptions();
   const approved = new Set();
   for (const entry of exceptions) {
@@ -728,26 +722,33 @@ async function cmdScan(options) {
 // ---------------------------------------------------------------------------
 
 function usage() {
-  fail('用法: node scripts/supply-chain.mjs <sbom|verify|signing|scan|all> [--check]');
+  fail('用法: node scripts/supply-chain.mjs <sbom|verify|signing|scan|all> [--check] [--out-dir <path>] [--dist <path>]');
   return 2;
 }
 
 async function main() {
   const [command, ...rest] = process.argv.slice(2);
-  const options = { check: rest.includes('--check') };
+  const options = { check: false, outDir: OUT_DIR, dist: join(REPO_ROOT, 'dist') };
+  for (let i = 0; i < rest.length; i += 1) {
+    const flag = rest[i];
+    if (flag === '--check') options.check = true;
+    else if ((flag === '--out-dir' || flag === '--dist') && rest[i + 1] && !rest[i + 1].startsWith('--')) {
+      options[flag === '--out-dir' ? 'outDir' : 'dist'] = resolve(rest[++i]);
+    } else return usage();
+  }
   switch (command) {
     case 'sbom':
       return cmdSbom(options);
     case 'verify':
       return cmdVerify();
     case 'signing':
-      return cmdSigning();
+      return cmdSigning(options);
     case 'scan':
       return cmdScan(options);
     case 'all': {
       const sbomCode = cmdSbom(options);
       const verifyCode = cmdVerify();
-      const signingCode = cmdSigning();
+      const signingCode = cmdSigning(options);
       const scanCode = await cmdScan(options);
       // A scan that could not run must not mask failures of the offline checks.
       if (sbomCode || verifyCode || signingCode) return 1;

@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
-import { MimoSettingsError, MIMO_TTS_MODEL, normalizeBaseUrl, readMimoSettings } from '@/lib/mimo-tts';
+import { MIMO_TTS_MODEL, normalizeBaseUrl, readMimoSettings } from '@/lib/mimo-tts';
+import { requireConfirmation } from '@/lib/confirm';
 
 export const runtime = 'nodejs';
 
@@ -9,7 +10,7 @@ type TestBody = { ok: boolean; type: 'ok' | 'network' | 'address' | 'credential'
  * 测试连接：只 GET `{base}/models` 检查可达性/鉴权/模型信息。
  * 不发送项目旁白、不发送参考录音、不回显 Key。
  */
-export async function POST() {
+export async function POST(request: Request) {
   let settings;
   try { settings = await readMimoSettings(); } catch { return NextResponse.json({ ok: false, type: 'config', message: '读取语音克隆设置失败' } satisfies TestBody, { status: 500 }); }
   let baseUrl: string;
@@ -17,6 +18,11 @@ export async function POST() {
     return NextResponse.json({ ok: false, type: 'address', message: error instanceof Error ? error.message : '服务地址无效' } satisfies TestBody);
   }
   if (!settings.apiKey) return NextResponse.json({ ok: false, type: 'credential', message: '尚未配置 MiMo API Key' } satisfies TestBody);
+  const confirmation = requireConfirmation(request, 'settings.mimo_test', { baseUrl }, {
+    summary: '向以下地址发送 MiMo API Key，仅检查连接和可用模型',
+    affected: [baseUrl],
+  });
+  if (!confirmation.ok) return confirmation.response;
 
   let response: Response;
   try {
@@ -26,6 +32,7 @@ export async function POST() {
       headers: { 'api-key': settings.apiKey },
       signal: AbortSignal.timeout(8_000),
       cache: 'no-store',
+      redirect: 'error',
     });
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error);

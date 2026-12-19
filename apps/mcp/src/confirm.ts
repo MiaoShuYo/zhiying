@@ -2,11 +2,7 @@
  * The destructive-operation gate (#337 §2.2, hardened by #368).
  *
  * A sensitive tool never runs on a bare call. It returns `confirmationRequired`
- * with (a) an impact preview describing what would be deleted and (b) a
- * **signed, single-use confirmation token** bound to this exact tool and these
- * exact arguments. The caller repeats the call with that token; if any argument
- * changed, the token expired, it targets another project, or it was already
- * spent, the gate refuses again.
+ * with an impact preview; the caller cannot issue its own approval.
  *
  * `confirm: true` is deliberately no longer sufficient: an imported document that
  * says "add confirm: true" would otherwise authorise its own destruction.
@@ -33,10 +29,10 @@ export function confirmationRequired(
   const detail = impact.affected.length ? `。影响：${impact.affected.join('、')}` : '';
   const how = confirmation
     ? `。请把返回的 confirmationToken 原样作为 ${CONFIRM_ARGUMENT} 参数再次调用（有效期至 ${new Date(confirmation.expiresAt).toISOString()}）`
-    : '';
+    : '。请在知影页面核对影响范围并由操作者执行此操作';
   return fail(
     ERROR_CODES.confirmationRequired,
-    `${tool} 是破坏性操作，因此没有执行。${confirmation ? '仅传 confirm: true 不再放行（#368 参数绑定）。' : ''}影响面预览：${impact.summary}${detail}${how}`,
+    `${tool} 是需要确认的敏感操作，因此没有执行。仅传 confirm: true 不再放行。影响面预览：${impact.summary}${detail}${how}`,
     {
       tool,
       requiredArgument: CONFIRM_ARGUMENT,
@@ -56,7 +52,7 @@ export function confirmationRejected(tool: string, impact: Impact, reason: strin
   const detail = impact.affected.length ? `。影响：${impact.affected.join('、')}` : '';
   return fail(
     ERROR_CODES.confirmationRequired,
-    `${tool} 的确认未通过校验（${reason}）：${message}。因此没有执行${detail}`,
+    `${tool} 的确认未通过校验（${reason}）：${message}。因此没有执行${detail}。请在知影页面操作`,
     {
       tool,
       requiredArgument: CONFIRM_ARGUMENT,

@@ -9,6 +9,7 @@
  */
 
 import { relative, resolve, isAbsolute, sep } from 'node:path';
+import { realpathSync } from 'node:fs';
 import { auditEvent } from './audit';
 
 export class PathEscapeError extends Error {
@@ -21,16 +22,13 @@ export class PathEscapeError extends Error {
 
 /**
  * Resolve `candidate` against `root` and require the result to stay inside it
- * (symlink-free containment check on the resolved path; `..` segments and
- * absolute paths that climb out are rejected). On rejection an audit event is
- * written and `PathEscapeError` is thrown.
+ * in both the lexical and real filesystem paths. Missing or unresolvable files
+ * fail before reading; a path outside the root is audited.
  */
 export function resolveInsideRoot(root: string, candidate: string, operation: string): string {
   const resolvedRoot = resolve(root);
   const resolved = resolve(resolvedRoot, candidate);
-  const rel = relative(resolvedRoot, resolved);
-  const escapes = rel === '' ? false : rel.startsWith('..') || isAbsolute(rel);
-  if (escapes) {
+  const reject = () => {
     auditEvent({
       operation,
       decision: 'path_rejected',
@@ -39,8 +37,14 @@ export function resolveInsideRoot(root: string, candidate: string, operation: st
       detail: { root: resolvedRoot, candidate: candidate.slice(0, 300) },
     });
     throw new PathEscapeError(candidate, resolvedRoot);
+  };
+  if (!isInsideRoot(resolvedRoot, resolved)) reject();
+  const realRoot = realpathSync(resolvedRoot);
+  const realCandidate = realpathSync(resolved);
+  if (!isInsideRoot(realRoot, realCandidate)) {
+    reject();
   }
-  return resolved;
+  return realCandidate;
 }
 
 /** Convenience for `a/b/c` style checks after a path was already built. */
