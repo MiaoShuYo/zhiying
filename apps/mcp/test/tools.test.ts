@@ -86,7 +86,11 @@ test('每个工具都有页面、路由与中文描述，命名符合 zhiying_<d
  * Deliberately empty right now: a brand-new route (e.g. #470 的 `/api/demo`) is
  * meant to turn this test red so the tool gets written — no silent exemptions.
  */
-const PENDING_ROUTES: Record<string, string> = {};
+const PENDING_ROUTES: Record<string, string> = {
+  // #341：issue 与 Chief 批准的 MCP 工具只有 recommend/validate 两个；
+  // 元数据端点 GET param/models 供设置页消费，工具化与否留待裁决（登记不静默）。
+  '/api/projects/{id}/param/models': '#341 契约仅批准两工具，元数据端点暂仅页面消费',
+};
 
 /**
  * 反向登记：工具已写好、端点尚未落盘（契约已批准，后端在做）。

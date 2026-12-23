@@ -133,6 +133,11 @@ const obj = (properties: Record<string, JsonSchema>, required: string[] = []): J
 const projectId = (description = '项目 ID'): JsonSchema => str(description, { minLength: 1 });
 const jobId = (description = '任务 ID'): JsonSchema => str(description, { minLength: 1 });
 
+/** Mirrors `PARAM_CONTENT_TYPES` in apps/web/src/lib/param-planner.ts (not importable here). */
+const PARAM_CONTENT_TYPES = ['technical-doc', 'table', 'code', 'formula', 'long-form', 'general'] as const;
+/** Mirrors `LLM_CAPABILITIES` in apps/web/src/lib/llm/types.ts (not importable here). */
+const LLM_CAPABILITIES = ['structured-output', 'json-mode', 'streaming', 'usage', 'tool-calling', 'vision'] as const;
+
 /** Base64 file payload; decoded server-side into a multipart File. */
 const filePayload = (description: string): JsonSchema => obj(
   {
@@ -222,7 +227,7 @@ function idImpact(summary: string, label: string): (args: UnknownRecord) => Impa
  * Bump MINOR for compatible additions, MAJOR for anything a client could notice
  * breaking — see CHANGELOG.md for the rules and the history.
  */
-export const CONTRACT_VERSION = '4.0.0';
+export const CONTRACT_VERSION = '4.1.0';
 
 const PROJECTS = '/api/projects';
 
@@ -1462,6 +1467,81 @@ const RAW_TOOLS: ToolDef[] = [
       delete plan.verified;
       return { method: 'POST', path: '/api/plan/dryrun/execute', json: { plan } };
     },
+  },
+
+  // ----- #341 参数推荐与执行前校验（纯计算，零副作用） -----
+  {
+    name: 'zhiying_param_recommend',
+    page: '参数推荐（#341）',
+    route: 'POST /api/projects/{id}/param/recommend',
+    description:
+      '按内容类型+预算+约束生成可解释的模型/参数方案：有序候选、每个候选的依据（rationale）、落选候选的被拒理由（capability_mismatch/budget_exceeded/provider_excluded/out-ranked）、首选不可用时的降级记录、用户 override 的 from→to 明细（不静默替换）。'
+      + '纯计算：不发起任何模型调用、不写库；计价三态与 #347 账本同口径（本机 estimated 0、无条目 unknown 不折 0）',
+    inputSchema: obj({
+      projectId: projectId(),
+      contentType: str('内容类型', { enum: [...PARAM_CONTENT_TYPES] }),
+      stage: str('用途阶段（storyboard/voice/render…），仅记录进方案文案'),
+      estimatedTokenIn: int('费用预估的输入 token 假设（默认 2048）', { minimum: 0 }),
+      estimatedTokenOut: int('费用预估的输出 token 假设（默认 4096）', { minimum: 0 }),
+      constraints: obj({
+        providerId: str('限定 provider，其余候选以 provider_excluded 落选'),
+        requireCapabilities: arr('额外硬性能力要求', str('能力', { enum: [...LLM_CAPABILITIES] })),
+        preferredModel: str('首选模型：`model` 或 `providerId:model`；缺省为配置默认模型'),
+      }),
+      overrides: arr('用户覆盖（作用于选定方案并逐条记录，不静默替换）', obj({
+        field: str('覆盖字段', { enum: ['temperature', 'maxOutputTokens', 'numCtx'] }),
+        value: num('覆盖值'),
+      }, ['field', 'value'])),
+    }, ['projectId', 'contentType']),
+    // 纯计算无副作用，readonly 档必须能拿方案（#455 阶梯，循 zhiying_dryrun_plan 先例）。
+    capability: 'read',
+    build: args => ({
+      method: 'POST',
+      path: `/api/projects/${encodeURIComponent(String(args.projectId))}/param/recommend`,
+      json: {
+        contentType: args.contentType,
+        ...(typeof args.stage === 'string' && args.stage ? { stage: args.stage } : {}),
+        ...(args.estimatedTokenIn !== undefined ? { estimatedTokenIn: args.estimatedTokenIn } : {}),
+        ...(args.estimatedTokenOut !== undefined ? { estimatedTokenOut: args.estimatedTokenOut } : {}),
+        ...(args.constraints !== undefined ? { constraints: args.constraints } : {}),
+        ...(args.overrides !== undefined ? { overrides: args.overrides } : {}),
+      },
+    }),
+  },
+  {
+    name: 'zhiying_param_validate',
+    page: '参数推荐（#341）',
+    route: 'POST /api/projects/{id}/param/validate',
+    description:
+      '执行前校验：模型可用性（以 LLM 配置声明为准，不发起探测）、参数合法性（temperature 0-2、maxOutputTokens 1-65536、numCtx 正整数）、预算（按 token 假设预估费用 vs 剩余额度，超限 budget_exceeded）。'
+      + '纯计算：不发起任何模型调用、不写库；unknown 计价不判预算而是给 warning 明示（不折 0）',
+    inputSchema: obj({
+      projectId: projectId(),
+      model: str('待校验的模型名', { minLength: 1 }),
+      providerId: str('可选：限定 provider 查找'),
+      params: obj({
+        temperature: num('采样温度（0-2）'),
+        maxOutputTokens: int('最大输出 tokens（1-65536）', { minimum: 1, maximum: 65536 }),
+        numCtx: int('上下文窗口（正整数）', { minimum: 1 }),
+      }),
+      contentType: str('可选：内容类型，用于能力缺失警告', { enum: [...PARAM_CONTENT_TYPES] }),
+      estimatedTokenIn: int('费用预估的输入 token 假设（默认 2048）', { minimum: 0 }),
+      estimatedTokenOut: int('费用预估的输出 token 假设（默认 4096）', { minimum: 0 }),
+    }, ['projectId', 'model']),
+    // 同上：纯校验，readonly 档可调。
+    capability: 'read',
+    build: args => ({
+      method: 'POST',
+      path: `/api/projects/${encodeURIComponent(String(args.projectId))}/param/validate`,
+      json: {
+        model: args.model,
+        ...(typeof args.providerId === 'string' && args.providerId ? { providerId: args.providerId } : {}),
+        ...(args.params !== undefined ? { params: args.params } : {}),
+        ...(args.contentType !== undefined ? { contentType: args.contentType } : {}),
+        ...(args.estimatedTokenIn !== undefined ? { estimatedTokenIn: args.estimatedTokenIn } : {}),
+        ...(args.estimatedTokenOut !== undefined ? { estimatedTokenOut: args.estimatedTokenOut } : {}),
+      },
+    }),
   },
 ];
 

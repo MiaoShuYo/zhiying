@@ -11,6 +11,14 @@
 
 ---
 
+## 4.1.0 — V1.9.5 #341 参数推荐与执行前校验工具（新增，向后兼容）
+
+- **新增**：`zhiying_param_recommend`（POST /api/projects/{id}/param/recommend）——内容类型+预算+约束 → 可解释方案：有序候选、rationale、落选理由四类码（`capability_mismatch`/`budget_exceeded`/`provider_excluded`/`out-ranked`）、首选不可用的降级记录、用户 override 的 from→to 明细（不静默替换）。
+- **新增**：`zhiying_param_validate`（POST /api/projects/{id}/param/validate）——执行前校验：模型可用性（以 LLM 配置声明为准，不发起探测）、参数合法性（temperature 0-2 / maxOutputTokens 1-65536 / numCtx 正整数）、预算（预估 vs 剩余额度，超限 `budget_exceeded`；`>` 语义，恰等放行）。
+- **档位**：两工具均 `capability: 'read'` 覆盖——纯计算，不发起任何模型调用、不写库（循 `zhiying_dryrun_plan` 先例），readonly 档可调。
+- **计价口径**：直接复用 #347 `cost-ledger.priceCall`——本机 estimated 0（有据）、单价表 estimated、无条目 unknown（costAmount 严格 null 不折 0）；unknown 计价不判预算而是 warning 明示。
+- **兼容**：纯新增工具与可选入参，旧客户端零迁移。
+
 ## 4.0.0 — 敏感操作改由操作者审批
 
 - **迁移**：收到 `confirmationRequired` 后，请让操作者在知影页面核对影响范围并执行；MCP 不再签发或回传可执行令牌，不会自动重试 Web 确认挑战。MiMo 设置更新和连接测试同样在知影设置页面操作。

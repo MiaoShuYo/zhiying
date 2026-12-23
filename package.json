@@ -42,6 +42,7 @@
     "test:v21:e2e": "tsx --test --test-concurrency=1 apps/desktop/test/e2e/107-full.e2e.test.ts",
     "test:v192": "tsx --tsconfig apps/web/tsconfig.json --test apps/web/test/stage-notifications.test.ts apps/web/test/voice-pronunciation.test.ts && tsx --tsconfig apps/web/tsconfig.json --test apps/web/test/pipeline-p0.test.ts apps/web/test/pipeline-p1.test.ts",
     "test:v195": "tsx --tsconfig apps/web/tsconfig.json --test apps/web/test/cost-budget.test.ts && tsx --tsconfig apps/web/test/tsconfig.json --test apps/web/test/cost-budget-render.tsx && tsx --tsconfig apps/web/tsconfig.json --test apps/web/test/manifest-store.test.ts",
+    "test:v341": "tsx --tsconfig apps/web/tsconfig.json --test apps/web/test/param-planner.test.ts",
     "build:desktop": "node scripts/build-desktop.mjs",
     "build:installer": "node scripts/build-installer.mjs",
     "generate:model-manifest": "node scripts/generate-model-manifest.mjs"

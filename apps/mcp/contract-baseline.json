@@ -1,6 +1,6 @@
 {
   "schema": "zhiying.mcp.contract/1",
-  "contractVersion": "4.0.0",
+  "contractVersion": "4.1.0",
   "generatedBy": "apps/mcp/scripts/generate-contract-baseline.ts",
   "note": "破坏性变更必须先升 CONTRACT_VERSION 并在 CHANGELOG.md 写迁移说明，再重新生成本文件。",
   "tools": [
@@ -1391,6 +1391,110 @@
       },
       "required": [
         "id"
+      ]
+    },
+    {
+      "name": "zhiying_param_recommend",
+      "route": "POST /api/projects/{id}/param/recommend",
+      "capability": "read",
+      "sensitive": false,
+      "properties": {
+        "projectId": {
+          "type": "string",
+          "required": true
+        },
+        "contentType": {
+          "type": "string",
+          "enum": [
+            "technical-doc",
+            "table",
+            "code",
+            "formula",
+            "long-form",
+            "general"
+          ],
+          "required": true
+        },
+        "stage": {
+          "type": "string",
+          "required": false
+        },
+        "estimatedTokenIn": {
+          "type": "integer",
+          "required": false
+        },
+        "estimatedTokenOut": {
+          "type": "integer",
+          "required": false
+        },
+        "constraints": {
+          "type": "object",
+          "required": false
+        },
+        "overrides": {
+          "type": "array",
+          "required": false
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": [
+        "contentType",
+        "projectId"
+      ]
+    },
+    {
+      "name": "zhiying_param_validate",
+      "route": "POST /api/projects/{id}/param/validate",
+      "capability": "read",
+      "sensitive": false,
+      "properties": {
+        "projectId": {
+          "type": "string",
+          "required": true
+        },
+        "model": {
+          "type": "string",
+          "required": true
+        },
+        "providerId": {
+          "type": "string",
+          "required": false
+        },
+        "params": {
+          "type": "object",
+          "required": false
+        },
+        "contentType": {
+          "type": "string",
+          "enum": [
+            "technical-doc",
+            "table",
+            "code",
+            "formula",
+            "long-form",
+            "general"
+          ],
+          "required": false
+        },
+        "estimatedTokenIn": {
+          "type": "integer",
+          "required": false
+        },
+        "estimatedTokenOut": {
+          "type": "integer",
+          "required": false
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": [
+        "model",
+        "projectId"
       ]
     },
     {
