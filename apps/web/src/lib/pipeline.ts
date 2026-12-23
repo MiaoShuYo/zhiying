@@ -979,6 +979,14 @@ export function reusableStoryboardCheckpointScenes(cachedValue: unknown, key: st
   for (const boundary of boundaries) {
     if (boundary > (cached.completedChapters as number)) break;
     const completePrefix = cachedScenes.slice(0, boundary).every(scene => preserveSlides
+      ? scene.type === 'media' && typeof scene.visual.src === 'string' && scene.visual.src.trim().length > 0
+      : generationMode !== 'html' || (scene.type !== 'html' && scene.type !== 'media' && typeof scene.visual.html === 'string' && scene.visual.html.trim().length > 0));
+    if (!completePrefix) break;
+    reusableChapters = boundary;
+  }
+  return cachedScenes.slice(0, reusableChapters);
+}
+
 export function storyboardCheckpointKey(input: {
   chapters: Chapter[];
   title: string;
@@ -995,14 +1003,6 @@ export function storyboardCheckpointKey(input: {
     ...input,
     gateway: { id, type, baseUrl, model: config.defaultModel, numCtx, keepAlive, stream: stream ?? true },
   })).digest('hex');
-}
-
-      ? scene.type === 'media' && typeof scene.visual.src === 'string' && scene.visual.src.trim().length > 0
-      : generationMode !== 'html' || (scene.type !== 'html' && scene.type !== 'media' && typeof scene.visual.html === 'string' && scene.visual.html.trim().length > 0));
-    if (!completePrefix) break;
-    reusableChapters = boundary;
-  }
-  return cachedScenes.slice(0, reusableChapters);
 }
 
 const SLIDE_NOTES_LABEL = '演讲者备注（优先旁白依据）：';
