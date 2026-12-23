@@ -666,3 +666,23 @@
 .brand-confirm-keeps{margin:0;padding-left:18px;font-size:11px;color:#6d7a8c;line-height:1.9}
 .brand-confirm-note{margin:14px 0 0;font-size:10px;line-height:1.6;color:#8f99a6}
 @media(max-width:900px){.brand-kit-form{grid-template-columns:1fr}.brand-kit-preview-column{position:static}.brand-confirm-cols{grid-template-columns:1fr}.brand-logo-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.brand-kit-two{grid-template-columns:1fr}}
+/* #347 成本与预算（V1.9.5）：三态进度条 + 汇总/明细表 + Mock 徽标 */
+.cost-mock-badge{display:inline-block;margin-top:14px;padding:5px 11px;border:1px dashed #d7c9a3;border-radius:99px;background:#fdf8ec;color:#8a6d2f;font-size:10px}
+.cost-meter{margin-top:20px;max-width:760px}
+.cost-meter-track{display:flex;height:10px;border-radius:99px;background:#edf0f6;overflow:hidden;border:1px solid transparent}
+.cost-meter-track.over{border-color:#f0c8c4;background:#fdf0ee}
+.cost-meter-track span{display:block;height:100%}
+.cost-meter-actual{background:linear-gradient(90deg,#5269ef,#6f83f5)}
+.cost-meter-estimated{background:#60d8bd}
+.cost-meter-legend{display:flex;gap:16px;flex-wrap:wrap;align-items:center;margin-top:10px;color:#8a94a2;font-size:10px}
+.cost-meter-legend i{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+.cost-swatch-actual{background:#5269ef}
+.cost-swatch-estimated{background:#60d8bd}
+.cost-swatch-unknown{background:#e6eaf2;border:1px dashed #b9c2d0}
+.cost-unknown-chip{border:1px dashed #c4cddb;border-radius:99px;padding:3px 10px;background:#f6f8fb;color:#7b8798}
+.cost-meter-total{margin:8px 0 0;color:#5b677c;font-size:11px}
+.cost-table{width:100%;border-collapse:collapse;margin-top:10px;font-size:11px}
+.cost-table th{padding:8px 10px;text-align:left;font-size:9px;letter-spacing:.5px;color:#8994a6;border-bottom:1px solid var(--line)}
+.cost-table td{padding:9px 10px;border-bottom:1px solid #f1f3f7;color:#4a5568}
+.cost-table .num{text-align:right;font-variant-numeric:tabular-nums}
+.cost-table .unknown{color:#98a2b3;font-style:normal}
