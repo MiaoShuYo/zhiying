@@ -38,6 +38,7 @@
 | 12-23 19:22 | V1.9.5 开工：用户指令「你团队完成 V1.9.5 的需求」；建 `V1.9.5` 分支（origin/main b0d6a21）+ worktree，拆解落 `doc/V1.9.5_issues.md` | 生效 |
 | 12-23 19:24 | 派工：James=#347 后端/契约，Steve=#347 前端，Karenwell=#347 QA 计划；#341/#373/#345/#371/#372/#348 排队（依赖关系见拆解） | 生效 |
 | 12-23 19:25 | 工作区 2 个未提交文件（pipeline.ts / scene-html-builder.ts）不纳入 V1.9.5，挂账等用户决定 | 生效 |
+| 12-23 20:26 | #372 设计通过（`doc/V1.9.5_372_design.md` commit 1009bf8）：金标错误漏检即门禁失败、缺指标 unknown 不折 0、人工未复核 inconclusive、同 datasetHash 才可对比；两个配置可含提示词 v2/不同参数但须如实标注；MCP 工具按 #455 档位、不加 delete 档；ETA 8–10h 分 P1→P2→P3；P1 前不起真模型评测以控成本 | 生效 |
 | 12-23 20:21 | #373 MCP 档位裁决：manifest_get=GET→read；manifest_export=GET→export 档；manifest_rerun=POST 任务执行类→execute 档（走 EXECUTE_TOOLS，不进 confirm，预算门由 #347 拦）。存储用 JSON 文件店（避开 schema 冲突），捕获点在 pipeline 各阶段落盘处 | 生效 |
 | 12-23 20:21 | #341 计划通过（param-planner.ts + 3 API + 2 read 档 MCP + 单测，ETA 75 分钟）；提醒 validate 不得真调用模型 | 生效 |
 | 12-23 20:11 | 用户指出团队无人干活：取证后 James 半成品停在 19:48（schema.prisma/cost-ledger.ts 未提交），点名要状态；同时派 Steve→#373（已交 #347 前端）、Johnson→#341、Bruce South→#371、Karenwell→#372 设计，全员并行 | 生效 |
