@@ -38,6 +38,7 @@
 | 12-23 19:22 | V1.9.5 开工：用户指令「你团队完成 V1.9.5 的需求」；建 `V1.9.5` 分支（origin/main b0d6a21）+ worktree，拆解落 `doc/V1.9.5_issues.md` | 生效 |
 | 12-23 19:24 | 派工：James=#347 后端/契约，Steve=#347 前端，Karenwell=#347 QA 计划；#341/#373/#345/#371/#372/#348 排队（依赖关系见拆解） | 生效 |
 | 12-23 19:25 | 工作区 2 个未提交文件（pipeline.ts / scene-html-builder.ts）不纳入 V1.9.5，挂账等用户决定 | 生效 |
+| 12-23 19:33 | #347 MCP 档位裁决：不改 #455 不变量。cost_summary/cost_calls=GET→read 档；budget_set/budget_confirm 标 sensitive（confirm 门）→delete 档，需 destructive 令牌+二次确认，不加 capability 覆盖。依据：`permissions.ts:139` 机器规则 + #370 dryrun_execute 同构裁决（confirm 门⇒delete 档） | 生效 |
 
 ## 三、流程改进登记
 
