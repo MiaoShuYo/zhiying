@@ -18,6 +18,7 @@ import type {
 import { BENCH_CATEGORIES, KNOWN_ERROR_TYPES } from './types';
 import { canonicalJson, datasetHash, sha256Hex } from './dataset';
 import { evaluateRules, knownErrorDetectedByType, type RuleEvaluation } from './rules';
+import { summarizeHumanReview, summarizeModelEval, type BenchArbitration, type BenchRating, type HumanReviewSummary, type ModelEvalSummary } from './ratings';
 
 export const BENCH_RUNNER_VERSION = '1.0.0';
 export const RULE_EVALUATOR = { id: 'rule-basic', version: '1.0.0', kind: 'rule' as const };
@@ -30,6 +31,10 @@ export type GateThresholds = {
   falseAlarmRateMax: number;
   /** 可选：提供则检查推理 P95 耗时；无耗时测量 → inconclusive。 */
   latencyP95MaxMs?: number;
+  /** 可选：人工复核最低覆盖率（0–1）。提供即启用人工复核门：覆盖不足或存在未仲裁争议 → inconclusive（pending_review），不算 pass。 */
+  humanReviewMinCoverage?: number;
+  /** 可选：人工双评分歧阈值（默认 1 分，0–5 分制，超过才算 conflict）。 */
+  conflictThreshold?: number;
 };
 
 export const DEFAULT_GATE_VERSION = '1.0.0';
@@ -106,9 +111,13 @@ export type RunReport = {
     latency: { loadMs: number | null; inferMsP50: number | null; inferMsP95: number | null; n: number; cold: boolean };
     resources: { totalTokensMedian: number | null; n: number; costUsd: 'unknown'; costReason: string };
   };
-  evaluators: { rule: { id: string; version: string }; model: { status: 'not-run' }; human: { status: 'not-run' } };
+  evaluators: { rule: { id: string; version: string }; model: { status: 'not-run' | 'rated' }; human: { status: 'not-run' | 'rated' } };
   failedSamples: Array<{ sampleId: string; status: string; kinds: string[] }>;
   gate: GateResult;
+  /** P2：人工评分/仲裁汇总（仅在传入 ratings 或启用人工复核门时出现）。 */
+  review?: HumanReviewSummary;
+  /** P2：模型裁判汇总（单独聚合，不混入人工一致率与规则结论）。 */
+  modelEval?: ModelEvalSummary;
 };
 
 export type RunOptions = {
@@ -123,6 +132,9 @@ export type RunOptions = {
   now?: () => Date;
   /** 提供则落盘到该目录（runs/<runId>/…）；不提供则只在内存返回。 */
   storageDir?: string | null;
+  /** P2：本次运行的人工/模型评分记录与仲裁（用于报告的人工复核汇总与人工复核门）。 */
+  ratings?: BenchRating[];
+  arbitrations?: BenchArbitration[];
 };
 
 export type RunArtifacts = { manifest: RunManifest; results: SampleResult[]; report: RunReport };
@@ -247,7 +259,7 @@ async function evaluateGeneration(sample: BenchSample, config: BenchConfig, gene
   };
 }
 
-export function evaluateGate(report: RunReport, thresholds: GateThresholds, gateVersion: string): GateResult {
+export function evaluateGate(report: RunReport, thresholds: GateThresholds, gateVersion: string, review?: HumanReviewSummary): GateResult {
   const { metrics } = report;
   const failures: GateFailure[] = [];
   const inconclusive: GateInconclusive[] = [];
@@ -301,11 +313,26 @@ export function evaluateGate(report: RunReport, thresholds: GateThresholds, gate
     }
   }
 
+  // 人工复核门（P2）：启用但覆盖不足或存在未仲裁分歧 → pending_review → inconclusive，不算 pass
+  if (typeof thresholds.humanReviewMinCoverage === 'number') {
+    const rv = review ?? report.review;
+    if (!rv) {
+      inconclusive.push({ metric: 'humanReviewCoverage', reason: '启用人工复核门但无人工评分数据（pending_review）' });
+    } else {
+      if (rv.humanCoverage < thresholds.humanReviewMinCoverage) {
+        inconclusive.push({ metric: 'humanReviewCoverage', reason: `人工复核覆盖 ${rv.humanRatedSamples}/${rv.totalSamples} = ${rv.humanCoverage.toFixed(3)} < 要求 ${thresholds.humanReviewMinCoverage}（pending_review）` });
+      }
+      if (rv.disputedSamples.length > 0) {
+        inconclusive.push({ metric: 'humanReviewDisputes', reason: `未仲裁评分分歧样本（pending_review）：${rv.disputedSamples.join(', ')}` });
+      }
+    }
+  }
+
   const verdict: GateResult['verdict'] = failures.length > 0 ? 'fail' : inconclusive.length > 0 ? 'inconclusive' : 'pass';
   return { gateVersion, thresholds, verdict, passed: verdict === 'pass', failures, inconclusive };
 }
 
-export function buildReport(manifest: RunManifest, results: SampleResult[], thresholds: GateThresholds, gateVersion: string): RunReport {
+export function buildReport(manifest: RunManifest, results: SampleResult[], thresholds: GateThresholds, gateVersion: string, review?: HumanReviewSummary, modelEval?: ModelEvalSummary): RunReport {
   const generation = results.filter(r => r.kind === 'generation');
   const calibration = results.filter(r => r.kind === 'calibration');
   const valid = generation.filter(r => r.status === 'ok' && r.rules !== null);
@@ -370,11 +397,17 @@ export function buildReport(manifest: RunManifest, results: SampleResult[], thre
       latency: { loadMs: loadTimes.length ? Math.max(...loadTimes) : null, inferMsP50: nearestRank(inferTimes, 0.5), inferMsP95: nearestRank(inferTimes, 0.95), n: inferTimes.length, cold: manifest.cacheState === 'cold' },
       resources: { totalTokensMedian: median(tokens), n: tokens.length, costUsd: 'unknown', costReason: '未接入 #347 账本（P1 不记录费用）' },
     },
-    evaluators: { rule: { id: RULE_EVALUATOR.id, version: RULE_EVALUATOR.version }, model: { status: 'not-run' }, human: { status: 'not-run' } },
+    evaluators: {
+      rule: { id: RULE_EVALUATOR.id, version: RULE_EVALUATOR.version },
+      model: { status: modelEval && modelEval.totalModelRatings > 0 ? 'rated' : 'not-run' },
+      human: { status: review && review.totalHumanRatings > 0 ? 'rated' : 'not-run' },
+    },
     failedSamples,
     gate: { gateVersion, thresholds, verdict: 'pass', passed: false, failures: [], inconclusive: [] },
   };
-  report.gate = evaluateGate(report, thresholds, gateVersion);
+  if (review) report.review = review;
+  if (modelEval && modelEval.totalModelRatings > 0) report.modelEval = modelEval;
+  report.gate = evaluateGate(report, thresholds, gateVersion, review);
   return report;
 }
 
@@ -454,8 +487,20 @@ export function reportToMarkdown(report: RunReport): string {
     lines.push(`- FAIL **${failure.metric}**：实际 ${failure.actual ?? 'unknown'} / 阈值 ${failure.threshold ?? 'n/a'}；评价者 ${failure.evaluatorKind}；样本 ${failure.sampleIds.join(', ') || '-'}；原因：${failure.reason}`);
   }
   for (const item of report.gate.inconclusive) lines.push(`- INCONCLUSIVE **${item.metric}**：${item.reason}`);
+  if (report.review) {
+    const rv = report.review;
+    lines.push('', '## 人工复核（evaluator kind=human）', '');
+    lines.push(`- 覆盖率：${rv.humanRatedSamples}/${rv.totalSamples} = ${(rv.humanCoverage * 100).toFixed(1)}%；评审者：${rv.raters.join(', ') || '无'}；双评样本 ${rv.doubleRatedSamples}`);
+    lines.push(`- 分歧：${rv.conflicts.length} 项（已仲裁 ${rv.resolvedByArbitration}）；未仲裁争议样本：${rv.disputedSamples.join(', ') || '无'}`);
+    lines.push(`- 一致率：${rv.agreementRate === null ? 'unknown' : (rv.agreementRate * 100).toFixed(1) + '%'}；平均绝对差：${rv.meanAbsDiff === null ? 'unknown' : rv.meanAbsDiff.toFixed(2)}`);
+  }
+  if (report.modelEval) {
+    const mv = report.modelEval;
+    lines.push('', '## 模型裁判（evaluator kind=model，仅参考，不覆盖规则/人工）', '');
+    lines.push(`- 记录数：${mv.totalModelRatings}；unknown 分：${mv.unknownScores}；评价者：${mv.byEvaluator.map(e => `${e.id}@${e.version ?? 'unknown'}`).join(', ') || '无'}`);
+  }
   if (report.evaluators.model.status === 'not-run' && report.evaluators.human.status === 'not-run') {
-    lines.push('', '> 模型裁判与人工评分：P1 未启用（not-run）。本报告仅含规则层结果。');
+    lines.push('', '> 模型裁判与人工评分：未启用（not-run）。本报告仅含规则层结果。');
   }
   lines.push('');
   return lines.join('\n');
@@ -489,7 +534,14 @@ export async function runBenchmark(options: RunOptions): Promise<RunArtifacts> {
   const endedAt = now().toISOString();
   const manifest = buildManifest(options, runId, startedAt, status, endedAt, seedSupported);
   const thresholds: GateThresholds = { ...DEFAULT_THRESHOLDS, ...(options.thresholds ?? {}) };
-  const report = buildReport(manifest, results, thresholds, options.gateVersion ?? DEFAULT_GATE_VERSION);
+  const ratings = options.ratings ?? [];
+  const arbitrations = options.arbitrations ?? [];
+  const hasHuman = ratings.some(r => r.evaluator.kind === 'human');
+  const review = hasHuman || arbitrations.length > 0 || thresholds.humanReviewMinCoverage !== undefined
+    ? summarizeHumanReview({ dataset: options.dataset, runId, ratings, arbitrations, options: { conflictThreshold: thresholds.conflictThreshold } })
+    : undefined;
+  const modelEval = ratings.some(r => r.evaluator.kind === 'model') ? summarizeModelEval(ratings, runId) : undefined;
+  const report = buildReport(manifest, results, thresholds, options.gateVersion ?? DEFAULT_GATE_VERSION, review, modelEval);
 
   if (options.storageDir) {
     const dir = join(options.storageDir, 'runs', runId);
