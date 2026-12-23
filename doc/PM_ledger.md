@@ -38,6 +38,7 @@
 | 12-23 19:22 | V1.9.5 开工：用户指令「你团队完成 V1.9.5 的需求」；建 `V1.9.5` 分支（origin/main b0d6a21）+ worktree，拆解落 `doc/V1.9.5_issues.md` | 生效 |
 | 12-23 19:24 | 派工：James=#347 后端/契约，Steve=#347 前端，Karenwell=#347 QA 计划；#341/#373/#345/#371/#372/#348 排队（依赖关系见拆解） | 生效 |
 | 12-23 19:25 | 工作区 2 个未提交文件（pipeline.ts / scene-html-builder.ts）不纳入 V1.9.5，挂账等用户决定 | 生效 |
+| 12-23 20:38 | #372 P1 验收通过（commit 922f2da，bench 5 模块+v1 30 条数据集+15/15 单测，零真模型调用）。P2 真模型预算口径：仅本地 Ollama，固定 30 条×2 配置×各 1 次，禁在线付费 Provider、禁多轮重跑；真跑排 P2 末尾 | 生效 |
 | 12-23 20:35 | #371 声学模型选型裁决：主选 A（lyonlu13 wav2vec2-large-zh-singing-phoneme-ctc，**Apache-2.0**，中文音素 CTC，~1.3GB，先隔离实测域适配）；B（Allosaurus，**GPL-3.0**）不进产品主路径，仅实验对照/丢弃（避免 AGPL 聚合合规风险）；C（CC-BY-NC）排除。A 基准不达标则按 issue 留「保留现有策略 + 音素检测 unknown」，不以 GPL 兜底。真人盲听为用户侧验证项，未完成前不得勾选通过 | 生效 |
 | 12-23 20:35 | 账面更正：`doc/V1.9.5_issues.md` #371 负责人由 Steve 改为 Bruce South（20:11 派工已改派），文档已回改 | 生效 |
 | 12-23 20:26 | #372 设计通过（`doc/V1.9.5_372_design.md` commit 1009bf8）：金标错误漏检即门禁失败、缺指标 unknown 不折 0、人工未复核 inconclusive、同 datasetHash 才可对比；两个配置可含提示词 v2/不同参数但须如实标注；MCP 工具按 #455 档位、不加 delete 档；ETA 8–10h 分 P1→P2→P3；P1 前不起真模型评测以控成本 | 生效 |
