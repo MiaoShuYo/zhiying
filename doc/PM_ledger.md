@@ -38,6 +38,7 @@
 | 12-23 19:22 | V1.9.5 开工：用户指令「你团队完成 V1.9.5 的需求」；建 `V1.9.5` 分支（origin/main b0d6a21）+ worktree，拆解落 `doc/V1.9.5_issues.md` | 生效 |
 | 12-23 19:24 | 派工：James=#347 后端/契约，Steve=#347 前端，Karenwell=#347 QA 计划；#341/#373/#345/#371/#372/#348 排队（依赖关系见拆解） | 生效 |
 | 12-23 19:25 | 工作区 2 个未提交文件（pipeline.ts / scene-html-builder.ts）不纳入 V1.9.5，挂账等用户决定 | 生效 |
+| 12-23 20:45 | #372 P2 收悉（730b03c 25/25；6c6e44c 实跑脚本）。真跑记录：Ollama 本地 2 配置各 1 次，estimated=0，onlinePaidCalls=0；两配置门禁均 fail（规则层字面 token 误判等价式）。P3 裁决：① 先做公式/格式等价归一，改完报改动点经 Chief 批准后允许**一次**重跑（仍仅本地 Ollama，30 条×2 配置×各 1 次），禁边改边跑刷样本；② td-004 真遗漏（A 缺 443、B 未提 TLS）不许被归一化洗掉，必须仍 fail，作回归锚点；③ 人工评分如实标 not-run/pending_review/inconclusive，不得写成 pass，正式验收前须补人工评分；④ P3 可起：API/CLI/MCP（按 #455 给档，不加 delete 档） | 生效 |
 | 12-23 20:38 | #372 P1 验收通过（commit 922f2da，bench 5 模块+v1 30 条数据集+15/15 单测，零真模型调用）。P2 真模型预算口径：仅本地 Ollama，固定 30 条×2 配置×各 1 次，禁在线付费 Provider、禁多轮重跑；真跑排 P2 末尾 | 生效 |
 | 12-23 20:35 | #371 声学模型选型裁决：主选 A（lyonlu13 wav2vec2-large-zh-singing-phoneme-ctc，**Apache-2.0**，中文音素 CTC，~1.3GB，先隔离实测域适配）；B（Allosaurus，**GPL-3.0**）不进产品主路径，仅实验对照/丢弃（避免 AGPL 聚合合规风险）；C（CC-BY-NC）排除。A 基准不达标则按 issue 留「保留现有策略 + 音素检测 unknown」，不以 GPL 兜底。真人盲听为用户侧验证项，未完成前不得勾选通过 | 生效 |
 | 12-23 20:35 | 账面更正：`doc/V1.9.5_issues.md` #371 负责人由 Steve 改为 Bruce South（20:11 派工已改派），文档已回改 | 生效 |
