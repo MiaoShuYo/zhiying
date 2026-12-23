@@ -50,6 +50,8 @@ export type CandidateComparison = {
   configType: BenchConfig['configType'];
   cacheState: 'cold' | 'warm';
   gateVerdict: GateResult['verdict'];
+  /** 人工复核门处于 pending_review（未录齐人工评分）：如实标注，不冒充 pass，也不把规则层质量对比拖成 inconclusive。 */
+  humanReviewPending: boolean;
   configDelta: ConfigDelta;
   metrics: MetricComparison[];
   latencyComparable: boolean;
@@ -194,8 +196,12 @@ export function compareRuns(input: { baseline: RunSnapshot; candidates: RunSnaps
     }
 
     const inconclusiveReasons: string[] = [];
-    if (base.gate.verdict === 'inconclusive') inconclusiveReasons.push(`基线门禁 inconclusive：${base.gate.inconclusive.map(i => i.metric).join(', ')}`);
-    if (cand.gate.verdict === 'inconclusive') inconclusiveReasons.push(`候选门禁 inconclusive：${cand.gate.inconclusive.map(i => i.metric).join(', ')}`);
+    // 规则层 inconclusive 才影响质量对比；人工复核 pending_review 单独如实标注（不冒充 pass）
+    const baseRuleInc = base.gate.inconclusive.filter(i => !i.metric.startsWith('humanReview'));
+    const candRuleInc = cand.gate.inconclusive.filter(i => !i.metric.startsWith('humanReview'));
+    const humanReviewPending = [...base.gate.inconclusive, ...cand.gate.inconclusive].some(i => i.metric.startsWith('humanReview'));
+    if (baseRuleInc.length) inconclusiveReasons.push(`基线规则门禁 inconclusive：${baseRuleInc.map(i => i.metric).join(', ')}`);
+    if (candRuleInc.length) inconclusiveReasons.push(`候选规则门禁 inconclusive：${candRuleInc.map(i => i.metric).join(', ')}`);
     const qualityMetrics = metrics.filter(m => m.evaluatorKind === 'rule' && m.metric !== 'knownErrorRecall' && m.metric !== 'falseAlarmRate');
     const regressedMetrics = metrics.filter(m => m.evaluatorKind === 'rule' && m.metric !== 'falseAlarmRate' && m.status === 'worse');
     const improvedMetrics = metrics.filter(m => m.evaluatorKind === 'rule' && m.metric !== 'falseAlarmRate' && m.status === 'better');
@@ -215,6 +221,7 @@ export function compareRuns(input: { baseline: RunSnapshot; candidates: RunSnaps
       configType: cand.config.configType,
       cacheState: candManifest.cacheState,
       gateVerdict: cand.gate.verdict,
+      humanReviewPending,
       configDelta: delta,
       metrics,
       latencyComparable,
@@ -252,6 +259,7 @@ export function comparisonToMarkdown(report: ComparisonReport): string {
     lines.push(`- 声明配置类型：${c.configType}；实际变化：${c.configDelta.actualChangedKinds.join(', ') || '无'}；类型声明与实际一致：${c.configDelta.typeMatchesChange ? '是' : '否'}`);
     lines.push(`- 配置差异：模型 ${c.configDelta.changes.model.from} → ${c.configDelta.changes.model.to}；提示词 ${c.configDelta.changes.prompt.from} → ${c.configDelta.changes.prompt.to}；参数变化 ${c.configDelta.changes.params.map(p => `${p.key}: ${String(p.from)} → ${String(p.to)}`).join('；') || '无'}`);
     lines.push(`- 门禁：${c.gateVerdict}；质量对比结论：**${c.qualityVerdict}**；耗时可比性：${c.latencyNote}`);
+    lines.push(`- 人工复核：${c.humanReviewPending ? '**pending_review**（人工评分未录齐，门禁不得报 pass；不改变规则层质量对比结论）' : '无待复核项'}`);
     if (c.inconclusiveReasons.length) lines.push(`- inconclusive 原因：${c.inconclusiveReasons.join('；')}`);
     lines.push('', '| 指标 | 基线 | 候选 | 差值(候选-基线) | 判定 | 评价者 |', '|---|---|---|---|---|---|');
     for (const m of c.metrics) lines.push(`| ${m.label} (${m.metric}) | ${fmt(m.baseline)} | ${fmt(m.candidate)} | ${m.delta === null ? 'unknown' : (m.delta >= 0 ? '+' : '') + fmt(m.delta)} | ${m.status} | ${m.evaluatorKind} |`);

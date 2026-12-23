@@ -2,6 +2,7 @@
 export * from './types';
 export * from './dataset';
 export * from './rules';
+export * from './formula';
 export * from './runner';
 export * from './ratings';
 export * from './compare';

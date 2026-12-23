@@ -57,6 +57,8 @@ export type BenchSample = {
     mustInclude: string[];
     /** 正确输出不得包含的错误值/陷阱片段。 */
     mustNotContain?: string[];
+    /** P3 规则校准：声明后该样本的 mustInclude/mustNotContain 令牌按公式做数值等价判定（不字面匹配）；其它样本保持字面匹配。 */
+    formulaVariables?: string[];
   };
   /** 仅 category==='error-induction'：校准样本自带坏/好两份候选输出，不调用模型。 */
   knownError?: KnownErrorFixture;
@@ -67,6 +69,8 @@ export type BenchDataset = {
   name: string;
   description: string;
   createdAt: string;
+  /** 版本变更记录（升版本必须写一条）。 */
+  changelog?: string[];
   samples: BenchSample[];
 };
 

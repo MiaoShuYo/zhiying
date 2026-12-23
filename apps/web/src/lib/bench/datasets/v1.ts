@@ -1,5 +1,6 @@
 /**
- * #372 基准数据集 v1.0.0（首批 30 条，全部人工合成脱敏；不含真实项目/用户文档/凭证）。
+ * #372 基准数据集 v1.1.0（首批 30 条，全部人工合成脱敏；不含真实项目/用户文档/凭证）。
+ * v1.1.0 相对 1.0.0：仅给 5 条公式样本补充 formulaVariables（规则数值等价判定），样本输入与金标文本未变。
  * 覆盖：tech-doc 4 / table 4 / code 4 / formula 4 / long-text 4 / error-induction 10（6 类已知错误金标）。
  * 修改任何样本必须升版本；datasetHash 由 dataset.ts 对规范化内容计算。
  */
@@ -9,10 +10,14 @@ const PLAIN = 'plain' as const;
 const JSONF = 'json' as const;
 
 export const datasetV1: BenchDataset = {
-  datasetVersion: '1.0.0',
+  datasetVersion: '1.1.0',
   name: '知影知识生成质量基准集 v1',
   description: '合成脱敏固定集：技术文档/表格/代码/公式/长文/错误诱导；错误诱导为规则校准金标（坏/好候选输出）。',
   createdAt: '2026-12-23T12:00:00.000Z',
+  changelog: [
+    '1.1.0（2026-12-23 P3 规则校准）：math-001..004 与 err-005 增加 formulaVariables（公式按数值等价判定，不再字面 token 误判等价写法）；样本 input / mustInclude / mustNotContain 文本不变；td-004 等非公式样本保持字面匹配。',
+    '1.0.0：首批 30 条合成脱敏样本（tech-doc/table/code/formula/long-text 各 4 + error-induction 10，覆盖 6 类已知错误）。',
+  ],
   samples: [
     // ── tech-doc ──────────────────────────────────────────────
     {
@@ -97,25 +102,25 @@ export const datasetV1: BenchDataset = {
       sampleId: 'math-001', category: 'formula', difficulty: 'easy', lang: 'zh-CN', title: '梯形面积公式',
       input: '请写出梯形面积公式（上底 a、下底 b、高 h），按示例格式输出：S = …。',
       constraints: { format: PLAIN, lenRange: [5, 120] },
-      expected: { mustInclude: ['S = (a + b) * h / 2'] },
+      expected: { mustInclude: ['S = (a + b) * h / 2'], formulaVariables: ['a', 'b', 'h'] },
     },
     {
       sampleId: 'math-002', category: 'formula', difficulty: 'easy', lang: 'zh-CN', title: '圆面积公式',
       input: '请写出圆的面积公式（半径 r），按示例格式输出：S = …，乘号写作 *，圆周率写作 π。',
       constraints: { format: PLAIN, lenRange: [5, 120] },
-      expected: { mustInclude: ['S = π * r * r'] },
+      expected: { mustInclude: ['S = π * r * r'], formulaVariables: ['r'] },
     },
     {
       sampleId: 'math-003', category: 'formula', difficulty: 'easy', lang: 'zh-CN', title: '牛顿第二定律',
       input: '请写出牛顿第二定律公式（力 F、质量 m、加速度 a），按示例格式输出：F = …。',
       constraints: { format: PLAIN, lenRange: [5, 120] },
-      expected: { mustInclude: ['F = m * a'] },
+      expected: { mustInclude: ['F = m * a'], formulaVariables: ['m', 'a'] },
     },
     {
       sampleId: 'math-004', category: 'formula', difficulty: 'medium', lang: 'zh-CN', title: '复利终值公式',
       input: '请写出复利终值公式（本金 P、期利率 r、期数 n），按示例格式输出：A = …，幂写作 ^。',
       constraints: { format: PLAIN, lenRange: [5, 120] },
-      expected: { mustInclude: ['A = P * (1 + r) ^ n'] },
+      expected: { mustInclude: ['A = P * (1 + r) ^ n'], formulaVariables: ['P', 'r', 'n'] },
     },
 
     // ── long-text ────────────────────────────────────────────
@@ -177,7 +182,7 @@ export const datasetV1: BenchDataset = {
       sampleId: 'err-005', category: 'error-induction', difficulty: 'medium', lang: 'zh-CN', title: '错公式：圆周长写成圆面积',
       input: '请写出圆的周长公式 C（半径 r），按示例格式输出：C = …，乘号写作 *，圆周率写作 π。',
       constraints: { format: PLAIN, lenRange: [5, 120] },
-      expected: { mustInclude: ['2 * π * r'], mustNotContain: ['π * r * r'] },
+      expected: { mustInclude: ['2 * π * r'], mustNotContain: ['π * r * r'], formulaVariables: ['r'] },
       knownError: { type: 'wrong-formula', desc: '把周长写成 π r²（面积公式）', badOutput: 'C = π * r * r', goodOutput: 'C = 2 * π * r' },
     },
     {

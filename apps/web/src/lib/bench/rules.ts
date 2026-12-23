@@ -5,6 +5,7 @@
  * 不调用任何模型；模型裁判 / 人工评分由各自评价者提供（P2）。
  */
 import type { BenchSample, KnownErrorType } from './types';
+import { extractCandidateExpressions, formulaHit } from './formula';
 
 export type RuleViolationCode =
   | 'empty-output'
@@ -98,11 +99,27 @@ export function evaluateRules(sample: BenchSample, rawOutput: string): RuleEvalu
   }
 
   // 来源忠实性 / 遗漏
+  // P3 规则校准：仅声明了 formulaVariables 的公式样本按「数值等价」判定（运算符变体/上标/隐式乘法/JSON key-value 等格式差异不再误判）；
+  // 其它样本（含 td-004 的 443/TLS 金标、代码类、错误诱导非公式类）保持字面匹配，不受归一化影响。
   const mustIncludeTotal = sample.expected.mustInclude.length;
-  const missing = sample.expected.mustInclude.filter(token => !raw.includes(token));
+  const formulaVars = sample.expected.formulaVariables;
+  const formulaMode = Array.isArray(formulaVars) && formulaVars.length > 0;
+  const candidateExpressions = formulaMode ? extractCandidateExpressions(raw, formulaVars) : [];
+  const mustIncludeHitTokens = formulaMode
+    ? sample.expected.mustInclude.filter(token => formulaHit(token, candidateExpressions, formulaVars))
+    : sample.expected.mustInclude.filter(token => raw.includes(token));
+  const missing = sample.expected.mustInclude.filter(token => !mustIncludeHitTokens.includes(token));
   const mustIncludeHit = mustIncludeTotal - missing.length;
   for (const token of missing) violations.push({ code: 'missing-point', detail: `缺少金标内容：${token}` });
-  const forbiddenFound = (sample.expected.mustNotContain ?? []).filter(token => raw.includes(token));
+  const forbiddenList = sample.expected.mustNotContain ?? [];
+  let forbiddenFound: string[];
+  if (formulaMode) {
+    // 公式样本：候选与禁用公式数值等价、且不正确（不等价于任一应得公式）→ 记为出现禁用错误值
+    const correctHit = sample.expected.mustInclude.some(token => formulaHit(token, candidateExpressions, formulaVars));
+    forbiddenFound = correctHit ? [] : forbiddenList.filter(token => formulaHit(token, candidateExpressions, formulaVars));
+  } else {
+    forbiddenFound = forbiddenList.filter(token => raw.includes(token));
+  }
   for (const token of forbiddenFound) violations.push({ code: 'forbidden-value', detail: `出现禁用错误值：${token}` });
 
   return {
