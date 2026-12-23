@@ -11,11 +11,11 @@
 | T-10 | #347 成本账本与预算后端 | James | 进行中 | 24h 内首检查点：契约（表+API+错误码） | 交付报告含文件/测试数/红绿 | 分支 `V1.9.5` worktree `D:\Project\项目\M2V-v195`；拆解 commit 714b904（12-23 19:24） |
 | T-11 | #347 设置页成本与预算区块 | Steve | 进行中 | 24h 内首检查点：组件结构+mock 测试 | 同左 | 同上 |
 | T-12 | #347 测试计划与执行 | Karenwell | 进行中 | 计划先交 `doc/V1.9.5_347_test_plan.md` | 先出计划再开测 | 同上 |
-| T-13 | #341 AI 自主决策与参数选择 | Johnson | 排队（等 #347 契约） | - | - | 拆解同 `doc/V1.9.5_issues.md` |
-| T-14 | #373 可复现记录 | James | 排队（等 #347 调用记录） | - | - | 同上 |
-| T-15 | #345 自动质量审核与局部修复 | James+Karenwell | 排队（#347 后启动） | - | - | 同上 |
-| T-16 | #371 音素级发音检测 | Steve | 排队（等 #336/#345 残留） | - | - | 同上 |
-| T-17 | #372 质量基准库 | Karenwell | 排队（等 #345 输出格式） | - | - | 同上 |
+| T-13 | #341 AI 自主决策与参数选择 | Johnson | 进行中（20:11 启动） | 17 分钟内检查点：设计要点+ETA | - | 拆解同 `doc/V1.9.5_issues.md`；依赖 `doc/V1.9.5_347_contract.md` |
+| T-14 | #373 可复现记录 | Steve | 进行中（20:11 启动） | 17 分钟内检查点：设计要点+ETA | - | 同上 |
+| T-15 | #345 自动质量审核与局部修复 | James+Karenwell | 待启动（#347 后） | - | - | 同上 |
+| T-16 | #371 音素级发音检测 | Bruce South | 进行中（20:11 启动，先交选型评估） | 17 分钟内检查点：选型结论+ETA | - | 同上 |
+| T-17 | #372 质量基准库 | Karenwell | 进行中（20:11 启动，前期设计落 `doc/V1.9.5_372_design.md`） | 17 分钟内检查点：设计要点+ETA | - | 同上 |
 | T-18 | #348 多 Agent 协同 | 待定 | 排队（最后） | - | - | 同上 |
 
 **V1.9.5 开工流水**（12-23 19:22 取证）：origin/main = `b0d6a21`（12-19 15:06 PR #512 合并 V1.9.4），V1.9.4 全部提交已入 main；从 origin/main 拉 `V1.9.5`，新建 worktree `D:\Project\项目\M2V-v195`，`pnpm install` exit 0；`doc/V1.9.5_issues.md` commit `714b904`（12-23 19:24）。V1.9.5 七单全部 OPEN 无评论无勾选（19:2x 查）。
@@ -38,6 +38,7 @@
 | 12-23 19:22 | V1.9.5 开工：用户指令「你团队完成 V1.9.5 的需求」；建 `V1.9.5` 分支（origin/main b0d6a21）+ worktree，拆解落 `doc/V1.9.5_issues.md` | 生效 |
 | 12-23 19:24 | 派工：James=#347 后端/契约，Steve=#347 前端，Karenwell=#347 QA 计划；#341/#373/#345/#371/#372/#348 排队（依赖关系见拆解） | 生效 |
 | 12-23 19:25 | 工作区 2 个未提交文件（pipeline.ts / scene-html-builder.ts）不纳入 V1.9.5，挂账等用户决定 | 生效 |
+| 12-23 20:11 | 用户指出团队无人干活：取证后 James 半成品停在 19:48（schema.prisma/cost-ledger.ts 未提交），点名要状态；同时派 Steve→#373（已交 #347 前端）、Johnson→#341、Bruce South→#371、Karenwell→#372 设计，全员并行 | 生效 |
 | 12-23 19:40 | 驳回 James 单方面改写：其把 confirm 改「一次性单笔」、本地计价改 unknown，与 19:37 裁决（台账 4791252）冲突。重申原裁决不变：confirm=10 分钟续行窗口；本地 F5/Ollama=estimated=0+「本机推理，无账单」。已同步 Karenwell 改 C13 断言为窗口语义 | 生效（原裁决维持） |
 | 12-23 19:37 | #347 契约三裁决：① confirm=10 分钟续行窗口（持久化/重启有效/过期或 budget 重置失效）；② budget_set 与 budget_confirm 均标 sensitive→delete 档（需 destructive 令牌+两步确认），cost_summary/calls=read 档；③ 本地 F5/Ollama 记 estimated=0+依据「本机推理，无账单」，unknown 严格 null 不计 0。依据：James 契约 `doc/V1.9.5_347_contract.md` + 台账 9173762 | 生效 |
 | 12-23 19:37 | #347 契约已落盘：四 API（402 budget_exceeded / 409 budget_confirmation_required / 400 invalid_budget / 404 not_found），CostCall/BudgetEvent 两新模型 + Project 三列（db push 纯增量），挂账点 gateway.generate + voice requestSynthesis/synthesizeFallback | 生效 |
