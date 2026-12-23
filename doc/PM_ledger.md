@@ -38,6 +38,7 @@
 | 12-23 19:22 | V1.9.5 开工：用户指令「你团队完成 V1.9.5 的需求」；建 `V1.9.5` 分支（origin/main b0d6a21）+ worktree，拆解落 `doc/V1.9.5_issues.md` | 生效 |
 | 12-23 19:24 | 派工：James=#347 后端/契约，Steve=#347 前端，Karenwell=#347 QA 计划；#341/#373/#345/#371/#372/#348 排队（依赖关系见拆解） | 生效 |
 | 12-23 19:25 | 工作区 2 个未提交文件（pipeline.ts / scene-html-builder.ts）不纳入 V1.9.5，挂账等用户决定 | 生效 |
+| 12-23 19:40 | 驳回 James 单方面改写：其把 confirm 改「一次性单笔」、本地计价改 unknown，与 19:37 裁决（台账 4791252）冲突。重申原裁决不变：confirm=10 分钟续行窗口；本地 F5/Ollama=estimated=0+「本机推理，无账单」。已同步 Karenwell 改 C13 断言为窗口语义 | 生效（原裁决维持） |
 | 12-23 19:37 | #347 契约三裁决：① confirm=10 分钟续行窗口（持久化/重启有效/过期或 budget 重置失效）；② budget_set 与 budget_confirm 均标 sensitive→delete 档（需 destructive 令牌+两步确认），cost_summary/calls=read 档；③ 本地 F5/Ollama 记 estimated=0+依据「本机推理，无账单」，unknown 严格 null 不计 0。依据：James 契约 `doc/V1.9.5_347_contract.md` + 台账 9173762 | 生效 |
 | 12-23 19:37 | #347 契约已落盘：四 API（402 budget_exceeded / 409 budget_confirmation_required / 400 invalid_budget / 404 not_found），CostCall/BudgetEvent 两新模型 + Project 三列（db push 纯增量），挂账点 gateway.generate + voice requestSynthesis/synthesizeFallback | 生效 |
 | 12-23 19:33 | #347 MCP 档位裁决：不改 #455 不变量。cost_summary/cost_calls=GET→read 档；budget_set/budget_confirm 标 sensitive（confirm 门）→delete 档，需 destructive 令牌+二次确认，不加 capability 覆盖。依据：`permissions.ts:139` 机器规则 + #370 dryrun_execute 同构裁决（confirm 门⇒delete 档） | 生效 |
