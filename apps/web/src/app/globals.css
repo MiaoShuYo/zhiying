@@ -681,6 +681,7 @@
 .cost-swatch-unknown{background:#e6eaf2;border:1px dashed #b9c2d0}
 .cost-unknown-chip{border:1px dashed #c4cddb;border-radius:99px;padding:3px 10px;background:#f6f8fb;color:#7b8798}
 .cost-meter-total{margin:8px 0 0;color:#5b677c;font-size:11px}
+.cost-grant-note{margin:8px 0 0;padding:8px 11px;border-radius:7px;background:#f2f5ff;color:#4b5a85;font-size:11px}
 .cost-table{width:100%;border-collapse:collapse;margin-top:10px;font-size:11px}
 .cost-table th{padding:8px 10px;text-align:left;font-size:9px;letter-spacing:.5px;color:#8994a6;border-bottom:1px solid var(--line)}
 .cost-table td{padding:9px 10px;border-bottom:1px solid #f1f3f7;color:#4a5568}
