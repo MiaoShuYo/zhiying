@@ -38,6 +38,8 @@
 | 12-23 19:22 | V1.9.5 开工：用户指令「你团队完成 V1.9.5 的需求」；建 `V1.9.5` 分支（origin/main b0d6a21）+ worktree，拆解落 `doc/V1.9.5_issues.md` | 生效 |
 | 12-23 19:24 | 派工：James=#347 后端/契约，Steve=#347 前端，Karenwell=#347 QA 计划；#341/#373/#345/#371/#372/#348 排队（依赖关系见拆解） | 生效 |
 | 12-23 19:25 | 工作区 2 个未提交文件（pipeline.ts / scene-html-builder.ts）不纳入 V1.9.5，挂账等用户决定 | 生效 |
+| 12-23 20:21 | #373 MCP 档位裁决：manifest_get=GET→read；manifest_export=GET→export 档；manifest_rerun=POST 任务执行类→execute 档（走 EXECUTE_TOOLS，不进 confirm，预算门由 #347 拦）。存储用 JSON 文件店（避开 schema 冲突），捕获点在 pipeline 各阶段落盘处 | 生效 |
+| 12-23 20:21 | #341 计划通过（param-planner.ts + 3 API + 2 read 档 MCP + 单测，ETA 75 分钟）；提醒 validate 不得真调用模型 | 生效 |
 | 12-23 20:11 | 用户指出团队无人干活：取证后 James 半成品停在 19:48（schema.prisma/cost-ledger.ts 未提交），点名要状态；同时派 Steve→#373（已交 #347 前端）、Johnson→#341、Bruce South→#371、Karenwell→#372 设计，全员并行 | 生效 |
 | 12-23 19:40 | 驳回 James 单方面改写：其把 confirm 改「一次性单笔」、本地计价改 unknown，与 19:37 裁决（台账 4791252）冲突。重申原裁决不变：confirm=10 分钟续行窗口；本地 F5/Ollama=estimated=0+「本机推理，无账单」。已同步 Karenwell 改 C13 断言为窗口语义 | 生效（原裁决维持） |
 | 12-23 19:37 | #347 契约三裁决：① confirm=10 分钟续行窗口（持久化/重启有效/过期或 budget 重置失效）；② budget_set 与 budget_confirm 均标 sensitive→delete 档（需 destructive 令牌+两步确认），cost_summary/calls=read 档；③ 本地 F5/Ollama 记 estimated=0+依据「本机推理，无账单」，unknown 严格 null 不计 0。依据：James 契约 `doc/V1.9.5_347_contract.md` + 台账 9173762 | 生效 |
