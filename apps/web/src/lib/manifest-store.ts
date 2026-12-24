@@ -108,6 +108,15 @@ export class ManifestStoreError extends Error {
   }
 }
 
+/** ID 即文件名：公共入口统一过闸，拒绝路径穿越（`../`、分隔符），#368 注入口径。 */
+const SAFE_MANIFEST_ID = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+
+export function assertSafeManifestId(id: string): void {
+  if (!SAFE_MANIFEST_ID.test(id) || id.includes('..')) {
+    throw new ManifestStoreError(`manifest id 非法：${id}`, 400, 'invalid_id');
+  }
+}
+
 export function manifestsDir(): string {
   const root = process.env.M2V_DATA_DIR ? resolve(process.env.M2V_DATA_DIR) : resolve(process.cwd(), '../..', 'data');
   return resolve(root, 'manifests');
@@ -178,6 +187,7 @@ export function normalizeManifestInput(input: ManifestInput, id: string, created
 
 /** ID 唯一：显式 id 查重，缺省用 UUID（碰撞概率可忽略，仍做存在性检查）。 */
 async function ensureFreshId(id: string): Promise<string> {
+  assertSafeManifestId(id);
   try {
     await readFile(manifestFile(id), 'utf8');
     throw new ManifestStoreError(`manifest id 已存在：${id}`, 409, 'duplicate_id');
@@ -230,6 +240,7 @@ export async function recordManifest(input: ManifestInput): Promise<Manifest> {
 
 /** 读取单条全量；不存在返回 null。 */
 export async function readManifest(id: string): Promise<Manifest | null> {
+  assertSafeManifestId(id);
   return readManifestFile(id);
 }
 

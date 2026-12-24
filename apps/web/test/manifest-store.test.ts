@@ -227,6 +227,24 @@ test('#373 重跑差异：模型/提示词/参数/来源四类，unknown 不判 
   assert.equal(unknownItem.current, 'x');
 });
 
+// ID 即文件名：公共入口拒绝路径穿越（#368 注入口径）
+test('#373 ID 守卫：路径穿越/分隔符 id 拒绝 400 invalid_id', async () => {
+  for (const bad of ['../escape', 'a/b', 'a\\b', '.hidden', 'a..b']) {
+    await assert.rejects(
+      () => readManifest(bad),
+      (error: unknown) => error instanceof ManifestStoreError && error.status === 400 && error.code === 'invalid_id',
+      `id=${bad} 必须被守卫拒绝`,
+    );
+  }
+  await assert.rejects(
+    () => recordManifest({ ...base, id: '../evil' }),
+    (error: unknown) => error instanceof ManifestStoreError && error.code === 'invalid_id',
+    '写入入口同样过闸',
+  );
+  // 正常 id 不受影响
+  assert.equal(await readManifest('mf-not-here'), null);
+});
+
 // 目录存在性 sanity（上面所有用例的共同前提）
 test('#373 数据目录落在隔离 temp 根下', () => {
   assert.ok(manifestsDir().startsWith(resolve(dataRoot)), `实际目录：${manifestsDir()}`);

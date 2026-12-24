@@ -11,12 +11,13 @@ import { applyPendingBrandSnapshot, consumePendingBrandKitId, readImportSettings
 import { pageBody } from './extraction';
 import type { ExtractionMeta, PageInfo } from './extraction';
 import { trustMarkerLine } from './content-trust';
+import { buildManifestParams, captureStageManifest } from './manifest-capture';
 import { resolveInsideRoot } from './path-guard';
 import { readLocalLlmConfig } from './local-llm-config';
 import { openReviewGate, checkReviewBlock, REVIEW_GATE_REASON } from './review-gate';
 import { findLlmProvider, readLlmConfig } from './llm/config';
 import { createLlmGateway } from './llm/gateway';
-import type { LlmConfig, LlmMessage, LlmResult } from './llm/types';
+import type { LlmBilling, LlmConfig, LlmMessage, LlmResult } from './llm/types';
 import { createOllamaTelemetrySummary, logOllamaJobSummary, logOllamaMetricLine, OllamaHttpError, recordOllamaMetrics } from './llm/ollama-transport';
 import type { OllamaMetrics, OllamaTelemetrySummary } from './llm/ollama-transport';
 
@@ -1314,7 +1315,7 @@ export function buildStoryboardRequestPayload(title: string, chapters: Chapter[]
  * `requireModel` is set when the user chose "必须使用本地 Ollama 生成": a scene the model did not
  * produce must surface as an error instead of a silent local summary (#223, #228).
  */
-type OllamaRequestTelemetry = { summary?: OllamaTelemetrySummary; batch?: number; onFallback?: () => void; requireModel?: boolean };
+type OllamaRequestTelemetry = { summary?: OllamaTelemetrySummary; batch?: number; onFallback?: () => void; requireModel?: boolean; billing?: LlmBilling };
 
 /**
  * #223: a batch response with fewer scenes than chapters (typically truncated output that still
@@ -1339,6 +1340,7 @@ async function ollamaChapters(title: string, chapters: Chapter[], styleId: strin
       schema: storyboardOutputSchema(chapters.length, narrationOnly),
       maxOutputTokens: storyboardNumPredict(chapters.length, narrationOnly),
       options: { think: false },
+      billing: telemetry.billing,
     });
   } catch (error) {
     const kind = error instanceof OllamaHttpError ? 'http' : 'transport';
@@ -1409,6 +1411,7 @@ async function ollamaPreservedSlideNarrations(title: string, chapters: Chapter[]
       schema: preserveNarrationOutputSchema(chapters.length),
       maxOutputTokens: storyboardNumPredict(chapters.length, true),
       options: { think: false },
+      billing: telemetry.billing,
     });
   } catch (error) {
     console.warn(`[ollama][storyboard-preserve] request_failed model=${model} batch=${telemetry.batch ?? 'n/a'} chapters=${chapters.length} error_kind=${error instanceof OllamaHttpError ? 'http' : 'transport'}`);
@@ -1490,6 +1493,15 @@ async function runProject(projectId: string, startAt: ProjectStage, preferLocalA
       sourceText = extracted.text;
       await db.project.update({ where: { id: projectId }, data: { sourceText, assetsJson: JSON.stringify(extracted.assets), status: 'analyzing' } });
       await writeFile(resolve(process.cwd(), '../../data/projects', projectId, 'extraction.json'), JSON.stringify(extracted.meta)).catch(() => {});
+      // #373：抽取阶段成功落盘点捕获 manifest（旁路记录，失败不影响生成流程）。
+      await captureStageManifest({
+        projectId,
+        stage: 'extract',
+        sourceText,
+        projectRevision: current.revision,
+        params: buildManifestParams({ settings: { generationMode, stylePack, preferLocalAI }, project: current }),
+        artifact: { kind: 'extraction-json', path: `data/projects/${projectId}/extraction.json`, content: sourceText },
+      });
       // #342：script 文案节点——源解析完成即开闸（PM 裁决：绑既有 awaiting_source_review 闸），
       // 开闸先于状态翻转，杜绝绕过；开关未启用时 openReviewGate 零副作用直通。
       await openReviewGate(projectId, 'script', '资料解析完成，文案待人工审核');
@@ -1568,8 +1580,8 @@ async function runProject(projectId: string, startAt: ProjectStage, preferLocalA
       const recovered = await recoverAndCommitStoryboardBatch({
         batch,
         generate: chapterBatch => preservingSlides
-          ? ollamaPreservedSlideNarrations(project.name, chapterBatch, slideAssets, { summary: ollamaSummary, batch: batchIndex + 1, requireModel: preferLocalAI, onFallback: () => { preserveNarrationFallbackUsed = true; ollamaSummary.fallbackScenes += 1; } }, llmConfig)
-          : ollamaChapters(project.name, chapterBatch, project.styleId, generationMode, { summary: ollamaSummary, batch: batchIndex + 1, requireModel: preferLocalAI, onFallback: () => { ollamaSummary.fallbackScenes += 1; } }, llmConfig),
+          ? ollamaPreservedSlideNarrations(project.name, chapterBatch, slideAssets, { summary: ollamaSummary, batch: batchIndex + 1, requireModel: preferLocalAI, onFallback: () => { preserveNarrationFallbackUsed = true; ollamaSummary.fallbackScenes += 1; }, billing: { projectId, stage: 'storyboarding', taskId: job.id } }, llmConfig)
+          : ollamaChapters(project.name, chapterBatch, project.styleId, generationMode, { summary: ollamaSummary, batch: batchIndex + 1, requireModel: preferLocalAI, onFallback: () => { ollamaSummary.fallbackScenes += 1; }, billing: { projectId, stage: 'storyboarding', taskId: job.id } }, llmConfig),
         fallback: chapter => preservingSlides ? preserveFallback(chapter) : generationMode === 'html' ? htmlFallbackScene(chapter) : fallbackChapter(chapter),
         preferLocalAI,
         onFallback: () => { ollamaSummary.fallbackScenes += 1; },
@@ -1621,6 +1633,15 @@ async function runProject(projectId: string, startAt: ProjectStage, preferLocalA
     await openReviewGate(projectId, 'storyboard', '分镜生成完成，待人工审核');
     // pending 品牌只注入一次：成功落库后清除，重试时不会用旧选择覆盖用户后来切换的品牌。
     await consumePendingBrandKitId(projectId).catch(() => undefined);
+    // #373：分镜阶段成功落盘点捕获 manifest（旁路记录，失败不影响生成流程）。
+    await captureStageManifest({
+      projectId,
+      stage: 'storyboard',
+      sourceText,
+      projectRevision: (await db.project.findUnique({ where: { id: projectId }, select: { revision: true } }))?.revision,
+      params: buildManifestParams({ settings: { generationMode, stylePack, preferLocalAI }, project }),
+      artifact: { kind: 'storyboard-json', path: `projects/${projectId}/storyboardJson`, content: JSON.stringify(storyboard) },
+    });
   } catch (error) {
     const message = error instanceof Error ? error.message : '生成失败';
     await db.$transaction([db.project.update({ where: { id: projectId }, data: { status: 'failed' } }), db.job.update({ where: { id: job.id }, data: { status: 'failed', error: message, progress: JSON.stringify({ phase: 'failed', message }) } })]);
@@ -1795,6 +1816,7 @@ export async function regenerateScene(projectId: string, sceneId: string) {
       schema: regenerateOutputSchema({ htmlMode, sceneType: old.type, chooseType, narrationOnly: keepVisual }),
       maxOutputTokens: attempt === 0 ? 1536 : 2048,
       options: { think: false },
+      billing: { projectId, stage: 'storyboarding' },
     });
     logOllamaMetricLine({ kind: 'regenerate', model, metrics: usageToOllamaMetrics(result.usage), firstTokenMs: result.usage?.firstTokenMs, doneReason: result.finishReason, wallMs: result.latencyMs, sceneId: old.id, promptChars: [...prompt].length, sourceStrategy: sourceContext.strategy });
     try {
@@ -1838,5 +1860,15 @@ export async function regenerateScene(projectId: string, sceneId: string) {
   if (htmlMode && next.type !== 'media' && !keepManualVisual) next = withSceneHtml(next, chapter);
   next = preserveLockedSceneVisual(old, next);
   const updated = StoryboardSchema.parse({ ...storyboard, scenes: storyboard.scenes.map(scene => scene.id === old.id ? next : scene) });
-  return saveStoryboard(projectId, updated, project.revision);
+  const saved = await saveStoryboardWithRevision(projectId, updated, project.revision);
+  // #373：场景重生成成功落盘点捕获 manifest（旁路记录，失败不影响保存结果）。
+  await captureStageManifest({
+    projectId,
+    stage: 'scene-regenerate',
+    sourceText: project.sourceText,
+    projectRevision: saved.revision,
+    params: buildManifestParams({ settings: await readImportSettings(projectId), project }),
+    artifact: { kind: 'storyboard-json', path: `projects/${projectId}/scenes/${sceneId}`, content: JSON.stringify(saved.storyboard) },
+  });
+  return saved.storyboard;
 }

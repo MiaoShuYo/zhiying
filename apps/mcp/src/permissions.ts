@@ -73,6 +73,8 @@ const EXPORT_TOOLS = new Set([
   'zhiying_backup_list',
   // 导出类产物：模板信封同样是「拿走一份产物」，只读档不应产生副本
   'zhiying_productiontemplate_export',
+  // #373：manifest 导出信封同属「拿走一份产物」
+  'zhiying_manifest_export',
 ]);
 
 /**
@@ -104,6 +106,8 @@ export const EXECUTE_TOOLS = new Set([
   'zhiying_batch_submit',
   'zhiying_batch_cancel',
   'zhiying_batch_retry',
+  // #373：rerun 发起/推进生成任务链（Chief 档位口径：execute 档，不进 confirm 门；预算门在 #347 侧拦）
+  'zhiying_manifest_rerun',
 ]);
 
 export type ClassifiableTool = {

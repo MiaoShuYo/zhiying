@@ -4,7 +4,7 @@
 
 生成方式：`pnpm --filter @m2v/mcp tools:md`（表格由 `src/registry.ts` 生成，手工改表格会被覆盖）。
 
-**契约版本：<!-- BEGIN CONTRACT VERSION -->4.1.0<!-- END CONTRACT VERSION -->** —— 变更与迁移说明见 [CHANGELOG.md](CHANGELOG.md)，`tools/list` 同步返回 `contractVersion`，可机器校验的基线在 [contract-baseline.json](contract-baseline.json)。
+**契约版本：<!-- BEGIN CONTRACT VERSION -->4.2.0<!-- END CONTRACT VERSION -->** —— 变更与迁移说明见 [CHANGELOG.md](CHANGELOG.md)，`tools/list` 同步返回 `contractVersion`，可机器校验的基线在 [contract-baseline.json](contract-baseline.json)。
 
 ---
 
@@ -217,7 +217,7 @@ Headless 模式下 MCP 接入方式见仓库根 `HEADLESS.md`（由 #346 提供�
 ## 7. 工具映射表（全量，逐行）
 
 <!-- BEGIN GENERATED TABLE -->
-共 **119** 个工具，覆盖 **110** 条 API 路由。
+共 **126** 个工具，覆盖 **117** 条 API 路由。
 
 | 页面 / 功能 | API 路由 | MCP 工具 | 参数 | 敏感 |
 | --- | --- | --- | --- | --- |
@@ -329,6 +329,10 @@ Headless 模式下 MCP 接入方式见仓库根 `HEADLESS.md`（由 #346 提供�
 | DryRun 计划执行（#370） | `POST /api/plan/dryrun/execute` | `zhiying_dryrun_execute` | `plan` `confirm` `timeoutMs` | **是** |
 | 参数推荐（#341） | `POST /api/projects/{id}/param/recommend` | `zhiying_param_recommend` | `projectId` `contentType` `stage` `estimatedTokenIn` `estimatedTokenOut` `constraints` `overrides` `timeoutMs` | 否 |
 | 参数推荐（#341） | `POST /api/projects/{id}/param/validate` | `zhiying_param_validate` | `projectId` `model` `providerId` `params` `contentType` `estimatedTokenIn` `estimatedTokenOut` `timeoutMs` | 否 |
+| 项目编辑器 · 资源成本（#347） | `GET /api/projects/{id}/costs/summary` | `zhiying_cost_summary` | `id` `timeoutMs` | 否 |
+| 项目编辑器 · 资源成本（#347） | `GET /api/projects/{id}/costs/calls` | `zhiying_cost_calls` | `id` `page` `pageSize` `stage` `taskId` `timeoutMs` | 否 |
+| 项目编辑器 · 资源成本（#347） | `PUT /api/projects/{id}/budget` | `zhiying_budget_set` | `id` `limitUsd` `currency` `strategy` `confirm` `timeoutMs` | **是** |
+| 项目编辑器 · 资源成本（#347） | `POST /api/projects/{id}/budget/confirm` | `zhiying_budget_confirm` | `id` `note` `confirm` `timeoutMs` | **是** |
 | 质量基准库（#372） | `GET /api/bench/datasets` | `zhiying_bench_datasets` | `timeoutMs` | 否 |
 | 质量基准库（#372） | `GET /api/bench/datasets/{id}` | `zhiying_bench_dataset_get` | `datasetVersion` `timeoutMs` | 否 |
 | 质量基准库（#372） | `GET /api/bench/runs/{id}` | `zhiying_bench_run_status` | `runId` `timeoutMs` | 否 |
@@ -340,6 +344,9 @@ Headless 模式下 MCP 接入方式见仓库根 `HEADLESS.md`（由 #346 提供�
 | 质量基准库（#372） | `POST /api/bench/ratings` | `zhiying_bench_rate` | `runId` `sampleId` `ratingId` `evaluatorKind` `evaluatorId` `evaluatorVersion` `promptHash` `scores` `note` `timeoutMs` | 否 |
 | 质量基准库（#372） | `GET /api/bench/gates` | `zhiying_bench_gates_get` | `version` `timeoutMs` | 否 |
 | 质量基准库（#372） | `PUT /api/bench/gates` | `zhiying_bench_gates` | `version` `thresholds` `timeoutMs` | 否 |
+| 项目编辑器 · 生成记录（#373） | `GET /api/projects/{id}/manifests/{mid}` | `zhiying_manifest_get` | `id` `manifestId` `page` `pageSize` `timeoutMs` | 否 |
+| 项目编辑器 · 生成记录（#373） | `GET /api/projects/{id}/manifests/{mid}/export` | `zhiying_manifest_export` | `id` `manifestId` `timeoutMs` | 否 |
+| 项目编辑器 · 生成记录（#373） | `POST /api/projects/{id}/manifests/{mid}/rerun` | `zhiying_manifest_rerun` | `id` `manifestId` `dryRun` `timeoutMs` | 否 |
 
 > 敏感列含义：**是** = 破坏性操作，需两步确认（先取 `confirmationToken` 再回传，见 §4）；**条件** = 仅在特定参数下需要确认（见工具描述）；否 = 普通操作。
 > 路由列标注 **URL，不拉流** 的工具只返回下载地址、不请求资源体；**JSON + URL** 表示先走 JSON 探测（保留 404/409/过期语义）再附上下载地址。

@@ -11,6 +11,30 @@
 
 ---
 
+## 4.3.0 — V1.9.5 #345 质量审核与局部修复工具（新增，向后兼容）
+
+- **新增**：`zhiying_quality_audit`（GET /api/projects/{id}/quality/audit）——七类检查（字幕/读音/音画同步/素材缺失/黑屏/音频/内容匹配）归一为 QualityFinding（位置/类型/证据/修复建议）；checker 不可用一律 `unknown` 并写 `checkerVersions`（LLM 失败、#371 音素级未就绪、渲染帧证据未接入），未检出 ≠ 已检测。
+- **新增**：`zhiying_quality_fix`（POST /api/projects/{id}/quality/fix）——`sensitive: true` → **delete 档**（confirm 门 + 两步确认，#455 机器不变量）；定向修复 + 修复前磁盘快照 + 复审新增 error **真回滚** + `maxRetries`（1-5，默认 2），结果 fixed/manual_needed/failed/unknown/skipped 如实报告。
+- **档位**：audit 走 GET → read；fix 按 sensitive 归 delete，不做 capability 覆盖。
+- **兼容**：纯新增工具与可选入参，旧客户端零迁移。
+
+## 4.2.0 — V1.9.5 #347 资源成本管理工具（新增，向后兼容）
+
+- **新增**：`zhiying_cost_summary`（GET /api/projects/{id}/costs/summary）——预算与三态花费汇总（actual/estimated/unknownCalls 分列，unknown 严格 null 不折 0）、按阶段明细、总量 calls/ok/failed/retried、confirm 续行窗口截止。
+- **新增**：`zhiying_cost_calls`（GET /api/projects/{id}/costs/calls）——明细分页（page/pageSize≤200、stage/taskId 筛选，非法返回 400 `invalid_page`），行含 costBasis/costAmount（unknown 为 null）/costNote 计价依据，响应不含任何凭证。
+- **新增**：`zhiying_budget_set`（PUT /api/projects/{id}/budget）——设置/清除预算与 stop/confirm 策略（400 `invalid_budget` 校验），重设预算使既有续行窗口立即失效并落 `BudgetEvent(kind=set)` 审计。
+- **新增**：`zhiying_budget_confirm`（POST /api/projects/{id}/budget/confirm）——开启 10 分钟续行窗口（validUntil=now+10min，持久化重启有效、过期或重设即失效、授权绑定项目）；stop 策略 409 `budget_strategy_stop`、未设预算 400 `budget_not_configured`。
+- **档位**：两读工具为 GET → read 档（readonly 令牌可调）；两预算写工具 `sensitive: true` → 按 #455 机器不变量归 delete 档（destructive 令牌 + 两步确认影响面预览），不做 capability 覆盖、不动 `permissions.ts`（Chief 裁决，台账 `9173762`）。
+- **兼容**：纯新增工具与可选入参，旧客户端零迁移。
+
+## 4.2.0 — V1.9.5 #373 生成过程可复现记录工具（新增，向后兼容）
+
+- **新增**：`zhiying_manifest_get`（GET /api/projects/{id}/manifests/{mid}）——带 manifestId 返回十项字段全量（缺失一律显式 `unknown`）；省略则返回该项目分页列表（pageSize 上限 100）。
+- **新增**：`zhiying_manifest_export`（GET /api/projects/{id}/manifests/{mid}/export）——JSON 信封导出，按键名深度脱敏 + 字符串 300 字截断，不含密钥与完整敏感提示词。
+- **新增**：`zhiying_manifest_rerun`（POST /api/projects/{id}/manifests/{mid}/rerun）——先回差异清单（模型/提示词/参数/来源）；`dryRun` 省略或 true 只出差异零副作用，显式 `dryRun:false` 才执行；执行前原成片快照到新路径，失败不覆盖原成片。
+- **档位**：get=read（GET 默认）；export 入 `EXPORT_TOOLS`（导出档）；rerun 入 `EXECUTE_TOOLS`（execute 档，不进 confirm 门——与 auto_start 同构，预算门在 #347 侧 402/409 拦；Chief 档位口径，台账 36a9af9）。
+- **兼容**：纯新增工具与可选入参，旧客户端零迁移。
+
 ## 4.1.0 — V1.9.5 #341 参数推荐与执行前校验工具（新增，向后兼容）
 
 - **新增**：`zhiying_param_recommend`（POST /api/projects/{id}/param/recommend）——内容类型+预算+约束 → 可解释方案：有序候选、rationale、落选理由四类码（`capability_mismatch`/`budget_exceeded`/`provider_excluded`/`out-ranked`）、首选不可用的降级记录、用户 override 的 from→to 明细（不静默替换）。

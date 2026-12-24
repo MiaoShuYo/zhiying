@@ -1,6 +1,6 @@
 {
   "schema": "zhiying.mcp.contract/1",
-  "contractVersion": "4.1.0",
+  "contractVersion": "4.2.0",
   "generatedBy": "apps/mcp/scripts/generate-contract-baseline.ts",
   "note": "破坏性变更必须先升 CONTRACT_VERSION 并在 CHANGELOG.md 写迁移说明，再重新生成本文件。",
   "tools": [
@@ -1104,6 +1104,70 @@
       ]
     },
     {
+      "name": "zhiying_budget_confirm",
+      "route": "POST /api/projects/{id}/budget/confirm",
+      "capability": "delete",
+      "sensitive": true,
+      "properties": {
+        "id": {
+          "type": "string",
+          "required": true
+        },
+        "note": {
+          "type": "string",
+          "required": false
+        },
+        "confirm": {
+          "required": false
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": [
+        "id"
+      ]
+    },
+    {
+      "name": "zhiying_budget_set",
+      "route": "PUT /api/projects/{id}/budget",
+      "capability": "delete",
+      "sensitive": true,
+      "properties": {
+        "id": {
+          "type": "string",
+          "required": true
+        },
+        "limitUsd": {
+          "type": "number",
+          "required": false
+        },
+        "currency": {
+          "type": "string",
+          "required": false
+        },
+        "strategy": {
+          "type": "string",
+          "enum": [
+            "stop",
+            "confirm"
+          ],
+          "required": false
+        },
+        "confirm": {
+          "required": false
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": [
+        "id"
+      ]
+    },
+    {
       "name": "zhiying_chapter_retry",
       "route": "POST /api/projects/{id}/chapters/{index}/retry",
       "capability": "execute",
@@ -1144,6 +1208,60 @@
       },
       "required": [
         "q"
+      ]
+    },
+    {
+      "name": "zhiying_cost_calls",
+      "route": "GET /api/projects/{id}/costs/calls",
+      "capability": "read",
+      "sensitive": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "required": true
+        },
+        "page": {
+          "type": "integer",
+          "required": false
+        },
+        "pageSize": {
+          "type": "integer",
+          "required": false
+        },
+        "stage": {
+          "type": "string",
+          "required": false
+        },
+        "taskId": {
+          "type": "string",
+          "required": false
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": [
+        "id"
+      ]
+    },
+    {
+      "name": "zhiying_cost_summary",
+      "route": "GET /api/projects/{id}/costs/summary",
+      "capability": "read",
+      "sensitive": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "required": true
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": [
+        "id"
       ]
     },
     {
@@ -1618,6 +1736,89 @@
       },
       "required": [
         "id"
+      ]
+    },
+    {
+      "name": "zhiying_manifest_export",
+      "route": "GET /api/projects/{id}/manifests/{mid}/export",
+      "capability": "export",
+      "sensitive": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "required": true
+        },
+        "manifestId": {
+          "type": "string",
+          "required": true
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": [
+        "id",
+        "manifestId"
+      ]
+    },
+    {
+      "name": "zhiying_manifest_get",
+      "route": "GET /api/projects/{id}/manifests/{mid}",
+      "capability": "read",
+      "sensitive": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "required": true
+        },
+        "manifestId": {
+          "type": "string",
+          "required": false
+        },
+        "page": {
+          "type": "integer",
+          "required": false
+        },
+        "pageSize": {
+          "type": "integer",
+          "required": false
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": [
+        "id"
+      ]
+    },
+    {
+      "name": "zhiying_manifest_rerun",
+      "route": "POST /api/projects/{id}/manifests/{mid}/rerun",
+      "capability": "execute",
+      "sensitive": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "required": true
+        },
+        "manifestId": {
+          "type": "string",
+          "required": true
+        },
+        "dryRun": {
+          "type": "boolean",
+          "required": false
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": [
+        "id",
+        "manifestId"
       ]
     },
     {

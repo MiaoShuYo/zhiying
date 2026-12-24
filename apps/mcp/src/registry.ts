@@ -227,7 +227,7 @@ function idImpact(summary: string, label: string): (args: UnknownRecord) => Impa
  * Bump MINOR for compatible additions, MAJOR for anything a client could notice
  * breaking — see CHANGELOG.md for the rules and the history.
  */
-export const CONTRACT_VERSION = '4.1.0';
+export const CONTRACT_VERSION = '4.3.0';
 
 const PROJECTS = '/api/projects';
 
@@ -1544,6 +1544,90 @@ const RAW_TOOLS: ToolDef[] = [
     }),
   },
 
+  // ----- #347 资源成本管理：账本读取（read 档）+ 预算写操作（sensitive → delete 档） -----
+  {
+    name: 'zhiying_cost_summary',
+    page: '项目编辑器 · 资源成本（#347）',
+    route: 'GET /api/projects/{id}/costs/summary',
+    description: '项目费用汇总：预算（limitUsd/strategy/三态花费/剩余/使用率/confirm 续行窗口截止）、按阶段明细（actual/estimated/unknownCalls 分列，unknown 严格 null 不折 0）、总量（calls/ok/failed/retried）。只读，不发起任何模型调用',
+    inputSchema: obj({ id: projectId() }, ['id']),
+    build: args => ({ method: 'GET', path: `${PROJECTS}/${encodeURIComponent(String(args.id))}/costs/summary` }),
+  },
+  {
+    name: 'zhiying_cost_calls',
+    page: '项目编辑器 · 资源成本（#347）',
+    route: 'GET /api/projects/{id}/costs/calls',
+    description: '费用明细分页：page/pageSize（1..200，非法返回 400 invalid_page）、stage/taskId 筛选；返回 items/page/pageSize/total。每行含 costBasis 三态、costAmount（unknown 为 null）、costNote 计价依据，响应不含任何凭证。只读',
+    inputSchema: obj({
+      id: projectId(),
+      page: int('页码（≥1，默认 1）', { minimum: 1 }),
+      pageSize: int('每页条数（1..200，默认 50）', { minimum: 1, maximum: 200 }),
+      stage: str('按阶段筛选（extracting/analyzing/storyboarding/voice/render…）'),
+      taskId: str('按 Job.id 筛选'),
+    }, ['id']),
+    build: args => {
+      const query = new URLSearchParams();
+      if (args.page !== undefined) query.set('page', String(args.page));
+      if (args.pageSize !== undefined) query.set('pageSize', String(args.pageSize));
+      if (typeof args.stage === 'string' && args.stage) query.set('stage', args.stage);
+      if (typeof args.taskId === 'string' && args.taskId) query.set('taskId', args.taskId);
+      const suffix = query.toString();
+      return { method: 'GET', path: `${PROJECTS}/${encodeURIComponent(String(args.id))}/costs/calls${suffix ? `?${suffix}` : ''}` };
+    },
+  },
+  {
+    name: 'zhiying_budget_set',
+    page: '项目编辑器 · 资源成本（#347）',
+    route: 'PUT /api/projects/{id}/budget',
+    description: '设置/清除项目预算：limitUsd=null 清除；strategy=stop（超限新调用 402 budget_exceeded 拦截）或 confirm（超限 409，需先 confirm 开 10 分钟续行窗口）。重设预算使既有续行窗口立即失效并落 BudgetEvent(kind=set) 审计。改变后续所有调用的放行边界，按破坏性操作处理',
+    inputSchema: obj({
+      id: projectId(),
+      // limitUsd 不进 required：校验器把 null 视为「缺必填」，而 null正是清除预算的合法入参；
+      // 省略时由服务端 400 invalid_budget 兜底，传 null 直接放行到 PUT。
+      limitUsd: { type: 'number', minimum: 0, description: '预算限额（≥0）；传 null 清除预算（服务端语义，校验器对 null 跳过子校验）' },
+      currency: str('币种代码（三位大写字母，默认 USD）', { minLength: 3, maxLength: 3 }),
+      strategy: str('超限策略：stop（默认，直接 402）/ confirm（可确认续行）', { enum: ['stop', 'confirm'] }),
+      confirm: CONFIRM,
+    }, ['id']),
+    sensitive: true,
+    preview: args => ({
+      summary: args.limitUsd === null
+        ? '将清除该项目的预算：之后的调用不再受预算拦截'
+        : `将把项目预算设为 ${String(args.limitUsd)}（策略 ${typeof args.strategy === 'string' ? args.strategy : 'stop'}），重设会使既有续行窗口立即失效`,
+      affected: [`项目 ${String(args.id)}`],
+    }),
+    build: args => ({
+      method: 'PUT',
+      path: `${PROJECTS}/${encodeURIComponent(String(args.id))}/budget`,
+      json: {
+        limitUsd: args.limitUsd as number | null,
+        ...(typeof args.currency === 'string' && args.currency ? { currency: args.currency } : {}),
+        ...(typeof args.strategy === 'string' && args.strategy ? { strategy: args.strategy } : {}),
+      },
+    }),
+  },
+  {
+    name: 'zhiying_budget_confirm',
+    page: '项目编辑器 · 资源成本（#347）',
+    route: 'POST /api/projects/{id}/budget/confirm',
+    description: '超限确认：为 confirm 策略项目开启 10 分钟续行窗口（validUntil=now+10min，持久化重启有效；过期或预算重设即失效，授权绑定项目不跨项目）。stop 策略返回 409 budget_strategy_stop、未设预算返回 400 budget_not_configured。改变后续放行边界，按破坏性操作处理',
+    inputSchema: obj({
+      id: projectId(),
+      note: str('备注（可选，≤200 字，仅存动作摘要不存项目正文）', { maxLength: 200 }),
+      confirm: CONFIRM,
+    }, ['id']),
+    sensitive: true,
+    preview: () => ({
+      summary: '将开启 10 分钟预算续行窗口：窗口内超限调用放行，过期或预算重设即恢复拦截',
+      affected: [],
+    }),
+    build: args => ({
+      method: 'POST',
+      path: `${PROJECTS}/${encodeURIComponent(String(args.id))}/budget/confirm`,
+      json: typeof args.note === 'string' && args.note ? { note: args.note } : {},
+    }),
+  },
+
   // ----- #372 知识生成质量基准库（P3）：按 #455 给档，不设 delete 档工具 -----
   {
     name: 'zhiying_bench_datasets',
@@ -1761,6 +1845,107 @@ const RAW_TOOLS: ToolDef[] = [
     }, ['version', 'thresholds']),
     build: args => ({ method: 'PUT', path: '/api/bench/gates', json: { version: args.version, thresholds: args.thresholds } }),
   },
+
+  // ----- #373 生成过程可复现记录（manifest） -----
+  {
+    name: 'zhiying_manifest_get',
+    page: '项目编辑器 · 生成记录（#373）',
+    route: 'GET /api/projects/{id}/manifests/{mid}',
+    description: '读取生成过程可复现记录：带 manifestId 返回十项字段全量（来源指纹/revision/模型版本/提示词模板版本/参数/种子/工具摘要/产物指纹/软件版本/依赖配置，缺失一律显式 unknown）；省略 manifestId 返回该项目分页列表（items/page/pageSize/total，createdAt 倒序，pageSize 上限 100）',
+    inputSchema: obj({
+      id: projectId(),
+      manifestId: str('manifest ID；省略则返回该项目的分页列表'),
+      page: int('列表页码（≥1，省略 1）', { minimum: 1 }),
+      pageSize: int('每页条数（1-100，省略 20）', { minimum: 1, maximum: 100 }),
+    }, ['id']),
+    build: args => (typeof args.manifestId === 'string' && args.manifestId
+      ? { method: 'GET', path: `${PROJECTS}/${encodeURIComponent(String(args.id))}/manifests/${encodeURIComponent(args.manifestId)}` }
+      : {
+          method: 'GET',
+          path: `${PROJECTS}/${encodeURIComponent(String(args.id))}/manifests`,
+          query: {
+            ...(args.page !== undefined ? { page: args.page } : {}),
+            ...(args.pageSize !== undefined ? { pageSize: args.pageSize } : {}),
+          },
+        }),
+  },
+  {
+    name: 'zhiying_manifest_export',
+    page: '项目编辑器 · 生成记录（#373）',
+    route: 'GET /api/projects/{id}/manifests/{mid}/export',
+    description: '导出单条 manifest 为 JSON 信封（format/formatVersion/exportedAt/manifest）：按键名深度脱敏（密钥类整值替换）+ 字符串 300 字截断，不含密钥与完整敏感提示词；带 attachment 下载头',
+    inputSchema: obj({
+      id: projectId(),
+      manifestId: str('要导出的 manifest ID', { minLength: 1 }),
+    }, ['id', 'manifestId']),
+    build: args => ({
+      method: 'GET',
+      path: `${PROJECTS}/${encodeURIComponent(String(args.id))}/manifests/${encodeURIComponent(String(args.manifestId))}/export`,
+    }),
+  },
+  {
+    name: 'zhiying_manifest_rerun',
+    page: '项目编辑器 · 生成记录（#373）',
+    route: 'POST /api/projects/{id}/manifests/{mid}/rerun',
+    description: '按 manifest 发起重跑，先回差异清单（模型/提示词/参数/来源四类逐项对照）。dryRun 省略或 true 只出差异、零副作用；显式 dryRun:false 才执行——执行前原成片先快照到新路径，失败不覆盖原成片（extract/storyboard 返 202+rerun.jobId，场景级同步返回结果）',
+    inputSchema: obj({
+      id: projectId(),
+      manifestId: str('要重跑的 manifest ID', { minLength: 1 }),
+      dryRun: bool('true（省略即 true）只出差异；显式 false 才真正发起重跑'),
+    }, ['id', 'manifestId']),
+    build: args => ({
+      method: 'POST',
+      path: `${PROJECTS}/${encodeURIComponent(String(args.id))}/manifests/${encodeURIComponent(String(args.manifestId))}/rerun`,
+      json: { dryRun: args.dryRun !== false },
+    }),
+  },
+
+  // ----- #345 统一质量审核与局部修复 -----
+  {
+    name: 'zhiying_quality_audit',
+    page: '质量审核（#345）',
+    route: 'GET /api/projects/{id}/quality/audit',
+    description:
+      '统一质量审核（只读）：字幕/读音/音画同步/素材缺失/黑屏/音频/内容匹配七类检查归一为 QualityFinding（位置/类型/证据/修复建议）。'
+      + 'checker 不可用一律标 unknown 并写入 checkerVersions（LLM 失败、#371 音素级未就绪、渲染帧证据未接入），未检出 ≠ 已检测；不写任何业务数据',
+    inputSchema: obj({
+      projectId: projectId(),
+      phase: str('审核阶段：preflight（默认，静态+实测）或 post-render（渲染后）', { enum: ['preflight', 'post-render'] }),
+    }, ['projectId']),
+    build: args => ({
+      method: 'GET',
+      path: `/api/projects/${encodeURIComponent(String(args.projectId))}/quality/audit`,
+      ...(args.phase ? { query: { phase: args.phase } } : {}),
+    }),
+  },
+  {
+    name: 'zhiying_quality_fix',
+    page: '质量审核（#345）',
+    route: 'POST /api/projects/{id}/quality/fix',
+    description:
+      '授权后执行局部修复：按 findingKeys 定向修复（只动命中场景/语音），修复前磁盘快照，复审出现任何新增 error 即真回滚到快照，重试至 maxRetries（默认 2，上限 5），'
+      + '结果如实报告（fixed/manual_needed/failed/unknown/skipped）。需操作者确认（两步确认门）',
+    inputSchema: obj({
+      projectId: projectId(),
+      findingKeys: arr('要修复的 finding key 列表（来自 audit 报告，须全部命中基线）', str('finding key', { minLength: 1 })),
+      maxRetries: int('最大重试次数（1-5，默认 2）', { minimum: 1, maximum: 5 }),
+      phase: str('与 audit 一致的阶段（默认 preflight）', { enum: ['preflight', 'post-render'] }),
+    }, ['projectId', 'findingKeys']),
+    sensitive: true,
+    preview: args => ({
+      summary: `将对 ${Array.isArray(args.findingKeys) ? args.findingKeys.length : 0} 条质量 finding 执行定向修复；修复前自动落盘快照，复审新增 error 即回滚`,
+      affected: ['命中场景的分镜/语音（仅定向改动）', '修复前后各一次全量复审'],
+    }),
+    build: args => ({
+      method: 'POST',
+      path: `/api/projects/${encodeURIComponent(String(args.projectId))}/quality/fix`,
+      json: {
+        findingKeys: args.findingKeys,
+        ...(args.maxRetries !== undefined ? { maxRetries: args.maxRetries } : {}),
+        ...(args.phase !== undefined ? { phase: args.phase } : {}),
+      },
+    }),
+  },
 ];
 
 // ---------------------------------------------------------------------------
@@ -1784,6 +1969,8 @@ export const LONG_RUNNING_TOOLS: readonly string[] = [
   'zhiying_qc_report',
   'zhiying_backup_import',
   'zhiying_backup_restore',
+  // #373：场景级 rerun 同步等待本地 LLM 重生成（storyboard/extract 分支是 202 快速返回）
+  'zhiying_manifest_rerun',
 ];
 
 export const TOOLS: ToolDef[] = RAW_TOOLS.map(tool => ({
