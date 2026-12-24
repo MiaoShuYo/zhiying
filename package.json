@@ -43,6 +43,12 @@
     "test:v192": "tsx --tsconfig apps/web/tsconfig.json --test apps/web/test/stage-notifications.test.ts apps/web/test/voice-pronunciation.test.ts && tsx --tsconfig apps/web/tsconfig.json --test apps/web/test/pipeline-p0.test.ts apps/web/test/pipeline-p1.test.ts",
     "test:v195": "tsx --tsconfig apps/web/tsconfig.json --test apps/web/test/cost-budget.test.ts && tsx --tsconfig apps/web/test/tsconfig.json --test apps/web/test/cost-budget-render.tsx && tsx --tsconfig apps/web/tsconfig.json --test apps/web/test/manifest-store.test.ts",
     "test:v341": "tsx --tsconfig apps/web/tsconfig.json --test apps/web/test/param-planner.test.ts",
+    "bench:run": "tsx --tsconfig apps/web/tsconfig.json apps/web/scripts/bench/cli.ts run",
+    "bench:report": "tsx --tsconfig apps/web/tsconfig.json apps/web/scripts/bench/cli.ts report",
+    "bench:compare": "tsx --tsconfig apps/web/tsconfig.json apps/web/scripts/bench/cli.ts compare",
+    "bench:runs": "tsx --tsconfig apps/web/tsconfig.json apps/web/scripts/bench/cli.ts runs",
+    "bench:datasets": "tsx --tsconfig apps/web/tsconfig.json apps/web/scripts/bench/cli.ts datasets",
+    "test:v372:p3": "tsx --tsconfig apps/web/tsconfig.json --test apps/web/test/bench-p3-api.test.ts",
     "build:desktop": "node scripts/build-desktop.mjs",
     "build:installer": "node scripts/build-installer.mjs",
     "generate:model-manifest": "node scripts/generate-model-manifest.mjs"

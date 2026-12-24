@@ -4,7 +4,7 @@
  * 存储：可选落盘到 <storageDir>/runs/<runId>/{manifest.json,results.jsonl,report.json,report.md}（原子写）。
  */
 import { cpus, hostname, release, totalmem, version as nodeVersion } from 'node:os';
-import { mkdir, rename, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type {
   BenchCategory,
@@ -135,6 +135,12 @@ export type RunOptions = {
   /** P2：本次运行的人工/模型评分记录与仲裁（用于报告的人工复核汇总与人工复核门）。 */
   ratings?: BenchRating[];
   arbitrations?: BenchArbitration[];
+  /** P3：取消信号；触发后停止后续样本，已完成结果保留，运行标 cancelled（不参与通过）。 */
+  signal?: AbortSignal;
+  /** P3：续跑（崩溃/取消后重启）；同配置同数据集下跳过 results.jsonl 中已完成（ok/calibration）的样本，不重复计样本。 */
+  resume?: boolean;
+  /** P3：每完成一个样本回调（进度展示用，不改变结果）。 */
+  onSample?: (completed: number, total: number, sampleId: string) => void;
 };
 
 export type RunArtifacts = { manifest: RunManifest; results: SampleResult[]; report: RunReport };
@@ -199,7 +205,7 @@ function evaluateCalibration(sample: BenchSample): SampleResult {
 
 type GenerationOutcome = { result: SampleResult; seedSupported?: boolean };
 
-async function evaluateGeneration(sample: BenchSample, config: BenchConfig, generate: BenchGenerator | undefined, promptTemplate: string): Promise<GenerationOutcome> {
+async function evaluateGeneration(sample: BenchSample, config: BenchConfig, generate: BenchGenerator | undefined, promptTemplate: string, signal?: AbortSignal): Promise<GenerationOutcome> {
   const base: SampleResult = {
     sampleId: sample.sampleId,
     category: sample.category,
@@ -218,7 +224,7 @@ async function evaluateGeneration(sample: BenchSample, config: BenchConfig, gene
   }
   let result: GeneratorResult;
   try {
-    result = await generate({ sample, prompt: renderPrompt(promptTemplate, sample.input), config });
+    result = await generate({ sample, prompt: renderPrompt(promptTemplate, sample.input), config, ...(signal ? { signal } : {}) });
   } catch (error) {
     return { result: { ...base, status: 'error', unknowns: ['output', 'latency', 'tokens'], error: error instanceof Error ? error.message : String(error) } };
   }
@@ -326,6 +332,11 @@ export function evaluateGate(report: RunReport, thresholds: GateThresholds, gate
         inconclusive.push({ metric: 'humanReviewDisputes', reason: `未仲裁评分分歧样本（pending_review）：${rv.disputedSamples.join(', ')}` });
       }
     }
+  }
+
+  // P3：取消的运行只保留部分结果，永不参与通过（即使已有指标全部过线也至少 inconclusive）。
+  if (report.status === 'cancelled') {
+    inconclusive.push({ metric: 'runStatus', reason: '运行已取消，结果不完整（仅保留已完成样本），不参与通过判定' });
   }
 
   const verdict: GateResult['verdict'] = failures.length > 0 ? 'fail' : inconclusive.length > 0 ? 'inconclusive' : 'pass';
@@ -513,23 +524,69 @@ export async function runBenchmark(options: RunOptions): Promise<RunArtifacts> {
   const cfgHash = configHash(options.config);
   const runId = options.runId ?? `run-${startedAt.replace(/[-:.TZ]/g, '').slice(0, 14)}-${cfgHash.slice('sha256:'.length, 'sha256:'.length + 8)}`;
   const promptTemplate = options.config.promptTemplate;
+  const dir = options.storageDir ? join(options.storageDir, 'runs', runId) : null;
+  const datasetFingerprint = datasetHash(options.dataset);
 
+  // P3 续跑：同配置同数据集才允许复用已完成样本；配置/数据集不一致直接拒绝（不混算）。
+  const resuming = Boolean(options.resume && dir);
+  let priorManifest: RunManifest | null = null;
+  const prior = new Map<string, SampleResult>();
+  if (resuming && dir) {
+    const readJsonSafe = async <T>(path: string): Promise<T | null> => {
+      try { return JSON.parse(await readFile(path, 'utf8')) as T; } catch { return null; }
+    };
+    priorManifest = await readJsonSafe<RunManifest>(join(dir, 'manifest.json'));
+    if (priorManifest) {
+      if (priorManifest.configHash !== cfgHash) throw new Error('resume_config_mismatch: 续跑配置与已有运行不一致，必须新起 run');
+      if (priorManifest.datasetHash !== datasetFingerprint) throw new Error('resume_dataset_mismatch: 续跑数据集与已有运行不一致，必须新起 run');
+      let lines = '';
+      try { lines = await readFile(join(dir, 'results.jsonl'), 'utf8'); } catch { lines = ''; }
+      const parsed: SampleResult[] = [];
+      for (const line of lines.split(/\r?\n/)) {
+        if (!line.trim()) continue;
+        try { parsed.push(JSON.parse(line) as SampleResult); } catch { /* 损坏行忽略，对应样本重跑 */ }
+      }
+      for (const r of parsed) {
+        if (r && typeof r.sampleId === 'string' && (r.status === 'ok' || r.status === 'calibration')) prior.set(r.sampleId, r);
+      }
+    }
+  }
+  const total = options.dataset.samples.length;
   const results: SampleResult[] = [];
   const seedFlags: boolean[] = [];
+  let cancelled = false;
+  let completed = 0;
   for (const sample of options.dataset.samples) {
-    if (sample.category === 'error-induction' && sample.knownError) {
-      results.push(evaluateCalibration(sample));
+    if (prior.has(sample.sampleId)) {
+      results.push(prior.get(sample.sampleId)!);
+      completed += 1;
+      options.onSample?.(completed, total, sample.sampleId);
       continue;
     }
-    const outcome = await evaluateGeneration(sample, options.config, options.generate, promptTemplate);
+    if (options.signal?.aborted) { cancelled = true; break; }
+    if (sample.category === 'error-induction' && sample.knownError) {
+      results.push(evaluateCalibration(sample));
+      completed += 1;
+      options.onSample?.(completed, total, sample.sampleId);
+      continue;
+    }
+    const outcome = await evaluateGeneration(sample, options.config, options.generate, promptTemplate, options.signal);
+    // 取消发生在生成途中：丢弃这一条未完成样本，停掉后续；已完成的结果保留。
+    if (options.signal?.aborted) { cancelled = true; break; }
     if (typeof outcome.seedSupported === 'boolean') seedFlags.push(outcome.seedSupported);
     results.push(outcome.result);
+    completed += 1;
+    options.onSample?.(completed, total, sample.sampleId);
   }
 
   const generation = results.filter(r => r.kind === 'generation');
   const failedGeneration = generation.filter(r => r.status !== 'ok');
-  const status: RunManifest['status'] = generation.length === 0 ? 'completed' : failedGeneration.length === 0 ? 'completed' : failedGeneration.length === generation.length ? 'failed' : 'partial';
-  const seedSupported: boolean | 'unknown' = seedFlags.length === 0 ? 'unknown' : seedFlags.every(Boolean);
+  const status: RunManifest['status'] = cancelled
+    ? 'cancelled'
+    : generation.length === 0 ? 'completed' : failedGeneration.length === 0 ? 'completed' : failedGeneration.length === generation.length ? 'failed' : 'partial';
+  const seedSupported: boolean | 'unknown' = seedFlags.length === 0
+    ? (priorManifest && (priorManifest.seedSupported === true || priorManifest.seedSupported === false) ? priorManifest.seedSupported : 'unknown')
+    : seedFlags.every(Boolean);
 
   const endedAt = now().toISOString();
   const manifest = buildManifest(options, runId, startedAt, status, endedAt, seedSupported);

@@ -125,6 +125,6 @@ export type GeneratorResult = {
   errorMessage?: string;
 };
 
-export type BenchGenerateInput = { sample: BenchSample; prompt: string; config: BenchConfig };
+export type BenchGenerateInput = { sample: BenchSample; prompt: string; config: BenchConfig; signal?: AbortSignal };
 
 export type BenchGenerator = (input: BenchGenerateInput) => Promise<GeneratorResult>;

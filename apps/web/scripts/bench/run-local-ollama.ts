@@ -6,8 +6,8 @@
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
-  compareRuns, comparisonToMarkdown, freshDatasetV1, runBenchmark, writeComparison,
-  type BenchConfig, type BenchGenerateInput, type BenchGenerator, type GeneratorResult, type RunArtifacts,
+  compareRuns, comparisonToMarkdown, freshDatasetV1, makeOllamaGenerator, runBenchmark, writeComparison,
+  type BenchConfig, type RunArtifacts,
 } from '../../src/lib/bench/index';
 
 const OLLAMA = (process.env.OLLAMA_BASE_URL ?? 'http://127.0.0.1:11434').replace(/\/+$/, '');
@@ -58,43 +58,6 @@ async function main(): Promise<void> {
     try { await fetch(`${OLLAMA}/api/generate`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ model, keep_alive: 0 }), signal: AbortSignal.timeout(30000) }); } catch { /* unload best-effort */ }
   }
 
-  function makeOllamaGenerator(): BenchGenerator {
-    return async ({ prompt, config }: BenchGenerateInput): Promise<GeneratorResult> => {
-      const model = config.model;
-      const started = Date.now();
-      let response: Response;
-      try {
-        response = await fetch(`${OLLAMA}/api/chat`, {
-          method: 'POST', headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({
-            model, stream: false, think: false,
-            messages: [{ role: 'user', content: prompt }],
-            options: { temperature: config.params.temperature, top_p: config.params.topP, num_ctx: config.params.numCtx, num_predict: config.params.maxTokens, seed: config.params.seed },
-            keep_alive: '10m',
-          }),
-          signal: AbortSignal.timeout(config.params.timeoutMs ?? 120000),
-        });
-      } catch (error) {
-        const name = error instanceof Error ? error.name : '';
-        return { error: name === 'TimeoutError' || name === 'AbortError' ? 'timeout' : 'unavailable', errorMessage: error instanceof Error ? error.message : String(error) };
-      }
-      if (!response.ok) return { error: 'error', errorMessage: `Ollama HTTP ${response.status}` };
-      const data = (await response.json()) as { message?: { content?: string }; prompt_eval_count?: number; eval_count?: number; total_duration?: number; load_duration?: number };
-      const ns = (value: unknown): number | null => (typeof value === 'number' && Number.isFinite(value) ? value : null);
-      const loadNs = ns(data.load_duration); const totalNs = ns(data.total_duration);
-      const loadMs = loadNs === null ? null : Math.round(loadNs / 1e6);
-      const latencyMs = totalNs === null ? (Date.now() - started) : Math.max(0, Math.round((totalNs - (loadNs ?? 0)) / 1e6));
-      const promptTokens = typeof data.prompt_eval_count === 'number' ? data.prompt_eval_count : null;
-      const evalTokens = typeof data.eval_count === 'number' ? data.eval_count : null;
-      return {
-        text: typeof data.message?.content === 'string' ? data.message.content : '',
-        latencyMs, loadMs,
-        usage: { promptTokens, evalTokens, totalTokens: promptTokens !== null && evalTokens !== null ? promptTokens + evalTokens : null },
-        seedSupported: true,
-      };
-    };
-  }
-
   const cfgA: BenchConfig = {
     configId: 'ollama-qwen3-4b-instruct', configType: 'model', label: 'Ollama qwen3:4b-instruct-2507-q4_K_M + 提示词 v1',
     provider: 'ollama-local', providerVersion: ollamaVersion, model: MODEL_A, modelVersion: '2507-q4_K_M', modelDigest: 'unknown', quantization: 'q4_K_M',
@@ -107,7 +70,7 @@ async function main(): Promise<void> {
   };
 
   const dataset = DATASET;
-  const generate = makeOllamaGenerator();
+  const generate = makeOllamaGenerator({ baseUrl: OLLAMA });
 
   await unload(cfgA.model);
   // 人工复核门开启（Chief 口径：未录人工评分则门禁必须如实 inconclusive/pending_review，不得报 pass）

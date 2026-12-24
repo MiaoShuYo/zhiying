@@ -628,6 +628,328 @@
       ]
     },
     {
+      "name": "zhiying_bench_cancel",
+      "route": "POST /api/bench/runs/{id}/cancel",
+      "capability": "execute",
+      "sensitive": false,
+      "properties": {
+        "runId": {
+          "type": "string",
+          "required": true
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": [
+        "runId"
+      ]
+    },
+    {
+      "name": "zhiying_bench_compare",
+      "route": "POST /api/bench/compare",
+      "capability": "read",
+      "sensitive": false,
+      "properties": {
+        "baselineRunId": {
+          "type": "string",
+          "required": true
+        },
+        "candidateRunIds": {
+          "type": "array",
+          "required": true
+        },
+        "compareId": {
+          "type": "string",
+          "required": false
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": [
+        "baselineRunId",
+        "candidateRunIds"
+      ]
+    },
+    {
+      "name": "zhiying_bench_dataset_get",
+      "route": "GET /api/bench/datasets/{id}",
+      "capability": "read",
+      "sensitive": false,
+      "properties": {
+        "datasetVersion": {
+          "type": "string",
+          "required": true
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": [
+        "datasetVersion"
+      ]
+    },
+    {
+      "name": "zhiying_bench_datasets",
+      "route": "GET /api/bench/datasets",
+      "capability": "read",
+      "sensitive": false,
+      "properties": {
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": []
+    },
+    {
+      "name": "zhiying_bench_gates",
+      "route": "PUT /api/bench/gates",
+      "capability": "write",
+      "sensitive": false,
+      "properties": {
+        "version": {
+          "type": "string",
+          "required": true
+        },
+        "thresholds": {
+          "type": "object",
+          "required": true
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": [
+        "thresholds",
+        "version"
+      ]
+    },
+    {
+      "name": "zhiying_bench_gates_get",
+      "route": "GET /api/bench/gates",
+      "capability": "read",
+      "sensitive": false,
+      "properties": {
+        "version": {
+          "type": "string",
+          "required": false
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": []
+    },
+    {
+      "name": "zhiying_bench_rate",
+      "route": "POST /api/bench/ratings",
+      "capability": "write",
+      "sensitive": false,
+      "properties": {
+        "runId": {
+          "type": "string",
+          "required": true
+        },
+        "sampleId": {
+          "type": "string",
+          "required": true
+        },
+        "ratingId": {
+          "type": "string",
+          "required": false
+        },
+        "evaluatorKind": {
+          "type": "string",
+          "enum": [
+            "human",
+            "model"
+          ],
+          "required": true
+        },
+        "evaluatorId": {
+          "type": "string",
+          "required": true
+        },
+        "evaluatorVersion": {
+          "type": "string",
+          "required": false
+        },
+        "promptHash": {
+          "type": "string",
+          "required": false
+        },
+        "scores": {
+          "type": "object",
+          "required": true
+        },
+        "note": {
+          "type": "string",
+          "required": false
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": [
+        "evaluatorId",
+        "evaluatorKind",
+        "runId",
+        "sampleId",
+        "scores"
+      ]
+    },
+    {
+      "name": "zhiying_bench_report",
+      "route": "GET /api/bench/runs/{id}/report",
+      "capability": "read",
+      "sensitive": false,
+      "properties": {
+        "runId": {
+          "type": "string",
+          "required": true
+        },
+        "format": {
+          "type": "string",
+          "enum": [
+            "json",
+            "md"
+          ],
+          "required": false
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": [
+        "runId"
+      ]
+    },
+    {
+      "name": "zhiying_bench_resume",
+      "route": "POST /api/bench/runs/{id}/resume",
+      "capability": "execute",
+      "sensitive": false,
+      "properties": {
+        "runId": {
+          "type": "string",
+          "required": true
+        },
+        "baseUrl": {
+          "type": "string",
+          "required": false
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": [
+        "runId"
+      ]
+    },
+    {
+      "name": "zhiying_bench_run",
+      "route": "POST /api/bench/runs",
+      "capability": "execute",
+      "sensitive": false,
+      "properties": {
+        "model": {
+          "type": "string",
+          "required": true
+        },
+        "runId": {
+          "type": "string",
+          "required": false
+        },
+        "datasetVersion": {
+          "type": "string",
+          "required": false
+        },
+        "promptId": {
+          "type": "string",
+          "required": false
+        },
+        "promptVersion": {
+          "type": "string",
+          "required": false
+        },
+        "promptTemplate": {
+          "type": "string",
+          "required": false
+        },
+        "configType": {
+          "type": "string",
+          "enum": [
+            "model",
+            "prompt",
+            "params"
+          ],
+          "required": false
+        },
+        "label": {
+          "type": "string",
+          "required": false
+        },
+        "cacheState": {
+          "type": "string",
+          "enum": [
+            "cold",
+            "warm"
+          ],
+          "required": false
+        },
+        "gateVersion": {
+          "type": "string",
+          "required": false
+        },
+        "repeats": {
+          "type": "integer",
+          "required": false
+        },
+        "params": {
+          "type": "object",
+          "required": false
+        },
+        "baseUrl": {
+          "type": "string",
+          "required": false
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": [
+        "model"
+      ]
+    },
+    {
+      "name": "zhiying_bench_run_status",
+      "route": "GET /api/bench/runs/{id}",
+      "capability": "read",
+      "sensitive": false,
+      "properties": {
+        "runId": {
+          "type": "string",
+          "required": false
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": []
+    },
+    {
       "name": "zhiying_brand_apply",
       "route": "POST /api/projects/{id}/brand-kit",
       "capability": "write",
