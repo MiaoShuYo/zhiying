@@ -87,9 +87,9 @@ test('每个工具都有页面、路由与中文描述，命名符合 zhiying_<d
  * meant to turn this test red so the tool gets written — no silent exemptions.
  */
 const PENDING_ROUTES: Record<string, string> = {
-  // #341：issue 与 Chief 批准的 MCP 工具只有 recommend/validate 两个；
-  // 元数据端点 GET param/models 供设置页消费，工具化与否留待裁决（登记不静默）。
-  '/api/projects/{id}/param/models': '#341 契约仅批准两工具，元数据端点暂仅页面消费',
+  // #341（Chief 12-24 裁决①）：GET param/models 为只读元数据端点，刻意不工具化——
+  // 契约维持 recommend/validate 两工具（read 档），本登记为永久豁免而非在途待补。
+  '/api/projects/{id}/param/models': '#341 裁决：刻意不工具化，维持契约两工具',
 };
 
 /**
