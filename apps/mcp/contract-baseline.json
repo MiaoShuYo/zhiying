@@ -1,6 +1,6 @@
 {
   "schema": "zhiying.mcp.contract/1",
-  "contractVersion": "4.2.0",
+  "contractVersion": "4.3.0",
   "generatedBy": "apps/mcp/scripts/generate-contract-baseline.ts",
   "note": "破坏性变更必须先升 CONTRACT_VERSION 并在 CHANGELOG.md 写迁移说明，再重新生成本文件。",
   "tools": [
@@ -2595,6 +2595,72 @@
       },
       "required": [
         "id"
+      ]
+    },
+    {
+      "name": "zhiying_quality_audit",
+      "route": "GET /api/projects/{id}/quality/audit",
+      "capability": "read",
+      "sensitive": false,
+      "properties": {
+        "projectId": {
+          "type": "string",
+          "required": true
+        },
+        "phase": {
+          "type": "string",
+          "enum": [
+            "preflight",
+            "post-render"
+          ],
+          "required": false
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": [
+        "projectId"
+      ]
+    },
+    {
+      "name": "zhiying_quality_fix",
+      "route": "POST /api/projects/{id}/quality/fix",
+      "capability": "delete",
+      "sensitive": true,
+      "properties": {
+        "projectId": {
+          "type": "string",
+          "required": true
+        },
+        "findingKeys": {
+          "type": "array",
+          "required": true
+        },
+        "maxRetries": {
+          "type": "integer",
+          "required": false
+        },
+        "phase": {
+          "type": "string",
+          "enum": [
+            "preflight",
+            "post-render"
+          ],
+          "required": false
+        },
+        "confirm": {
+          "required": false
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "required": false
+        }
+      },
+      "required": [
+        "findingKeys",
+        "projectId"
       ]
     },
     {

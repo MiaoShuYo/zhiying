@@ -4,7 +4,7 @@
 
 生成方式：`pnpm --filter @m2v/mcp tools:md`（表格由 `src/registry.ts` 生成，手工改表格会被覆盖）。
 
-**契约版本：<!-- BEGIN CONTRACT VERSION -->4.2.0<!-- END CONTRACT VERSION -->** —— 变更与迁移说明见 [CHANGELOG.md](CHANGELOG.md)，`tools/list` 同步返回 `contractVersion`，可机器校验的基线在 [contract-baseline.json](contract-baseline.json)。
+**契约版本：<!-- BEGIN CONTRACT VERSION -->4.3.0<!-- END CONTRACT VERSION -->** —— 变更与迁移说明见 [CHANGELOG.md](CHANGELOG.md)，`tools/list` 同步返回 `contractVersion`，可机器校验的基线在 [contract-baseline.json](contract-baseline.json)。
 
 ---
 
@@ -217,7 +217,7 @@ Headless 模式下 MCP 接入方式见仓库根 `HEADLESS.md`（由 #346 提供�
 ## 7. 工具映射表（全量，逐行）
 
 <!-- BEGIN GENERATED TABLE -->
-共 **126** 个工具，覆盖 **117** 条 API 路由。
+共 **128** 个工具，覆盖 **119** 条 API 路由。
 
 | 页面 / 功能 | API 路由 | MCP 工具 | 参数 | 敏感 |
 | --- | --- | --- | --- | --- |
@@ -347,6 +347,8 @@ Headless 模式下 MCP 接入方式见仓库根 `HEADLESS.md`（由 #346 提供�
 | 项目编辑器 · 生成记录（#373） | `GET /api/projects/{id}/manifests/{mid}` | `zhiying_manifest_get` | `id` `manifestId` `page` `pageSize` `timeoutMs` | 否 |
 | 项目编辑器 · 生成记录（#373） | `GET /api/projects/{id}/manifests/{mid}/export` | `zhiying_manifest_export` | `id` `manifestId` `timeoutMs` | 否 |
 | 项目编辑器 · 生成记录（#373） | `POST /api/projects/{id}/manifests/{mid}/rerun` | `zhiying_manifest_rerun` | `id` `manifestId` `dryRun` `timeoutMs` | 否 |
+| 质量审核（#345） | `GET /api/projects/{id}/quality/audit` | `zhiying_quality_audit` | `projectId` `phase` `timeoutMs` | 否 |
+| 质量审核（#345） | `POST /api/projects/{id}/quality/fix` | `zhiying_quality_fix` | `projectId` `findingKeys` `maxRetries` `phase` `confirm` `timeoutMs` | **是** |
 
 > 敏感列含义：**是** = 破坏性操作，需两步确认（先取 `confirmationToken` 再回传，见 §4）；**条件** = 仅在特定参数下需要确认（见工具描述）；否 = 普通操作。
 > 路由列标注 **URL，不拉流** 的工具只返回下载地址、不请求资源体；**JSON + URL** 表示先走 JSON 探测（保留 404/409/过期语义）再附上下载地址。

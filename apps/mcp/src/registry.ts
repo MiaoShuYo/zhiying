@@ -1930,6 +1930,7 @@ const RAW_TOOLS: ToolDef[] = [
       findingKeys: arr('要修复的 finding key 列表（来自 audit 报告，须全部命中基线）', str('finding key', { minLength: 1 })),
       maxRetries: int('最大重试次数（1-5，默认 2）', { minimum: 1, maximum: 5 }),
       phase: str('与 audit 一致的阶段（默认 preflight）', { enum: ['preflight', 'post-render'] }),
+      confirm: CONFIRM,
     }, ['projectId', 'findingKeys']),
     sensitive: true,
     preview: args => ({
