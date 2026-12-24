@@ -401,7 +401,7 @@ export async function costCalls(projectId: string, query: CallQuery) {
   const project = await db.project.findUnique({ where: { id: projectId }, select: { id: true } });
   if (!project) throw new NotFoundError();
   const page = Math.max(1, Math.trunc(query.page ?? 1));
-  const pageSize = Math.min(200, Math.max(1, Math.trunc(query.pageSize ?? 50)));
+  const pageSize = Math.min(100, Math.max(1, Math.trunc(query.pageSize ?? 50)));
   const where = {
     projectId,
     outcome: { not: 'pending' as const },

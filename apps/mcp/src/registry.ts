@@ -1557,11 +1557,11 @@ const RAW_TOOLS: ToolDef[] = [
     name: 'zhiying_cost_calls',
     page: '项目编辑器 · 资源成本（#347）',
     route: 'GET /api/projects/{id}/costs/calls',
-    description: '费用明细分页：page/pageSize（1..200，非法返回 400 invalid_page）、stage/taskId 筛选；返回 items/page/pageSize/total。每行含 costBasis 三态、costAmount（unknown 为 null）、costNote 计价依据，响应不含任何凭证。只读',
+    description: '费用明细分页：page/pageSize（1..100，越界或非法返回 400 invalid_page，不静默截断）、stage/taskId 筛选；返回 items/page/pageSize/total。每行含 costBasis 三态、costAmount（unknown 为 null）、costNote 计价依据，响应不含任何凭证。只读',
     inputSchema: obj({
       id: projectId(),
       page: int('页码（≥1，默认 1）', { minimum: 1 }),
-      pageSize: int('每页条数（1..200，默认 50）', { minimum: 1, maximum: 200 }),
+      pageSize: int('每页条数（1..100，默认 50），越界 400 invalid_page', { minimum: 1, maximum: 100 }),
       stage: str('按阶段筛选（extracting/analyzing/storyboarding/voice/render…）'),
       taskId: str('按 Job.id 筛选'),
     }, ['id']),

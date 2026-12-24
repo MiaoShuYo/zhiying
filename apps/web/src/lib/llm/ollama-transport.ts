@@ -6,6 +6,7 @@
  */
 import { readLocalLlmConfig, withLocalLlmSlot } from '../local-llm-config';
 import type { LocalLlmConfig } from '../local-llm-config';
+import { SECRET_FIELD } from '../audit';
 
 export type OllamaMetrics = {
   total_duration?: number;
@@ -43,13 +44,28 @@ export class OllamaHttpError extends Error {
   }
 }
 
+/** `key: value` / `key=value`（含带引号与 `Bearer xxx` 复合值）——键名按共享 SECRET_FIELD 判定。 */
+const SECRET_KV_PATTERN = /(["']?)([A-Za-z][A-Za-z0-9_.-]*)\1(\s*[:=]\s*)(?:"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|[^\s,;&)}\]]+(?:[ \t]+[^\s,;&)}\]]+)*)/g;
+const AUTH_SCHEME_PATTERN = /\b(Bearer|Basic)([ \t]+)[A-Za-z0-9._\-+/=]{4,}/gi;
+
+/**
+ * #347 C06：上游错误正文先脱敏、再截断——401 等错误消息不得回显 api_key/token/secret 值
+ * 或原始 Authorization 头。键名判定复用审计日志同一份 SECRET_FIELD（不写第二份口径）。
+ */
+export function redactUpstreamErrorDetail(text: string): string {
+  const withSecrets = text.replace(SECRET_KV_PATTERN, (match, quote: string, key: string, separator: string) =>
+    SECRET_FIELD.test(key) ? `${quote}${key}${quote}${separator}[已脱敏]` : match);
+  return withSecrets.replace(AUTH_SCHEME_PATTERN, (_match, scheme: string, space: string) => `${scheme}${space}[已脱敏]`);
+}
+
 function optionalMetric(value: unknown): number | undefined {
   return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : undefined;
 }
 
 export async function requireOllamaResponseOk(response: Response): Promise<Response> {
   if (response.ok) return response;
-  const detail = (await response.text()).slice(0, 1000);
+  // #347 C06：截断前先脱敏（顺序不可反，否则密钥前 1000 字外的部分仍可能漏出）。
+  const detail = redactUpstreamErrorDetail(await response.text()).slice(0, 1000);
   throw new OllamaHttpError(response.status, `Ollama 请求失败 (${response.status})${detail ? `：${detail}` : ''}`);
 }
 

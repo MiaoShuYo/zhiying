@@ -317,6 +317,14 @@ test('#347-8 四条 API：200 形状与 404/400/409 错误码按契约', async (
   const invalidPage = await callsRoute.GET(new Request('http://localhost/api/x?page=0'), params(p.id));
   assert.equal(invalidPage.status, 400);
   assert.equal((await json(invalidPage)).code, 'invalid_page');
+  // QA C07：pageSize 越界（>100）必须 400，不静默截断。
+  const oversized = await callsRoute.GET(new Request('http://localhost/api/x?pageSize=201'), params(p.id));
+  assert.equal(oversized.status, 400, 'pageSize=201 必须 400 invalid_page');
+  assert.equal((await json(oversized)).code, 'invalid_page');
+  const oversizedHuge = await callsRoute.GET(new Request('http://localhost/api/x?pageSize=1000'), params(p.id));
+  assert.equal(oversizedHuge.status, 400, 'pageSize=1000 必须 400 invalid_page');
+  const atLimit = await callsRoute.GET(new Request('http://localhost/api/x?pageSize=100'), params(p.id));
+  assert.equal(atLimit.status, 200, 'pageSize=100 恰在上限必须放行');
 
   // PUT budget（成功 / 非法 / 404）
   const putResponse = await budgetRoute.PUT(new Request('http://localhost/api/x', { method: 'PUT', body: JSON.stringify({ limitUsd: 2.5, strategy: 'confirm' }) }), params(p.id));

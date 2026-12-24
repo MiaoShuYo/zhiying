@@ -11,7 +11,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { createLlmGateway } from '../src/lib/llm/gateway';
-import { OllamaHttpError, readOllamaChatResponse } from '../src/lib/llm/ollama-transport';
+import { OllamaHttpError, readOllamaChatResponse, redactUpstreamErrorDetail } from '../src/lib/llm/ollama-transport';
 import { readOllamaChatResponse as readOllamaChatResponseFromPipeline } from '../src/lib/pipeline';
 import type { LlmConfig, LlmGenerateInput, LlmProviderDefinition } from '../src/lib/llm/types';
 
@@ -216,4 +216,31 @@ test('#64-7 pipeline contains no direct Ollama HTTP and provider HTTP stays in l
 
   const transportSource = readFileSync(new URL('../src/lib/llm/ollama-transport.ts', import.meta.url), 'utf8');
   assert.match(transportSource, /\/api\/chat/, 'provider HTTP lives in lib/llm/**');
+});
+
+// #347 C06（Chief 12-24 裁决：本版必修）：上游错误正文先脱敏、再截断——
+// 401 等错误消息不得回显 api_key/token/secret 值或原始 Authorization 头。
+test('#347-C06 upstream error detail is redacted before truncation', async () => {
+  const secretKey = 'sk-super-secret-value-1234567890';
+  const secretToken = 'topsecrettoken42';
+  const fixture = fixtureFetch(() => new Response(
+    JSON.stringify({ error: 'unauthorized', api_key: secretKey, authorization: `Bearer ${secretToken}` }),
+    { status: 401, headers: { 'content-type': 'application/json' } },
+  ));
+  const gateway = createLlmGateway(fixtureConfig(), { fetch: fixture.fetch });
+  const error = await gateway.generate(generateInput()).catch(value => value);
+  assert.ok(error instanceof Error, `应抛出上游错误，实际 ${String(error)}`);
+  assert.match(error.message, /401/, '状态码必须保留，便于定位');
+  assert.ok(!error.message.includes(secretKey), '错误消息不得含 api_key 值');
+  assert.ok(!error.message.includes(secretToken), '错误消息不得含 Authorization/Bearer 值');
+  assert.match(error.message, /\[已脱敏\]/, '被脱敏的位置必须有显式标记');
+
+  // 直接单测脱敏函数：键名按共享 SECRET_FIELD 判定，Bearer 复合值整段吃掉，非敏感字段不误伤。
+  const raw = 'Authorization: Bearer abc123def456, {"model":"qwen3:4b","token":"t-xyz","note":"keep-me"}';
+  const redacted = redactUpstreamErrorDetail(raw);
+  assert.ok(!redacted.includes('abc123def456'), 'Bearer 值必须被脱敏');
+  assert.ok(!redacted.includes('t-xyz'), 'token 值必须被脱敏');
+  assert.ok(redacted.includes('keep-me'), '非敏感字段不得误伤');
+  assert.ok(redacted.includes('qwen3:4b'), '模型名等非敏感正文保留');
+  assert.ok(redacted.length <= raw.length, '脱敏不放大正文');
 });
