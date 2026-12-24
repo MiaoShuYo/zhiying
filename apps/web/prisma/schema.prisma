@@ -19,10 +19,16 @@ model Project {
   status String @default("created")
   storyboardJson String?
   revision Int @default(0)
+  // #347 项目级预算（null = 未设预算；策略 stop|confirm）
+  budgetLimitUsd Float?
+  budgetCurrency String @default("USD")
+  budgetStrategy String @default("stop")
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
   jobs Job[]
   scenes Scene[]
+  costCalls CostCall[]
+  budgetEvents BudgetEvent[]
 }
 model Scene {
   id String @id
@@ -59,6 +65,48 @@ model Job {
   validationJson String?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  @@index([projectId, createdAt])
+}
+
+// #347 资源成本：模型调用账本。三态费用 actual/estimated/unknown——unknown 的 costAmount
+// 必须为 null（禁止用 0 充当未知）；失败与重试每次 attempt 单独成行，不吞成本。
+model CostCall {
+  id String @id @default(cuid())
+  projectId String
+  taskId String?
+  stage String
+  provider String
+  model String
+  tokenIn Int?
+  tokenOut Int?
+  durationMs Int?
+  costAmount Float?
+  costBasis String @default("unknown")
+  costNote String @default("")
+  outcome String @default("ok")
+  attempt Int @default(1)
+  reserveAmount Float?
+  createdAt DateTime @default(now())
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  @@index([projectId, createdAt])
+  @@index([projectId, stage])
+  @@index([projectId, taskId])
+}
+
+// #347 预算审计：set（改阈值/策略）/ confirm（10 分钟续行窗口）/ exceeded（超限拦截留痕）。
+// actor 为单用户本机口径（同 #342 record）；不记凭证、不记正文。
+model BudgetEvent {
+  id String @id @default(cuid())
+  projectId String
+  kind String
+  limitUsd Float?
+  currency String @default("USD")
+  strategy String?
+  validUntil DateTime?
+  note String @default("")
+  actor String @default("local-user")
+  createdAt DateTime @default(now())
   project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
   @@index([projectId, createdAt])
 }

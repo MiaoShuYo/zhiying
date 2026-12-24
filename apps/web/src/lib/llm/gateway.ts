@@ -7,6 +7,7 @@ import { findLlmModel, findLlmProvider, parseLlmTask, readLlmConfig, resolveLlmC
 import { createOllamaAdapter } from './ollama-adapter';
 import { assertMessagesTrustworthy, LlmTrustError } from '../content-trust';
 import { auditEvent } from '../audit';
+import { assertBudgetAllows, finalizeCall } from '../cost-ledger';
 import type { LlmAdapter, LlmCapability, LlmConfig, LlmGateway, LlmGenerateInput, LlmProviderType, LlmResult } from './types';
 
 export type LlmGatewayDeps = { fetch?: typeof fetch };
@@ -41,10 +42,35 @@ export function createLlmGateway(config: LlmConfig = readLlmConfig(), deps: LlmG
       const adapter = adapters.get(provider.type);
       if (!adapter) throw new Error(`Provider 类型尚未在本版本实现：${provider.type}`);
       const timeoutMs = input.timeoutMs ?? DEFAULT_LLM_TIMEOUT_MS;
-      const result = await adapter.generate<T>(
-        { ...input, task, model: modelRef, timeoutMs },
-        { provider, signal: new AbortController().signal },
-      );
+      // #347 挂账：准入（读花费+授权+写 pending 占位）发生在任何上游请求之前；
+      // BudgetExceededError（402/409）原样上抛，不包装、不重试。
+      const callId = input.billing
+        ? (await assertBudgetAllows({
+            projectId: input.billing.projectId,
+            provider: provider.id,
+            model: modelRef.model,
+            stage: input.billing.stage ?? String(task),
+            taskId: input.billing.taskId,
+          })).callId
+        : undefined;
+      let result: LlmResult<T>;
+      try {
+        result = await adapter.generate<T>(
+          { ...input, task, model: modelRef, timeoutMs },
+          { provider, signal: new AbortController().signal },
+        );
+      } catch (error) {
+        if (callId) await finalizeCall(callId, { outcome: 'failed' }).catch(warn => console.warn('[cost-ledger] finalize failed:', warn));
+        throw error;
+      }
+      if (callId) {
+        await finalizeCall(callId, {
+          outcome: 'ok',
+          tokenIn: result.usage?.inputTokens ?? null,
+          tokenOut: result.usage?.outputTokens ?? null,
+          durationMs: result.latencyMs ?? null,
+        }).catch(warn => console.warn('[cost-ledger] finalize failed:', warn));
+      }
       return { ...result, model: modelDefinition.model, providerId: provider.id, latencyMs: result.latencyMs };
     },
     capabilities(providerId: string, model: string): LlmCapability[] {

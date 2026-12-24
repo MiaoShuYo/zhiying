@@ -30,6 +30,7 @@ import { readLocalLlmConfig } from '@/lib/local-llm-config';
 import { COMPLETION_WRITABLE_STATUSES } from '@/lib/task-state';
 import { voiceDirectoryName } from '@/lib/voice-id';
 import { openReviewGate, checkReviewBlock } from '@/lib/review-gate';
+import { BudgetExceededError, assertBudgetAllows, finalizeCall } from '@/lib/cost-ledger';
 export const runtime = 'nodejs';
 
 type SynthesisResult = {
@@ -46,6 +47,8 @@ type SynthesisResult = {
   strategyVersion?: number;
   toneChecks?: PronunciationToneCheck[];
   toneWarnings?: string[];
+  /** #347：MiMo 在线合成的 usage（python 透传），本地 f5 为 null。 */
+  usage?: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number } | null;
 };
 type PendingAlignment = {
   sceneId: string;
@@ -145,28 +148,42 @@ function requestSynthesis(service: string, text: string, voiceId: string, speed:
  * （M2V_RETRY_MAX 上限内），业务 4xx 与校验错误立即上抛；达上限抛出带「已自动重试 N 次」的
  * 明确错误，由外层把 job 落 failed。每次退避前确认本 run 仍持有任务，被接管/结束后不再消耗服务。
  */
-async function synthesisWithRetry(service: string, text: string, voiceId: string, speed: number, scopes: unknown[], pause: number, jobId: string, engine?: SynthesisEngine): Promise<SynthesisResult> {
+async function synthesisWithRetry(service: string, text: string, voiceId: string, speed: number, scopes: unknown[], pause: number, jobId: string, projectId: string, engine?: SynthesisEngine): Promise<SynthesisResult> {
   const policy = defaultRetryPolicy();
+  const costRef = engineCostRef(engine);
   for (let attempt = 1; ; attempt += 1) {
+    // #347 预算准入在任何上游请求之前；402/409 原样上抛、不进重试循环。
+    const { callId } = await assertBudgetAllows({ projectId, provider: costRef.provider, model: costRef.model, stage: 'voice', taskId: jobId, attempt });
     let result: SynthesisResult | undefined;
     let transportError: unknown;
     try { result = await requestSynthesis(service, text, voiceId, speed, scopes, pause, engine ? { engine } : {}); }
     catch (error) { transportError = error; }
-    if (transportError === undefined && result!.ok && result!.audioPath) return result!;
+    if (transportError === undefined && result!.ok && result!.audioPath) {
+      await finalizeCall(callId, { outcome: 'ok', tokenIn: result!.usage?.prompt_tokens ?? null, tokenOut: result!.usage?.completion_tokens ?? null }).catch(warn => console.warn('[cost-ledger] finalize failed:', warn));
+      return result!;
+    }
     const failure = transportError !== undefined
       ? { message: transportError instanceof Error ? transportError.message : String(transportError) }
       : { status: result!.status, message: result!.detail ?? result!.error ?? '' };
     if (!isRetryableError(failure)) {
+      await finalizeCall(callId, { outcome: 'failed' }).catch(warn => console.warn('[cost-ledger] finalize failed:', warn));
       if (transportError !== undefined) throw transportError;
       throw new Error(failure.message || '场景语音生成失败');
     }
     if (attempt >= policy.maxAttempts) {
+      await finalizeCall(callId, { outcome: 'failed' }).catch(warn => console.warn('[cost-ledger] finalize failed:', warn));
       const base = failure.message || (transportError instanceof Error ? transportError.message : '语音生成失败');
       throw new Error(`${base}（网络类错误已自动重试 ${attempt} 次仍失败，请确认本地 Python 语音服务状态后重新生成）`);
     }
+    await finalizeCall(callId, { outcome: 'retried' }).catch(warn => console.warn('[cost-ledger] finalize failed:', warn));
     await assertRunActive(jobId);
     await new Promise(resolveSleep => setTimeout(resolveSleep, backoffMs(attempt, policy)));
   }
+}
+
+/** #347：合成引擎 → 账本 provider/model（本地 f5 走本机规则 estimated=0；mimo 按单价表+usage）。 */
+function engineCostRef(engine?: SynthesisEngine): { provider: string; model: string } {
+  return engine?.provider === 'mimo' ? { provider: 'mimo', model: engine.model } : { provider: 'f5', model: 'f5-local' };
 }
 
 /**
@@ -350,8 +367,21 @@ async function synthesizeFallback(input: {
   pending: PendingAlignment;
 }): Promise<{ synthesisText?: string; replacements: PronunciationReplacement[]; readings?: string[]; warnings: string[] }> {
   const { pending } = input;
-  const result = await requestSynthesis(input.service, pending.narration, pending.voiceId, pending.speed, pending.scopes, pending.pause, { fallback: true, ...(pending.engine ? { engine: pending.engine } : {}) });
-  if (!result.ok || !result.audioPath) throw new Error(result.detail ?? result.error ?? '读音兜底重合成失败');
+  // #347 挂账：兜底重合成同样先准入后调用（402/409 原样上抛）。
+  const costRef = engineCostRef(pending.engine);
+  const { callId } = await assertBudgetAllows({ projectId: input.projectId, provider: costRef.provider, model: costRef.model, stage: 'voice', taskId: input.jobId });
+  let result: SynthesisResult;
+  try {
+    result = await requestSynthesis(input.service, pending.narration, pending.voiceId, pending.speed, pending.scopes, pending.pause, { fallback: true, ...(pending.engine ? { engine: pending.engine } : {}) });
+  } catch (error) {
+    await finalizeCall(callId, { outcome: 'failed' }).catch(warn => console.warn('[cost-ledger] finalize failed:', warn));
+    throw error;
+  }
+  if (!result.ok || !result.audioPath) {
+    await finalizeCall(callId, { outcome: 'failed' }).catch(warn => console.warn('[cost-ledger] finalize failed:', warn));
+    throw new Error(result.detail ?? result.error ?? '读音兜底重合成失败');
+  }
+  await finalizeCall(callId, { outcome: 'ok', tokenIn: result.usage?.prompt_tokens ?? null, tokenOut: result.usage?.completion_tokens ?? null }).catch(warn => console.warn('[cost-ledger] finalize failed:', warn));
   const meta = normalizeSynthesisArtifacts({
     narration: pending.narration,
     synthesisText: result.synthesisText,
@@ -712,7 +742,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
           // 缺失或 0 字节的产物：本场景节点失效重做，不静默复用（#340）。
         }
         await db.job.updateMany({ where: { id: job.id, status: 'running' }, data: { sceneId: scene.id } });
-        const result = await synthesisWithRetry(service, scene.narration, voiceId, effectiveSpeed, scopes, scene.sentencePause ?? .12, job.id, engine);
+        const result = await synthesisWithRetry(service, scene.narration, voiceId, effectiveSpeed, scopes, scene.sentencePause ?? .12, job.id, id, engine);
         await assertRunActive(job.id);
         if (!result.ok || !result.audioPath) throw new Error(result.detail ?? result.error ?? `场景 ${scene.id} 语音生成失败`);
         const artifacts = normalizeSynthesisArtifacts({
@@ -799,6 +829,12 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     // #191: scenes synthesized before the failure were saved with their word timings cleared. Align
     // them in the background anyway; the synthesis job keeps its failed status.
     if (pendingAlignments.length) after(() => alignAfterFailure(id, service, [...pendingAlignments]));
+    // #347：预算拦截 402/409 原样返回（中文文案、含 spent/limit/currency，无凭证）。
+    if (error instanceof BudgetExceededError) {
+      const closedByBudget = await db.job.updateMany({ where: { id: job.id, status: { in: ['running', 'pausing'] } }, data: { status: 'failed', stage: 'generating_audio', error: error.message } });
+      if (closedByBudget.count) await db.project.update({ where: { id }, data: { status: sceneId ? 'awaiting_review' : 'failed' } });
+      return NextResponse.json(error.toResponse(), { status: error.status });
+    }
     const rawMessage = error instanceof Error ? error.message : '语音生成失败';
     // FileNotFoundError contains the substring "NotFound"; don't mistake a
     // Python inference error for a network/DNS failure.

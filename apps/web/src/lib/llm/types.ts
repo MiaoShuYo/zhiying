@@ -45,6 +45,9 @@ export type LlmMessage = {
 
 export type LlmRuntimeOptions = { keepAlive?: string; numCtx?: number; think?: boolean };
 
+/** #347 成本上下文：调用点必须透传 projectId（缺上下文的调用不挂账，不许静默记 0）。 */
+export type LlmBilling = { projectId: string; stage?: string; taskId?: string };
+
 export type LlmGenerateInput = {
   task: LlmTask;
   model: LlmModelRef | string; // string = config.defaultProviderId 下的模型名
@@ -54,6 +57,7 @@ export type LlmGenerateInput = {
   temperature?: number;
   timeoutMs?: number; // 默认 600_000
   options?: LlmRuntimeOptions;
+  billing?: LlmBilling; // #347：提供即挂账（准入在 fetch 前，402/409 原样抛）
 };
 
 export type LlmFinishReason = 'stop' | 'length' | 'refusal' | 'error' | 'unknown';
