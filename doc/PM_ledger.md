@@ -38,6 +38,8 @@
 | 12-23 19:22 | V1.9.5 开工：用户指令「你团队完成 V1.9.5 的需求」；建 `V1.9.5` 分支（origin/main b0d6a21）+ worktree，拆解落 `doc/V1.9.5_issues.md` | 生效 |
 | 12-23 19:24 | 派工：James=#347 后端/契约，Steve=#347 前端，Karenwell=#347 QA 计划；#341/#373/#345/#371/#372/#348 排队（依赖关系见拆解） | 生效 |
 | 12-23 19:25 | 工作区 2 个未提交文件（pipeline.ts / scene-html-builder.ts）不纳入 V1.9.5，挂账等用户决定 | 生效 |
+| 12-24 20:38 | #372 重跑批准（唯一一次）：仅对声明 formulaVariables 的 5 条公式样本做固定变量点数值等价，其余 25 条保持字面匹配；td-004 的 443/TLS 一字不放宽，全角 ４４３ 不冒充 443；本地 Ollama v1.1.0 30 条×2 配置×各 1 次，estimated=0、onlinePaidCalls=0；跑后如实报两配置门禁与 td-004 是否仍 fail；若仍 fail 不得自行再跑。依据：零模型回放显示 A 忠实性 0.7833→0.9333、B 0.8333→0.9833，td-004 仍 fail | 生效 |
+| 12-24 20:38 | 回执收悉：Steve #373 无技术阻塞、段二零进度，新 ETA 今晚 23:30；Karenwell #372 P3 现状=仅规则校准 7006342，API/CLI/MCP 未实现，承诺今晚 23:30 交完整验收报告（含 #341 复核结论） | 生效 |
 | 12-24 20:30 | Johnson #341 回执：7558a12 已在 origin/V1.9.5、test:v341 14/14、validate 零 fetch、三态直接 import cost-ledger——侧审通过，交 Karenwell 复核。裁决：`GET param/models` 不新增 MCP 工具，维持契约两工具；mcp 119/120 红项归 James 的 TOOLS.md 未重生成，等他落 MCP 四工具自愈。转派 Johnson 起 #345（P0 质量审核与局部修复）先出设计 `doc/V1.9.5_345_design.md`（15 分钟内要点+ETA）；audit=read、fix=带 confirm 门→delete 档 | 生效 |
 | 12-24 20:26 | James 复工回执：根因=昨晚 20:37 会话中断（环境重启）后无进程，磁盘半成品完好（cost-ledger 20:18:29，typecheck 0）。承诺 21:30 接线落盘 / 22:30 MCP 四工具落盘 / 23:30 交付报告。提醒：billing 可选入参必须透传 projectId（缺上下文显式 unknown 不丢账）；挂账测试须有 mock 命中=0 证明 402/409 在 fetch 前拦截 | 生效 |
 | 12-24 20:22 | 24 小时零提交零回执（全组空闲）被用户点破：Chief 失职未盯。复工点名五人：James 立即回 #347 断点并按序补接线/MCP/自测；Johnson 报 #341 交付确认（validate 不真调、estimated/unknown 口径）；Steve 报 #373 超期 20h 原因与新 ETA；Bruce South 报模型下载读数并把不依赖下载的 assess/GOP/三态/unknown 回退今天先交；Karenwell 报 #372 P3 剩余，重跑须先经批准 | 生效 |
